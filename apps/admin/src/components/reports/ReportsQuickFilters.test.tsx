@@ -74,7 +74,7 @@ describe('the state tabs and severity numbers', () => {
     act(() => unknown.querySelector('button')!.click())
     expect(onRetry).toHaveBeenCalledTimes(1)
     // The tabs still open each list.
-    expect(tabs().map((t) => t.textContent)).toEqual(['Open', 'Reopened', 'Fixing', 'All'])
+    expect(tabs().map((t) => t.textContent)).toEqual(['Open', 'Came back', 'Fixing', 'All'])
     // While it loads, and once it is read, nothing says so.
     show({ facets: undefined })
     expect(host.querySelector('[data-testid="reports-counts-unknown"]')).toBeNull()
@@ -85,7 +85,11 @@ describe('the state tabs and severity numbers', () => {
 
   it('counts the rows each tab lists, and hides a state with none (ADR 0139: Live, never Fixed)', () => {
     show()
-    expect(tabs().map((t) => t.textContent)).toEqual(['Open63', 'Fixing12', 'Live299', 'All469'])
+    // Home counts Live and Confirmed over 30 days, so the tabs say theirs are all time (2027-01-01).
+    expect(tabs().map((t) => t.textContent)).toEqual(['Open63', 'Fixing12', 'Live, all time299', 'All469'])
+    show({ days: '7' })
+    expect(tab('Live').textContent).toBe('Live299')
+    show()
     expect(tab('Open').getAttribute('aria-selected')).toBe('true')
     expect(tab('Open').title).toContain('1 new and 62 sorted')
     expect(asked.paths.every((p) => p === null)).toBe(true)
@@ -108,7 +112,7 @@ describe('the state tabs and severity numbers', () => {
 
   it('shows the four usual tabs while the counts load, so they do not jump when these come', () => {
     show({ facets: undefined })
-    expect(tabs().map((t) => t.textContent)).toEqual(['Open…', 'Reopened…', 'Fixing…', 'All…'])
+    expect(tabs().map((t) => t.textContent)).toEqual(['Open…', 'Came back…', 'Fixing…', 'All…'])
     expect(host.textContent).not.toContain('Any status:')
     show({ facets: undefined, status: 'dismissed' })
     expect(tab('Dismissed').getAttribute('aria-selected')).toBe('true')
@@ -125,8 +129,8 @@ describe('the state tabs and severity numbers', () => {
 
   it('a bug that came back is counted beside Open, never only under More', () => {
     const set = show({ facets: { ...FACETS, byStatus: { ...FACETS.byStatus, reopened: 2 } } })
-    expect(tabs().slice(0, 2).map((t) => t.textContent)).toEqual(['Open63', 'Reopened2'])
-    act(() => tab('Reopened').click())
+    expect(tabs().slice(0, 2).map((t) => t.textContent)).toEqual(['Open63', 'Came back2'])
+    act(() => tab('Came back').click())
     expect(set).toHaveBeenLastCalledWith('status', 'reopened')
   })
 
@@ -143,7 +147,7 @@ describe('the state tabs and severity numbers', () => {
     expect(asked.paths).not.toContain('/v1/admin/stats')
     show({ facets: null })
     expect(asked.paths).toContain('/v1/admin/stats')
-    expect(tab('Confirmed').textContent).toBe('Confirmed1')
+    expect(tab('Confirmed').textContent).toBe('Confirmed, all time1')
   })
 })
 

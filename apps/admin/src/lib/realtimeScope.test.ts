@@ -17,7 +17,6 @@ const SRC = join(__dirname, '..')
 /** Unscoped on 2026-12-06, each with the reason it is still unscoped. */
 const UNSCOPED_ALLOWED: Readonly<Record<string, string>> = {
   'components/rewards/tabs/ContributorsTab.tsx': 'ContributorsTab lists contributors across apps',
-  'lib/useNavCounts.ts': 'nav counts span every app in the team',
   'pages/AuditPage.tsx': 'the team audit log spans every app',
   'pages/BillingPage.tsx': 'team billing spans every app',
   'pages/CompliancePage.tsx': 'team compliance spans every app',

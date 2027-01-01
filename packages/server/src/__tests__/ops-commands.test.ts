@@ -44,13 +44,13 @@ describe('answers', () => {
     expect(r.response_type).toBe('ephemeral')
   })
 
-  it("status: bugs from people first, Mushi's own checks counted apart (ADR 0063)", () => {
+  it("status: Home's open bugs, how many of them Mushi's own checks filed (ADR 0063), and the library updates beside them", () => {
     const r = cmds.answerStatus(
-      [{ app: apps[0], lastRelease: null, openAlerts: 0, urgentAlerts: 0, openBugs: 3, openAutomated: 40, ciFailuresToday: 0, mutedUntil: null }],
+      [{ app: apps[0], lastRelease: null, openAlerts: 0, urgentAlerts: 0, openBugs: 43, openAutomated: 40, libraryUpdates: 8, ciFailuresToday: 0, mutedUntil: null }],
       NOW,
       null,
     )
-    expect(text(r)).toContain('🐞 3 open bugs (+40 automated)')
+    expect(text(r)).toContain('🐞 43 open bugs (40 automated), 8 library updates')
   })
 
   it('sales: by app and currency, refunds taken off, totals per currency', () => {
@@ -149,14 +149,18 @@ describe('runOpsCommand on the database', () => {
         { organization_id: ORG, project_id: 'p1', category: 'releases', severity: 'info', kind: 'deploy.succeeded', title: 'Deployed abc1234', occurred_at: '2026-11-17T04:00:00Z' },
         { organization_id: 'other', project_id: 'p9', category: 'alerts', severity: 'urgent', kind: 'x', title: 'Not ours', occurred_at: '2026-11-17T04:00:00Z' },
       ],
-      reports: [{ id: 'r1', project_id: 'p2', status: 'new' }],
+      reports: [
+        { id: 'r1', project_id: 'p2', lane: 'bug', status: 'new' },
+        { id: 'r2', project_id: 'p2', lane: 'bug', status: 'new', source: 'library_modernizer' },
+        { id: 'r3', project_id: 'p2', lane: 'signal', status: 'new' },
+      ],
       ci_jobs: [{ project_id: 'p1', ci_kind: 'code_failure', gh_created_at: '2026-11-17T01:00:00Z' }],
     })
     const r = await cmds.runOpsCommand(d as never, { sub: 'status' }, ctx)
     const body = text(r)
     expect(body).toContain('Deployed abc1234')
     expect(body).not.toContain('Not ours')
-    expect(body).toContain('🐞 1 open bug')
+    expect(body).toContain('🐞 1 open bug, 1 library update')
     expect(body).toContain('✕ 1 CI failure today')
   })
 

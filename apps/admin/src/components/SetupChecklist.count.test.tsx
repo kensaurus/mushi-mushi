@@ -18,7 +18,6 @@ import type { SetupProject, SetupStep, SetupStepId } from '../lib/useSetupStatus
 vi.mock('../lib/useSetupStatus', () => ({
   useSetupStatus: () => ({ data: null, loading: false, error: null, reload: () => {}, hasAnyProject: true, activeProject: null, selectors: {}, isStepIncomplete: () => false, getStep: () => null }),
 }))
-vi.mock('../lib/useNavCounts', () => ({ useNavCounts: () => ({ ready: true }) }))
 vi.mock('./ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useSendTestReport', () => ({ useSendTestReport: () => vi.fn() }))
 

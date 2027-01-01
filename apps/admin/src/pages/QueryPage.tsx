@@ -318,7 +318,6 @@ export function QueryPage() {
     route: '/query',
     title: tabbedPageTitle('SQL query', activeTabMeta.label, activeTabMeta.id === QUERY_TABS[0].id),
     filters: { tab: activeTab, project_id: activeProjectId ?? undefined },
-    criticalCount: stats.errors24h,
   })
 
   const tabOptions = useMemo(

@@ -1,23 +1,161 @@
 /**
- * FILE: apps/admin/src/components/nav/PlaceMenu.test.tsx
- * PURPOSE: What a closed step says in small print: the pages that need you first, and never a silent one that does.
+ * @vitest-environment jsdom
  */
-import { describe, expect, it } from 'vitest'
-import type { NavBadgeStatus } from '../../lib/navBadges'
-import { namedPages } from './PlaceMenu'
 
-type Place = Parameters<typeof namedPages>[0]
-const page = (label: string) => ({ path: `/${label.toLowerCase()}`, label }) as Place['groups'][number]['items'][number]
-const settings = { id: 'settings', groups: [{ id: 'all', title: null, items: [page('Settings'), page('Team'), page('Billing')] }] } as unknown as Place
-const names = (statusOf: Record<string, NavBadgeStatus>) => namedPages(settings, (item) => statusOf[item.label] ?? null).map((n) => n.item.label)
+/**
+ * FILE: apps/admin/src/components/nav/PlaceMenu.test.tsx
+ * PURPOSE: The open step shows the pages of a normal day and folds the others under "More", and the dot walks one
+ *          step, once, when a bug moved on since the last look (ADR 0176).
+ */
 
-describe('namedPages', () => {
-  it('leaves out the page named like its step, which says nothing new', () => {
-    expect(names({})).toEqual(['Team', 'Billing'])
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { BugCounts } from '../../lib/bugCounts'
+import { DAY_PAGES, JOURNEY_STEPS, NAV_PARENTS, navParentOf, pageEntryFor, type NavParentId } from '../../lib/navRegistry'
+import { NAV_CHILDREN, sidebarPlaces } from '../../lib/sidebarTree'
+import { PlaceMenu, type MenuPlace } from './PlaceMenu'
+
+const icon = () => null
+const ALL: MenuPlace[] = sidebarPlaces({ isOperator: false, isSuperAdmin: false }, {}).map((p) => ({
+  id: p.id,
+  groups: p.groups.map((g) => ({ id: g.id, title: g.title, items: g.entries.map((e) => ({ label: e.label ?? e.path, path: e.path, icon, tip: '', description: '' }) as never) })),
+}))
+
+let root: Root
+let box: HTMLDivElement
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  window.sessionStorage.clear()
+  box = document.createElement('div')
+  document.body.appendChild(box)
+  root = createRoot(box)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  box.remove()
+})
+
+function draw(here: NavParentId, { at = '/x', places = ALL, app = 'a', bugs = null as BugCounts | null, folds = false } = {}) {
+  act(() => root.render(
+    <MemoryRouter>
+      <PlaceMenu places={places} here={here} isCurrent={(p) => p === at} after={() => null} onNavigate={() => {}} projectId={app} bugs={bugs} folds={folds} />
+    </MemoryRouter>,
+  ))
+}
+const more = () => box.querySelector<HTMLButtonElement>('[data-testid="nav-more"]')
+const pages = () => [...box.querySelectorAll('[id^="nav-place-"] a')].map((a) => a.getAttribute('href'))
+const walker = () => box.querySelector('[data-testid="menu-walker"]')?.closest('li')?.getAttribute('data-menu-step') ?? null
+
+describe('the pages of a step', () => {
+  it('names day pages that are in their step, its first page always among them', () => {
+    for (const step of JOURNEY_STEPS) {
+      expect(DAY_PAGES[step], step).toContain(NAV_PARENTS[step].path)
+      for (const p of DAY_PAGES[step]) expect(navParentOf(pageEntryFor(p)!), p).toBe(step)
+    }
   })
 
-  // REGRESSION (review, 2026-12-27): "2 AI keys need you" was hidden while Settings was closed.
-  it('names it when it needs you, before the pages that do not', () => {
-    expect(names({ Settings: { count: 2, tone: 'warn', label: '2 AI keys need you' } as NavBadgeStatus })).toEqual(['Settings', 'Team', 'Billing'])
+  it('shows the day pages, and every other page of the step under "More", none lost', () => {
+    draw('catch')
+    expect(pages()).toEqual(['/reports'])
+    expect(more()!.textContent).toMatch(/^More: \d+ pages you open now and then$/)
+    expect(more()!.getAttribute('aria-expanded')).toBe('false')
+    act(() => more()!.click())
+    expect(more()!.getAttribute('aria-expanded')).toBe('true')
+    expect(box.querySelector(`#${more()!.getAttribute('aria-controls')}`)).not.toBeNull()
+    const inMenu = ALL.find((p) => p.id === 'catch')!.groups.flatMap((g) => g.items.map((i) => i.path))
+    expect([...pages()].sort()).toEqual([...inMenu].sort())
+    expect(inMenu.every((p) => p === '/reports' || NAV_CHILDREN['/reports']!.includes(p))).toBe(true)
+    act(() => more()!.click())
+    expect(pages()).toEqual(['/reports'])
+  })
+
+  it('a page of "More" you are on stands over it, and the list stays shut until you open it', () => {
+    draw('catch', { at: '/signals' })
+    expect(pages()).toEqual(['/reports', '/signals'])
+    expect(box.querySelector('a[href="/signals"]')!.getAttribute('aria-current')).toBe('page')
+    expect(more()!.getAttribute('aria-expanded')).toBe('false')
+    act(() => more()!.click())
+    expect(pages().filter((p) => p === '/signals')).toHaveLength(1)
+    // Opened by hand, it stays open while you go from page to page of the step.
+    draw('catch', { at: '/notifications' })
+    expect(more()!.getAttribute('aria-expanded')).toBe('true')
+    draw('fix')
+    expect(more()!.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('has no "More" where nothing or one page would be in it, and none in Settings', () => {
+    draw('ship')
+    expect(more()).toBeNull()
+    expect(pages()).toEqual(['/releases', '/ops'])
+    const two = ALL.map((p) => (p.id === 'catch' ? { ...p, groups: p.groups.map((g) => ({ ...g, items: g.items.filter((i) => ['/reports', '/signals'].includes(i.path)) })).filter((g) => g.items.length) } : p))
+    draw('catch', { places: two })
+    expect(more()).toBeNull()
+    expect(pages()).toEqual(['/reports', '/signals'])
+    draw('settings')
+    expect(more()).toBeNull()
+  })
+})
+
+describe('the names under a closed step', () => {
+  const names = (step: NavParentId) => box.querySelector(`[data-testid="nav-place-${step}-pages"]`)?.textContent?.replaceAll('\u00a0', ' ') ?? null
+
+  it('stand on Home, where no step is open, and say how many more there are', () => {
+    draw('home')
+    const inMore = ALL.find((p) => p.id === 'catch')!.groups.flatMap((g) => g.items).length - 1
+    expect(names('catch')).toBe(`Bugs · ${inMore} more`)
+    expect(names('ship')).toBe('What went live · Alarms')
+    expect(names('settings')).toBeNull()
+  })
+
+  it('leave when a step is open, and come back on a phone when it is shut by hand', () => {
+    draw('catch')
+    expect(JOURNEY_STEPS.map(names)).toEqual([null, null, null, null, null])
+    draw('catch', { folds: true })
+    expect(names('ship')).toBeNull()
+    act(() => box.querySelector<HTMLButtonElement>('[data-testid="nav-place-toggle-catch"]')!.click())
+    expect(names('ship')).toBe('What went live · Alarms')
+  })
+})
+
+describe('the dot on the line', () => {
+  const bugs = (over: Partial<BugCounts> = {}): BugCounts => ({ open: 3, fixing: 0, live: 8, confirmed: 0, days: 30, ...over })
+
+  it('walks once from the step before, when a bug moved since the last look', () => {
+    draw('catch', { bugs: bugs() })
+    expect(walker()).toBeNull()
+    draw('catch', { bugs: bugs({ open: 2, fixing: 1 }) })
+    expect(walker()).toBe('catch')
+    // jsdom knows only the prefixed name.
+    act(() => ['animationend', 'webkitAnimationEnd'].forEach((name) => box.querySelector('[data-testid="menu-walker"]')?.dispatchEvent(new Event(name, { bubbles: true }))))
+    expect(walker()).toBeNull()
+    draw('fix', { bugs: bugs({ open: 2, fixing: 1 }) })
+    expect(walker()).toBeNull()
+  })
+
+  it('does not walk when the page or the menu is opened again, and does when a bug moved while the menu was away', () => {
+    draw('catch', { bugs: bugs() })
+    act(() => root.unmount())
+    root = createRoot(box)
+    draw('catch', { bugs: bugs() })
+    expect(walker()).toBeNull()
+    act(() => root.unmount())
+    root = createRoot(box)
+    draw('catch', { bugs: bugs({ live: 9 }) })
+    expect(walker()).toBe('check')
+  })
+
+  it('never walks for another app, and a count that failed is not a change', () => {
+    draw('catch', { bugs: bugs() })
+    draw('catch', { app: 'b', bugs: bugs({ fixing: 5, live: 20 }) })
+    expect(walker()).toBeNull()
+    draw('catch', { app: 'a', bugs: bugs({ live: null }) })
+    draw('catch', { app: 'a', bugs: bugs() })
+    expect(walker()).toBeNull()
+    draw('catch', { app: 'a', bugs: bugs({ live: 9, confirmed: 1 }) })
+    expect(walker()).toBe('ship')
+    draw('catch', { app: 'b', bugs: bugs({ fixing: 5, live: 20 }) })
+    expect(walker()).toBeNull()
   })
 })

@@ -23,6 +23,9 @@ import type { BugPlace } from '../../lib/bugLook'
 interface Props {
   status: string
   severity: string
+  /** The From filter and the days filter, which change what the tabs count. */
+  source?: string
+  days?: string
   /** `enumeration` counts every app (All apps). */
   scope?: 'enumeration' | 'project'
   onSetFilter: (key: string, value: string) => void
@@ -39,6 +42,9 @@ interface Props {
 /** "All" needs an id of its own: an empty one is the tab strip's "none". */
 const ALL = 'all'
 
+/** The tabs whose number has a period on Home. */
+const ALL_TIME: readonly string[] = ['fixed', 'verified']
+
 /** The picture of each tab; All has none. */
 const TAB_PLACE: Readonly<Record<string, BugPlace>> = { open: 'no_cause', reopened: 'new', fixing: 'fixing', fixed: 'live', verified: 'confirmed', dismissed: 'closed' }
 
@@ -47,7 +53,7 @@ const LOADING_TABS = ['open', 'reopened', 'fixing', '']
 /** Open, then what came back, then the way to done; All closes the row. */
 const tabRank = (value: string) => (value === 'open' ? 0 : value === 'reopened' ? 1 : value === '' ? 3 : 2)
 
-export function ReportsQuickFilters({ status, severity, scope = 'project', onSetFilter, facets, onRetry = null, paused = null, part }: Props) {
+export function ReportsQuickFilters({ status, severity, source = '', days = '', scope = 'project', onSetFilter, facets, onRetry = null, paused = null, part }: Props) {
   // Only an API that sends no facets is asked for the app's totals.
   const { data: fallback, error: fallbackError, reload: readFallback } = usePageData<ReportStatusStats>(facets === null ? '/v1/admin/stats' : null, { scope, deps: [scope] })
   const stats = chipStats(facets, fallback)
@@ -61,10 +67,11 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
   const worst = SEVERITY_CHIPS.find(({ value }) => (sev.counts[value] ?? 0) > 0)?.value
   const tabs = inOrder.filter((b) => !OPEN_PARTS.includes(b.value) && (loading ? LOADING_TABS.includes(b.value) || status === b.value : statusChipShown(b.value, status === b.value, stats))).map((b) => ({
     id: b.value || ALL,
-    label: b.label,
+    // Home counts the same two words over 30 days: "3 Confirmed" here stood beside "0 confirmed" there.
+    label: ALL_TIME.includes(b.value) && !days ? `${b.label}, all time` : b.label,
     icon: Object.hasOwn(TAB_PLACE, b.value) ? <StateMark place={TAB_PLACE[b.value]!} severity={worst} className="h-5 w-11.5" /> : undefined,
     count: stats ? statusChipCount(b.value, stats).toLocaleString('en-US') : retry ? undefined : '…',
-    hint: b.value === 'open' ? (openChipNote(facets) ?? 'Bugs waiting for a decision') : b.hint,
+    hint: b.value === 'open' ? (openChipNote(facets, status, source) ?? 'Bugs waiting for a decision') : b.hint,
   }))
 
   return (

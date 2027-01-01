@@ -12,7 +12,7 @@ import type { BadgeTone } from '../ui'
 import type { FindingGroup, PortfolioCard, PortfolioCardProblem, PortfolioFindingsResponse, PortfolioRadarColumn, PortfolioReadPart, SdkSkewEntry } from '../../lib/portfolioTypes'
 import type { RecipeElementKey } from '../../lib/recipeTypes'
 import type { DetectorState } from '../../lib/radarTypes'
-import { updatesText } from '../../lib/projectHome'
+import { UPDATES_HREF, updatesText } from '../../lib/projectHome'
 import { isPublicDemo } from '../../lib/publicDemo'
 import { isSeriousFinding, isSuspected, SUSPECTED_WORD } from '../../lib/findingEvidence'
 import { fixOnceRows, groupAcrossApps, groupHoles, groupSdkSkew, sortProblemRows, type FixOnceRow } from '../../lib/groupAppFindings'
@@ -318,7 +318,7 @@ export function appUrgency(card: PortfolioCard): AppUrgency {
   }
   const updates = updatesText(card.libraryUpdates)
   if (updates) {
-    return { level: 'behind', chip: { text: 'Library updates', tone: 'info' }, short: updates, next: { text: `Make the ${updates}`, to: '/reports', more: others(0) } }
+    return { level: 'behind', chip: { text: 'Library updates', tone: 'info' }, short: updates, next: { text: `Make the ${updates}`, to: UPDATES_HREF, more: others(0) } }
   }
   const behind = card.unreadable.includes('sdk') ? undefined : card.sdk.find((e) => e.status === 'behind')
   if (behind) {

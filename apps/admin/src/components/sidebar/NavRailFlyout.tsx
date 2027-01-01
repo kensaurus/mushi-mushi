@@ -12,22 +12,13 @@
  * inside a `<span role="tooltip">`.
  */
 
-import type { HealthTone } from '../../lib/useNavCounts'
-
-const TONE_DOT: Record<HealthTone, string> = {
-  idle: 'bg-fg-faint',
-  ok: 'bg-ok',
-  warn: 'bg-warn',
-  danger: 'bg-danger',
-}
-
 export interface NavRailFlyoutProps {
   /** Nav label — the accessible name the rail icon stands in for. */
   title: string
   /** Plain-English explanation. */
   description?: string | null
-  /** Live context, e.g. "3 untriaged reports". */
-  status?: { tone: HealthTone; label: string } | null
+  /** Live context, e.g. "3 things need you". */
+  status?: string | null
   /** Trailing chip — PDCA stage letter, or a plan gate like "Upgrade". */
   kicker?: { label: string; className: string } | null
   /** Foot note for keyboard affordances, e.g. "Press [ to expand". */
@@ -68,9 +59,9 @@ export function NavRailFlyout({
         <span className="mt-1.5 flex items-center gap-1.5 border-t border-edge-subtle pt-1.5 text-2xs font-medium text-fg-secondary">
           <span
             aria-hidden="true"
-            className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${TONE_DOT[status.tone]}`}
+            className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-warn`}
           />
-          <span>{status.label}</span>
+          <span>{status}</span>
         </span>
       )}
       {hint && <span className="mt-1.5 block text-2xs text-fg-faint">{hint}</span>}

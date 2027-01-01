@@ -59,6 +59,7 @@ beforeEach(() => {
     id: `r${i}`,
     project_id: P,
     status,
+    lane: 'bug',
     severity: 'low',
     created_at: `2026-10-0${i + 1}`,
   }))

@@ -401,6 +401,13 @@
      }
     }
    }
+  },
+  "GET /v1/admin/projects/:project/autofix": {
+   "ok": true,
+   "data": {
+    "autofix_mode": "off",
+    "can_toggle": true
+   }
   }
  }
 }

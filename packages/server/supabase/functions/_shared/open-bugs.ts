@@ -8,7 +8,10 @@
  *            a bug (lane 'bug', never a machine guess on the Signals tab),
  *            from the app (not the sample bug, a test report or a seed),
  *            still open (OPEN_REPORT_STATUSES: not fixing, fixed or dismissed),
- *            any age.
+ *            any age,
+ *            and no library update: those are counted beside the bugs, never among them (isLibraryUpdate).
+ *
+ *          open-bugs-everywhere.test.ts lists every place that counts them and fails on a new one.
  *
  * REGRESSION: the sidebar badge said "2 critical" (critical reports filed in
  * 30 days, both already fixed), the severity chips "Critical 16 · High 145"
@@ -19,6 +22,7 @@
  */
 
 import { NON_REAL_REPORT_SOURCES } from './first-report.ts'
+import { combineOrGroups } from './report-list-filters.ts'
 
 /**
  * Report statuses that still wait on a decision (dispatch, dismiss, fix). The
@@ -53,11 +57,14 @@ export const REAL_REPORT_OR_FILTER = `custom_metadata->>source.is.null,custom_me
 export const FIXED_REPORT_STATUSES = ['fixed', 'resolved', 'completed'] as const
 
 /**
- * An open report that asks for a newer library. All apps and Home show these beside the bugs, not among
- * them: one upgrade closes several, and "11 open bugs" on Home stood beside "3 open bugs" there (2027-01-01).
+ * An open report that asks for a newer library. Every page shows these beside the bugs, not among
+ * them, and the Bugs page lists them under From: Library updates (`source=update`): one upgrade closes several, and "11 open bugs" on Home stood beside "3 open bugs" there (2027-01-01).
  */
 export const LIBRARY_UPDATE_SOURCES = ['security_advisory', 'library_modernizer'] as const
 export const isLibraryUpdate = (source: string | null | undefined): boolean => (LIBRARY_UPDATE_SOURCES as readonly string[]).includes(source ?? '')
+
+/** PostgREST `or` group: no library update. A report without a source is a bug, which a plain `not in` would drop. */
+export const NOT_LIBRARY_UPDATE = `source.is.null,source.not.in.(${LIBRARY_UPDATE_SOURCES.join(',')})`
 
 export const OPEN_BUG_SEVERITIES = ['critical', 'high', 'medium', 'low'] as const
 type OpenBugSeverity = (typeof OPEN_BUG_SEVERITIES)[number]
@@ -75,6 +82,11 @@ interface OpenBugsDb {
   from: (table: string) => { select: (cols: string, opts?: { count: 'exact'; head?: true }) => unknown }
 }
 
+/** Rows still to be put in order and cut: `openBugsQuery<OpenBugRows<Row>>(db, ids, { columns })`. */
+export interface OpenBugRows<R> {
+  order: (col: string, opts: { ascending: boolean }) => { limit: (n: number) => PromiseLike<{ data: R[] | null; error: { message: string; code?: string } | null }> }
+}
+
 /**
  * The open bugs of these apps, as a query to finish (`.eq('severity', …)`,
  * await for rows or a count). `count` makes it a head count; `rowCount`
@@ -83,6 +95,15 @@ interface OpenBugsDb {
  * it counted machine guesses and test reports, live walk 2026-12-01).
  */
 export function openBugsQuery<T = OpenBugsChain>(
+  db: OpenBugsDb,
+  projectIds: readonly string[],
+  opts: { columns?: string; count?: boolean; rowCount?: 'exact' } = {},
+): T {
+  return realBugsQuery<T>(db, projectIds, OPEN_REPORT_STATUSES, { ...opts, or: combineOrGroups([REAL_REPORT_OR_FILTER, NOT_LIBRARY_UPDATE])! })
+}
+
+/** The open bugs and the library updates in one read, for a place that shows both: tell them apart with isLibraryUpdate. */
+export function openBugsAndUpdatesQuery<T = OpenBugsChain>(
   db: OpenBugsDb,
   projectIds: readonly string[],
   opts: { columns?: string; count?: boolean; rowCount?: 'exact' } = {},
@@ -98,7 +119,7 @@ export function fixingBugsQuery<T = OpenBugsChain>(db: OpenBugsDb, projectIds: r
   return realBugsQuery<T>(db, projectIds, [FIXING_REPORT_STATUS], { count: true })
 }
 
-/** The open bugs and the ones being fixed in one read, `status` in the columns; splitFixing tells them apart. */
+/** The open bugs, the library updates and the ones being fixed in one read, `status` in the columns; splitFixing and isLibraryUpdate tell them apart. */
 export function openAndFixingBugsQuery<T = OpenBugsChain>(db: OpenBugsDb, projectIds: readonly string[], columns: string): T {
   return realBugsQuery<T>(db, projectIds, [...OPEN_REPORT_STATUSES, FIXING_REPORT_STATUS], { columns: `status, ${columns}` })
 }
@@ -113,7 +134,7 @@ function realBugsQuery<T>(
   db: OpenBugsDb,
   projectIds: readonly string[],
   statuses: readonly string[],
-  opts: { columns?: string; count?: boolean; rowCount?: 'exact' },
+  opts: { columns?: string; count?: boolean; rowCount?: 'exact'; or?: string },
 ): T {
   const countOpt = opts.count ? ({ count: 'exact', head: true } as const) : opts.rowCount ? ({ count: 'exact' } as const) : undefined
   const select = db.from('reports').select(opts.columns ?? 'id', countOpt) as OpenBugsChain
@@ -121,7 +142,7 @@ function realBugsQuery<T>(
     .in('project_id', projectIds)
     .eq('lane', 'bug')
     .in('status', statuses)
-    .or(REAL_REPORT_OR_FILTER) as unknown as T
+    .or(opts.or ?? REAL_REPORT_OR_FILTER) as unknown as T
 }
 
 /**

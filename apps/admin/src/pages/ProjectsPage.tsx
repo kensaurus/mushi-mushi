@@ -264,12 +264,6 @@ export function ProjectsPage() {
     route: '/projects',
     title: tabbedPageTitle('Manage apps', activeMeta.label, activeMeta.id === TABS[0].id),
     filters: { tab: activeTab, active_project_id: activeProjectId ?? undefined },
-    criticalCount:
-      stats.topPriority === 'healthy'
-        ? 0
-        : stats.topPriority === 'partial_ingest'
-          ? stats.neverIngestedCount
-          : 1,
   })
 
   const canManageProjects = canCreateProject(activeOrgRole)

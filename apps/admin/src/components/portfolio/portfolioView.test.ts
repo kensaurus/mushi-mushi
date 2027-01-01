@@ -149,7 +149,7 @@ describe('radarStateMeta', () => {
     expect(openReportsText(mixed)).toBe('3')
     expect(appUrgency(mixed).short).toBe('3 open bugs')
     const updates = card({ openReports: 8, libraryUpdates: 8 })
-    expect(appUrgency(updates)).toMatchObject({ level: 'behind', short: '8 library updates' })
+    expect(appUrgency(updates)).toMatchObject({ level: 'behind', short: '8 library updates', next: { to: '/reports?status=open&source=update' } })
     expect(cardStatusChips(updates)[0]).toMatchObject({ text: '0 bugs', tone: 'ok', hint: 'No open bug reports. Also 8 library updates to make.' })
   })
 })

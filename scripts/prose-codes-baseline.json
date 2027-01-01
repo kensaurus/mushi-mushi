@@ -60,7 +60,6 @@
   "apps/admin/src/lib/favicon.ts": 1,
   "apps/admin/src/lib/freshEyes.ts": 2,
   "apps/admin/src/lib/mergeQueue.ts": 1,
-  "apps/admin/src/lib/navBadges.tsx": 1,
   "apps/admin/src/lib/navRegistry.ts": 2,
   "apps/admin/src/lib/opsView.ts": 2,
   "apps/admin/src/lib/providersView.ts": 4,

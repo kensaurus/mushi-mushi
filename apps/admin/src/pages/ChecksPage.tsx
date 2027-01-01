@@ -34,7 +34,7 @@ import { Section } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { HEALTH_CARD_PATHS } from '../lib/navRegistry'
 import { buildOperatorNav, type BuiltNavItem } from '../lib/buildNav'
-import { navSlicesForPaths } from '../lib/navBadges'
+import type { NavStatSlices } from '../lib/extendedNavMeta'
 import { isCloudMode } from '../lib/env'
 import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
@@ -54,10 +54,13 @@ import { checksStatus, sortCheckCards, type CheckCard } from '../lib/checkCards'
 
 const ALL_PATHS = HEALTH_CARD_PATHS
 
+/** The numbers the cards of `ALL_PATHS` read (lib/checkCardStatus.ts); the other cards read elsewhere. */
+const CARD_SLICES: ReadonlyArray<keyof NavStatSlices> = ['contentQuality', 'dashboard', 'fullstackAudit', 'health', 'inventory', 'lessons', 'promptLab', 'qaCoverage']
+
 /** One nav-meta read with only the check slices (judge rides on include=counts). */
 const NAV_META_PATH = `/v1/admin/workspace/nav-meta?${new URLSearchParams({
   include: 'counts,inventory',
-  slices: navSlicesForPaths(ALL_PATHS).join(','),
+  slices: CARD_SLICES.join(','),
 }).toString()}`
 
 /** path → registry-backed nav item (label, description, icon, gate). */

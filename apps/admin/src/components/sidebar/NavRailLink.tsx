@@ -15,28 +15,10 @@
 
 import type { ComponentPropsWithRef, ComponentType } from 'react'
 import { Link } from 'react-router-dom'
-import { CHIP_TONE } from '../../lib/chipTone'
-import { navBadgeStatus, type NavBadgeSpec } from '../../lib/navBadges'
+import { CHIP_TONE, COUNT_TONE } from '../../lib/chipTone'
 import type { JourneyStepId } from '../../lib/navRegistry'
-import type { HealthTone } from '../../lib/useNavCounts'
 import { Tooltip } from '../ui'
 import { NavRailFlyout } from './NavRailFlyout'
-
-/** Count pill tones — CHIP_TONE so the strict chip-contrast guard covers them. */
-const RAIL_BADGE_TONE: Record<HealthTone, string> = {
-  idle: CHIP_TONE.neutral,
-  ok: CHIP_TONE.ok,
-  warn: CHIP_TONE.warn,
-  danger: CHIP_TONE.danger,
-}
-
-/** Solid fill for the number-less status dot variant. */
-const RAIL_DOT_TONE: Record<HealthTone, string> = {
-  idle: 'bg-fg-faint',
-  ok: 'bg-ok',
-  warn: 'bg-warn',
-  danger: 'bg-danger',
-}
 
 /**
  * Stable DOM id for a rail control's screen-reader description. The flyout is
@@ -48,7 +30,8 @@ export function railDescriptionId(key: string): string {
   return `rail-desc-${slug || 'root'}`
 }
 
-/** Counts are capped so a runaway number can never widen the 44px tile. */
+/** Counts are capped so a runaway number can never widen the 44px tile.
+ *  @internal exported for the tests */
 export function railBadgeText(count: number): string {
   return count > 99 ? '99+' : String(count)
 }
@@ -63,15 +46,15 @@ export interface NavRailLinkProps {
   step?: JourneyStepId | null
   /** Feature-gated for this plan — shows an "Upgrade" kicker in the flyout. */
   gated?: boolean
-  badge: NavBadgeSpec | null
+  /** What waits behind it. Only Home has one (ADR 0176). */
+  badge?: { count: number; label: string } | null
   onNavigate?: () => void
 }
 
 type TileProps = Omit<ComponentPropsWithRef<typeof Link>, 'to' | 'children' | 'className'>
 
 /** The row itself: the icon, its word under it, and the count over the icon's corner. */
-export function NavRailTile({ to, label, description, icon: Icon, active, step, gated = false, badge, onNavigate, ...rest }: NavRailLinkProps & TileProps) {
-  const status = navBadgeStatus(badge)
+export function NavRailTile({ to, label, description, icon: Icon, active, step, gated = false, badge = null, onNavigate, ...rest }: NavRailLinkProps & TileProps) {
   const descId = railDescriptionId(to)
   return (
     <Link
@@ -86,16 +69,9 @@ export function NavRailTile({ to, label, description, icon: Icon, active, step, 
     >
       <span className="nav-rail-glyph">
         <Icon className="nav-rail-icon" />
-        {status ? (
-          <span
-            aria-hidden="true"
-            className={
-              status.count == null
-                ? `nav-rail-badge nav-rail-badge--dot ring-1 ring-surface-root ${RAIL_DOT_TONE[status.tone]}`
-                : `nav-rail-badge ring-1 ring-surface-root ${RAIL_BADGE_TONE[status.tone]}`
-            }
-          >
-            {status.count == null ? null : railBadgeText(status.count)}
+        {badge ? (
+          <span aria-hidden="true" className={`nav-rail-badge ring-1 ring-surface-root ${COUNT_TONE.warn}`}>
+            {railBadgeText(badge.count)}
           </span>
         ) : null}
       </span>
@@ -104,7 +80,7 @@ export function NavRailTile({ to, label, description, icon: Icon, active, step, 
           this whether or not the tooltip is open. */}
       <span id={descId} className="sr-only">
         {description}
-        {status ? ` — ${status.label}` : ''}
+        {badge ? ` ${badge.label}.` : ''}
       </span>
     </Link>
   )
@@ -121,7 +97,7 @@ export function NavRailLink(props: NavRailLinkProps) {
         <NavRailFlyout
           title={label}
           description={description}
-          status={navBadgeStatus(badge)}
+          status={badge?.label ?? null}
           kicker={gated ? { label: 'Upgrade', className: CHIP_TONE.brand } : null}
         />
       }

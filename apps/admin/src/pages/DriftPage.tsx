@@ -211,7 +211,6 @@ export function DriftPage() {
       : stats.snapshotCount === 0
         ? 'No contract snapshot yet'
         : `${stats.openFindings} open · ${stats.snapshotCount} snapshots`,
-    criticalCount: stats.criticalOpen,
     questions: stats.openFindings > 0
       ? ['Which API routes diverged from the OpenAPI spec?', 'Should I promote this critical finding to a lesson?']
       : ['How do I run the first drift scan?', 'What surfaces does the walker compare?'],

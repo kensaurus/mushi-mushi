@@ -246,7 +246,6 @@ export function McpPage() {
     route: '/mcp',
     title: tabbedPageTitle('Editor agents', activeMeta.label, activeMeta.id === MCP_PAGE_TABS[0].id),
     filters: { tab: activeTab, catalog: catalogTab, project_id: activeProjectId ?? undefined },
-    criticalCount: stats.neverConnectedCount + (stats.endpointMismatch ? 1 : 0),
   })
 
   const tabOptions = useMemo(

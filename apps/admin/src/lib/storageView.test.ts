@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   currentHealth,
   plainStorageError,
-  storageHealthCounts,
   isStaleCheck,
   sortStorageCards,
   storageFieldsFor,
@@ -130,10 +129,6 @@ describe('an old failed check is not a current failure', () => {
     const out = storageProblems([glot, fresh], (id) => names[id], now)
     expect(out.map((p) => [p.name, p.stale])).toEqual([['alpha', false], ['glot.it', true]])
     expect(out[1].error).toContain('earlier setup')
-  })
-
-  it('counts the old failure apart from current failures', () => {
-    expect(storageHealthCounts([glot, fresh, row('y', { health_status: 'healthy' })], now)).toEqual({ working: 1, trouble: 0, failing: 1, old: 1 })
   })
 
   it('sorts the old failure with the unchecked rows, after a current failure', () => {

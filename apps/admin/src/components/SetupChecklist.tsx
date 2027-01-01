@@ -10,9 +10,7 @@
  *          Drives every "what should I configure first" surface in the admin so
  *          end users always see one canonical answer instead of guessing. The
  *          "do this next" row comes from useNextStep (the same rule as the
- *          docked setup guide and the onboarding lanes). While the list shows
- *          that row it claims the setup slot, so the <NextStep> banner names
- *          real work only and never repeats a setup step beside it.
+ *          onboarding lanes).
  */
 
 import { useEntitlements } from '../lib/useEntitlements'
@@ -20,7 +18,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { SetupProject, SetupStep } from '../lib/useSetupStatus'
 import { CHIP_TONE } from '../lib/chipTone'
-import { useClaimNextStep, useNextStep } from '../lib/useNextStep'
+import { useNextStep } from '../lib/useNextStep'
 import { setupCountLabel } from '../lib/setupProgress'
 import { plainSetupSteps } from '../lib/setupStepWords'
 import { Badge, Btn, Card, ListRow, ListRows, RefreshIconButton } from './ui'
@@ -143,7 +141,6 @@ function BannerChecklist({
   // checklist for attention. .
   const overallPct = project.complete / Math.max(1, project.total)
   const [open, setOpen] = useState(!(requiredDone || overallPct >= 0.8))
-  useClaimNextStep('setup', open && nextRequiredId !== null)
 
   if (!open) {
     const collapsedCopy = allDone
@@ -274,7 +271,6 @@ export function optionalLabel(project: Pick<SetupProject, 'steps'>): string {
 }
 
 function WizardChecklist({ project, requiredDone, pct, nextRequiredId, adminEndpointHost, extrasOnly }: InternalProps) {
-  useClaimNextStep('setup', nextRequiredId !== null)
   const { canEditProject } = useEntitlements()
   // On Set up the rail already counts the required steps; a second count
   // and progress bar here made three trackers (first-time user test).

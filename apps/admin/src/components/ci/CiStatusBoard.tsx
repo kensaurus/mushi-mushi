@@ -714,24 +714,31 @@ interface CiStatusBoardProps {
   alerts?: readonly CiAlert[]
   /** "Open →" on an app's group: switch the page to that app. */
   onOpenApp?: (id: string) => void
-  /** Show every failure of today, not of the last 2 hours: someone came from "3 code checks failing". */
-  brokeToday?: boolean
+  /** Someone came from a number: every failure of today (All apps), or what fails on the main branch now (Home, the menu). */
+  broke?: CiBrokeIn | null
 }
 
-export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts = [], onOpenApp, brokeToday = false }: CiStatusBoardProps) {
+type CiBrokeIn = 'today' | 'main'
+
+/** `?broke=` of the address. */
+export const brokeIn = (raw: string | null): CiBrokeIn | null => (raw === 'today' || raw === 'main' ? raw : null)
+
+export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts = [], onOpenApp, broke: from = null }: CiStatusBoardProps) {
+  const brokeToday = from === 'today'
+  const onMain = from === 'main'
   const now = useNow(30_000)
   const status = useMemo(() => buildCiStatus(overview, now), [overview, now])
   // All apps counts the code people have: its link lists the same checks, and says how many more failed in open work.
-  const listed = useMemo(() => (brokeToday ? { ...overview, jobs: overview.jobs.filter((j) => !j.notLive) } : overview), [overview, brokeToday])
-  const grouped = useMemo(() => groupFailures(listed, now, brokeToday ? todayWindowMs(now) : undefined), [listed, now, brokeToday])
+  const listed = useMemo(() => (from ? { ...overview, jobs: overview.jobs.filter((j) => (onMain ? j.failsNow : !j.notLive)) } : overview), [overview, from, onMain])
+  const grouped = useMemo(() => groupFailures(listed, now, onMain ? Infinity : brokeToday ? todayWindowMs(now) : undefined), [listed, now, onMain, brokeToday])
   // Draft PRs skip CI on purpose: one line under the list, never a failure each.
   const drafts = grouped.filter((g) => g.draftOnly)
   const { causes, singles } = useMemo(() => groupFailureCauses(grouped), [grouped])
-  const today = brokeToday ? failedToday(listed.jobs, grouped, now) : null
+  const today = from ? failedToday(listed.jobs, grouped, now, onMain ? listed.jobs.length : undefined) : null
   const inWork = brokeToday ? failedToday(overview.jobs.filter((j) => j.notLive), [], now).jobs : 0
-  const broke = today ? (today.jobs > 0 ? `${today.jobs} ${today.jobs === 1 ? 'job' : 'jobs'} failed` : null) : brokeLabel(grouped)
+  const broke = today ? (today.jobs > 0 ? `${today.jobs} ${onMain ? (today.jobs === 1 ? 'code check fails' : 'code checks fail') : today.jobs === 1 ? 'job failed' : 'jobs failed'}` : null) : brokeLabel(grouped)
   // The queue below holds 2 hours only, so today's list is never cut short.
-  const shownSingles = brokeToday ? singles.length : 8
+  const shownSingles = from ? singles.length : 8
   const maxWait = Math.max(1, ...status.apps.map((a) => a.waitP95S ?? 0))
   const maxRun = Math.max(1, ...status.apps.map((a) => a.runP50S ?? 0))
   const machines = status.allMachines
@@ -819,8 +826,8 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
         {!groupByApp && (
         <section aria-labelledby="ci-broke" className="min-w-0">
           <h3 id="ci-broke" className={`${H3} scroll-mt-4`}>
-            {brokeToday ? 'Failing today' : 'What broke in the last 2 hours'}
-            {broke ? <StatusPill status="failed" label={broke} /> : <StatusPill status="passed" label="none" />}
+            {onMain ? 'Failing on your main branch' : brokeToday ? 'Failing today' : 'What broke in the last 2 hours'}
+            {broke ? <StatusPill status="failed" label={broke} /> : <StatusPill status="passed" label={onMain ? 'none in the last 7 days' : 'none'} />}
           </h3>
           {(causes.length > 0 || singles.length > 0) && (
             <div className="flex flex-col gap-2" data-testid="ci-broke">

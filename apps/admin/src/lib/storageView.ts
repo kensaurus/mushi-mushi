@@ -74,19 +74,6 @@ export function currentHealth(status: StorageHealth, checkedAt: string | null, n
   return (status === 'failing' || status === 'degraded') && isStaleCheck(checkedAt, now) ? 'unknown' : status
 }
 
-/** Saved buckets as counted by currentHealth: `old` is a failure or trouble from an old check. */
-export function storageHealthCounts(settings: readonly StorageRowLike[], now: number = Date.now()): { working: number; trouble: number; failing: number; old: number } {
-  const counts = { working: 0, trouble: 0, failing: 0, old: 0 }
-  for (const s of settings) {
-    const h = currentHealth(s.health_status, s.last_health_check_at, now)
-    if (h === 'healthy') counts.working += 1
-    else if (h === 'degraded') counts.trouble += 1
-    else if (h === 'failing') counts.failing += 1
-    else if (h !== s.health_status) counts.old += 1
-  }
-  return counts
-}
-
 /** Saved buckets that failed or are having trouble: current failures first, then trouble, then old checks; by name. */
 export function storageProblems(settings: readonly StorageRowLike[], nameOf: (projectId: string) => string, now: number = Date.now()): StorageProblem[] {
   const rank = (p: StorageProblem) => (p.stale ? 2 : p.status === 'failing' ? 0 : 1)

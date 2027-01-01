@@ -12,10 +12,10 @@
  */
 
 import { ADD_FIRST_APP_TO } from '../lib/noAppCopy'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useSetupStatus, type SetupProject } from '../lib/useSetupStatus'
-import { useNavCountsSnapshot } from '../lib/useNavCounts'
+import { knownNeeds, subscribeNeeds } from '../lib/needsYouStore'
 import {
   ACTIVE_PROJECT_QUERY_PARAM,
   clearActiveProject,
@@ -88,7 +88,7 @@ function rowException(
   adminEndpointHost?: string | null,
 ): { word: string; dot: string; text: string; title: string } | null {
   if (needsYou != null && needsYou > 0) {
-    return { word: `${needsYou} need${needsYou === 1 ? 's' : ''} you`, dot: 'bg-warn', text: 'text-warn-foreground font-medium', title: 'Open Fixes to decide them' }
+    return { word: `${needsYou} need${needsYou === 1 ? 's' : ''} you`, dot: 'bg-warn', text: 'text-warn-foreground font-medium', title: 'Listed under "Needs you" in the menu' }
   }
   const hb = summarizeProjectHeartbeat(p, adminEndpointHost)
   if (hb.tone === 'none') return { word: 'SDK not connected', dot: 'bg-warn', text: 'text-fg-muted', title: hb.tooltip }
@@ -125,7 +125,8 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot, menu }: Project
   const [searchParams, setSearchParams] = useSearchParamsKeepingHash()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const navCounts = useNavCountsSnapshot()
+  const activeIdForNeeds = useActiveProjectId()
+  const needs = useSyncExternalStore(subscribeNeeds, () => knownNeeds(activeIdForNeeds))
   // "All apps" (lib/projectScope.ts) rides on top of the active project:
   // `?project=` keeps the last concrete app for pages that show one.
   const scopeMode = useProjectScopeMode()
@@ -723,7 +724,7 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot, menu }: Project
               const isActive = !allApps && !notListed && p.project_id === active.project_id
               const exception = rowException(
                 p,
-                p.project_id === active.project_id && navCounts.ready ? navCounts.fixesNeedsYou : null,
+                p.project_id === active.project_id ? (needs?.needs.length ?? null) : null,
                 setup.data?.admin_endpoint_host,
               )
               return (

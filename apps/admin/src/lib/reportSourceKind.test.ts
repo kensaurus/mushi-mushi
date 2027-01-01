@@ -18,6 +18,8 @@ describe('a check filed under another source', () => {
     expect(reportSourceLabel({ source: 'widget', environment: { platform: 'audit' } })).toBe('Code audit')
     expect(reportSourceLabel({ source: 'code_audit' })).toBe('Code audit')
     expect(reportSourceLabel({ source: 'site_watch' })).toBe('Mushi Mushi check')
+    expect(reportSourceLabel({ source: 'security_advisory' })).toBe('Library update')
+    expect(reportSourceLabel({ source: 'library_modernizer' })).toBe('Library update')
     expect(reportSourceLabel({ source: 'widget' })).toBe('User report')
     expect(reportSectionTitle('user')).toBe('User report')
     expect(reportSectionTitle('check')).toBe('What the check found')
@@ -43,7 +45,8 @@ describe('reportSourceKind', () => {
   it('every kind has a glyph (a shape, not colour alone) and a filter option', () => {
     for (const meta of Object.values(REPORT_SOURCE_META)) expect(meta.glyph.trim()).not.toBe('')
     expect(new Set(Object.values(REPORT_SOURCE_META).map((m) => m.glyph)).size).toBe(7)
-    expect(REPORT_SOURCE_FILTER_OPTIONS.map((o) => o.value).sort()).toEqual(Object.keys(REPORT_SOURCE_META).sort())
+    // Library updates are a filter of their own: Open leaves them out (server open-bugs.ts).
+    expect(REPORT_SOURCE_FILTER_OPTIONS.map((o) => o.value).sort()).toEqual([...Object.keys(REPORT_SOURCE_META), 'update'].sort())
   })
 
   it('a setup task or a test gets no bug severity', () => {

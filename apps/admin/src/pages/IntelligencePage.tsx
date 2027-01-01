@@ -320,7 +320,6 @@ export function IntelligencePage() {
         : stats.reportCount === 0
           ? 'No digests yet'
           : `${stats.reportCount} digest${stats.reportCount === 1 ? '' : 's'} on file`,
-    criticalCount: stats.pendingFindings + stats.activeJobCount,
   })
 
   if (statsLoading && !statsData) {

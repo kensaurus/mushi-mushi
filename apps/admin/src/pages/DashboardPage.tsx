@@ -48,14 +48,12 @@ import { NeedsYouCard, NeedsYouSkeleton, keyEndLine } from '../components/home/N
 import { AllowanceRow } from '../components/home/AllowanceRow'
 import { NoticeOffer } from '../components/home/NoticeOffer'
 import { RunDone } from '../components/home/RunDone'
-import { needsYouWithoutSetupStep } from '../lib/homeSetupFocus'
+import { homeList, setupLead, startsWithoutButton } from '../lib/homeList'
+import { usePublishNeeds } from '../lib/useMenuNeeds'
 import { useOtherAppsRow } from '../lib/otherAppsNeedYou'
-import { waitingDecisionsGate } from '../lib/delegatedDecisions'
-import { heldShipsGate, ownerGateRows } from '../lib/homeOwnerGates'
 import { useSignOffCounts } from '../lib/useSignOffCounts'
 import { SignOffHero } from '../components/home/SignOffHero'
 import { SecurityLine, useSecurityLine } from '../components/home/SecurityLine'
-import { securityNeeds } from '../lib/securityLine'
 import { plainSetupSteps } from '../lib/setupStepWords'
 import { VoiceBar } from '../components/home/VoiceBar'
 import { OnTheWay } from '../components/home/OnTheWay'
@@ -110,7 +108,6 @@ function HomeToday() {
   // app with no reports yet shows no tiles; its answer is dropped.
   const promiseReads = usePromiseTileReads(activeProjectId)
   const security = useSecurityLine(activeProjectId)
-  const securityOpen = security.data?.open ?? 0
   // Whether the starting point applies to this app, as the server says (release flag
   // `starting_point`); pages that do not read Home follow what Home last read.
   const startingPointOn = data?.startingPoint === true
@@ -121,12 +118,7 @@ function HomeToday() {
     rememberGoalFirstStepDone(activeProjectId, goalFirstDone)
   }, [activeProjectId, data, startingPointOn, goalFirstDone])
   const activeGoal = startingPointOn ? goal : null
-  // A goal that does not start with the report button (ADR 0128 decision 5): the open SDK and
-  // first-report setup steps stop claiming Home; the setup checklist stays one click away.
-  // `agent` starts with the editor, so it is free only until the editor is connected: the report
-  // button is that goal's second step.
-  const editorOpen = data?.firstSteps?.goal === 'agent' && data.firstSteps.rows.some((r) => r.id === 'editor' && !r.done)
-  const sdkFree = activeGoal === 'pr_check' || activeGoal === 'self_host' || (activeGoal === 'agent' && editorOpen)
+  const sdkFree = startsWithoutButton(activeGoal, data?.firstSteps ? goalFirstDone : true)
   const ent = useEntitlements()
   const toast = useToast()
   const navigate = useNavigate()
@@ -166,52 +158,37 @@ function HomeToday() {
   // Members who can act: a known owner, admin or member (the server's canApprove). An unknown role
   // (entitlements still loading) asks nothing yet; a viewer never does.
   const canAct = ent.projectRole === 'owner' || ent.projectRole === 'admin' || ent.projectRole === 'member'
-  // The counts Sign-offs and its sidebar badge show: one read, shared with Layout (useSignOffCounts).
   const held = useSignOffCounts(activeProjectId, canAct)
-  const heldAsked = held.state.kind !== 'not_asked'
-  // An answer without counts (an older server) is a failed read, never "nothing waiting".
-  const heldFailed = held.state.kind === 'failed'
-  // Not answered yet: Home never says "all clear" before the count is in (review r7 S1).
-  const heldPending = held.state.kind === 'pending'
-  const heldCounts = held.state.kind === 'ready' ? held.state.counts : null
-  const gates = useMemo(
-    () =>
-      data
-        ? ownerGateRows(
-            data.ownerGates,
-            // Only an answer to a read this person asked for: never a kept answer after the role changed.
-            heldCounts && activeProjectId ? heldShipsGate({ counts: heldCounts }, activeProjectId) : null,
-            canAct ? waitingDecisionsGate({ isOperator: ent.isOperator && isMushiSelfProject(activeProjectId) }) : null,
-            // The authenticator row only while something here needs a fresh check (homeOwnerGates.ts).
-            (data.needsYou.data ?? []).map((n) => n.id),
-          )
-        : [],
-    [data, heldCounts, canAct, ent.isOperator, activeProjectId],
-  )
   const phone = usePhone()
   const attention = useConnectionsAttention()
   const otherApps = useOtherAppsRow(phone, activeProjectId, setup.data?.projects ?? [])
-  const partial = useMemo(() => [...(data?.partial ?? []), ...(heldFailed ? ['holds'] : []), ...(security.error && !security.data ? ['security'] : [])], [data?.partial, heldFailed, security.error, security.data])
-  const needs = [...gates, ...(data?.needsYou.data ?? [])]
   const project = setup.activeProject
-  const sdkInstalled = project ? !setup.isStepIncomplete('sdk_installed') : false
-  const showFirstReportHero = ent.canEditProject && !sdkFree && !!project && sdkInstalled && project.report_count === 0
-  const setupIncomplete = !!project && !setup.selectors.done && setup.selectors.required_complete < setup.selectors.required_total
+  const setupFirst = setupLead(setup, { canEdit: ent.canEditProject, sdkFree })
   // While a required step is open the checklist leads the page and marks it
   // "Do this next" with its fix. A hero card above it named the same step with
   // the same button and a second count (owner, 2026-10-27: unnecessary
   // information), so the checklist is the one place.
-  const openStep = setupIncomplete
-    ? (project?.steps.find((s) => s.required && !s.complete && !(sdkFree && (s.id === 'sdk_installed' || s.id === 'first_report_received'))) ?? null)
+  const { openStep, firstReport: showFirstReportHero } = setupFirst
+  // On a phone the header's actions wait behind "…", so what someone must see is a row, not a dot there.
+  const attentionRow: NeedsYouItem | null = phone && attention && data
+    ? { id: 'gate_connections', impact: 90, text: attention, action: { label: 'Open Connections', to: CONNECTIONS_VIEW_HREF } }
     : null
-
+  // What needs you, in the one order the menu shows too (lib/homeList, ADR 0176).
+  const list = homeList({
+    projectId: activeProjectId,
+    home: { data, failed: !!error && !data },
+    security: { data: security.data, failed: !!security.error && !security.data },
+    held: held.state,
+    role: { canAct, operator: ent.isOperator && isMushiSelfProject(activeProjectId), known: !(ent.loading && ent.projectRole == null), failed: !!ent.error },
+    setup: setupFirst,
+    elsewhere: [...(attentionRow ? [attentionRow] : []), ...(otherApps ? [otherApps] : [])],
+  })
+  const { partial, settled, securityOpen, nothingWaits, needsYou } = list
+  usePublishNeeds(activeProjectId, list, setupFirst, !!error && !data)
   // The checklist owns the report-button step while it is open: Needs you and the health lights
   // drop their copies of it, and the release / pages / week cards (all empty on a new app) wait
   // until setup is done (fresh-account walk, 2026-11-24).
   const sdkStepOpen = openStep?.id === 'sdk_installed'
-  const needsYouRows = data?.needsYou
-  const needsYou = needsYouRows && sdkStepOpen ? needsYouWithoutSetupStep(needsYouRows) : needsYouRows
-  const hasRootCauses = data?.fixFirst?.status === 'ok' && (data.fixFirst.data ?? []).length > 0
   // A light's connect button that Needs you (or another light) already carries is dropped.
   const health = data && needsYou ? healthWithoutRepeatedConnects(data.health, needsYou.status === 'ok' ? (needsYou.data ?? []) : []) : null
   const cards = data ? homeCardsWithContent(shown ?? data) : null
@@ -231,56 +208,43 @@ function HomeToday() {
   const firstSteps = activeGoal && data?.firstSteps
     ? firstStepsChecklist(data.firstSteps, data.activation, { otherNextStepShown })
     : activationChecklist(data?.activation, { otherNextStepShown })
-  // The security steps a person can take lead every other gate (owner's review r5, 2026-12-17). The tiles
-  // above say how many and how sure; a row here says what to do about it, once (ADR 0147).
-  const securityRows = activeProjectId ? securityNeeds(security.data, activeProjectId) : []
-  // On a phone the header's actions wait behind "…", so what someone must see is a row, not a dot there.
-  const attentionRow: NeedsYouItem | null = phone && attention && needsYou
-    ? { id: 'gate_connections', impact: 90, text: attention, action: { label: 'Open Connections', to: CONNECTIONS_VIEW_HREF } }
-    : null
-  const shownGates = [...securityRows, ...gates, ...(attentionRow ? [attentionRow] : []), ...(otherApps ? [otherApps] : [])]
   // While a setup step or a security finding is open it is what needs you: an empty Needs you says
   // nothing more, and never "Nothing needs you right now" under open security findings.
-  const needsRowEmpty = (!!openStep || securityOpen > 0) && !hasRootCauses && shownGates.length === 0 && needsYou?.status === 'ok' && (needsYou.data ?? []).length === 0
-  const needsYouHasItems = shownGates.length > 0 || (needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0)
+  const waits = list.ordered.length > 0
+  const needsRowEmpty = (!!openStep || securityOpen > 0) && !waits && needsYou?.status === 'ok'
 
   // What the picture says first (ADR 0168; the order is ADR 0167's), once every read it rests on has answered: a
   // security finding that arrives late must not push another task out of its place. While a setup step or the first
   // report leads the page, or the first-steps card holds the filled button, it says what this page is for and has no button.
-  const roleKnown = !(ent.loading && ent.projectRole == null)
-  const settled = !!data && !!needsYou && !heldPending && roleKnown && (!!setup.data || !!setup.error) && (!activeProjectId || !!security.data || !!security.error)
   const setupUnread = !setup.resolved && !!setup.error && !setup.loading
   const pageLeads = setupUnread || !!openStep || showFirstReportHero || !needsYou || needsYou.status !== 'ok'
   const said = settled && !pageLeads && activeProjectId
-    ? homeLead({ gates: shownGates, causes: data.fixFirst?.status === 'ok' ? (data.fixFirst.data ?? []).slice(0, 3) : [], items: needsYou.data ?? [] }, activeProjectId, keyEndLine)
+    ? homeLead(list.tasks, activeProjectId, keyEndLine)
     : null
-  // Counted, all of it: only then "nothing needs you".
-  const nothingWaits = settled && !ent.error && !needsYouHasItems && !hasRootCauses && securityOpen === 0 && partial.length === 0
   const allClear = nothingWaits && !pageLeads && !firstSteps && !!project && project.report_count > 0
   /** Nothing waits in what answered, but not everything did: said, and never as a clear state (N4). */
-  const clearInPart = settled && !pageLeads && !firstSteps && !needsYouHasItems && !hasRootCauses && securityOpen === 0 && !allClear && partial.length > 0
+  const clearInPart = settled && !pageLeads && !firstSteps && !waits && securityOpen === 0 && !allClear && partial.length > 0
   const summary = useMemo(() => {
     if (!data) return loading ? 'Loading Home…' : undefined
     const bad = (data.health.data ?? []).filter((h) => h.light === 'bad').map((h) => h.label)
     // No count of rows here: "3 need you" beside the row "4 bugs need you" was two numbers
     // for one thing (ADR 0075 batch 2). The rows carry the counts.
-    return [needsYouHasItems || hasRootCauses || securityOpen > 0 ? 'Something needs you. Start with the first one below.' : nothingWaits ? 'Nothing needs you.' : null, bad.length ? `Problem: ${bad.join(', ')}.` : null].filter(Boolean).join(' ')
-  }, [data, loading, needsYouHasItems, hasRootCauses, nothingWaits, securityOpen])
+    return [waits || securityOpen > 0 ? 'Something needs you. Start with the first one below.' : nothingWaits ? 'Nothing needs you.' : null, bad.length ? `Problem: ${bad.join(', ')}.` : null].filter(Boolean).join(' ')
+  }, [data, loading, waits, nothingWaits, securityOpen])
   const purpose = usePagePurpose() ?? 'The one thing to do first, and where everything stands.'
   const lead: PageLead | null = said?.lead ??
     (allClear ? { headline: 'Nothing needs you right now.', facts: 'It shows here the moment something does.' }
     : openStep && settled ? { headline: `Next: ${plainSetupSteps([openStep])[0]!.label}.`, facts: 'How to do it is right below.' }
     : showFirstReportHero && settled ? { headline: 'Send your first bug report.', facts: 'The button for it is right below.' }
-    : settled && needsYou.status !== 'ok' ? { headline: 'What needs you could not be read just now.', facts: 'Refresh Home to try again.' }
+    : settled && needsYou?.status !== 'ok' ? { headline: 'What needs you could not be read just now.', facts: 'Refresh Home to try again.' }
     : clearInPart ? { headline: 'Nothing needs you so far.', facts: 'Some checks did not answer. Refresh Home to ask them again.' }
     : null)
   usePublishPageContext({
     route: '/dashboard',
     title: projectName ? `Home · ${projectName}` : 'Home',
     summary,
-    criticalCount: needs.length,
     questions: [
-      needs[0] ? `Help me with: ${needs[0].text}` : 'Is my app healthy this week?',
+      said ? `Help me with: ${said.lead.headline}` : 'Is my app healthy this week?',
       'What changed in the last 24 hours I should know about?',
       'Which page of my app has the most bugs?',
     ],
@@ -324,7 +288,7 @@ function HomeToday() {
             setup.reload()
             void reload()
             security.reload()
-            if (heldAsked) held.reload()
+            if (held.state.kind !== 'not_asked') held.reload()
           }}
           loading={isValidating}
           label="Refresh Home"
@@ -390,7 +354,7 @@ function HomeToday() {
           {firstSteps && (
             <ActivationChecklist
               view={firstSteps}
-              quiet={needsYouHasItems || hasRootCauses}
+              quiet={waits}
               startingPoint={startingPointOn ? { goal, onChoose: (g) => void setStartingPoint(g, 'home') } : undefined}
             />
           )}
@@ -404,9 +368,9 @@ function HomeToday() {
                   {!settled && !pageLeads ? <NeedsYouSkeleton /> : <NeedsYouCard
                     section={needsYou}
                     fixFirst={data.fixFirst}
-                    gates={shownGates}
+                    gates={list.tasks.gates}
                     partial={partial}
-                    pending={heldPending || (!!activeProjectId && !security.data && !security.error)}
+                    pending={held.state.kind === 'pending' || (!!activeProjectId && !security.data && !security.error)}
                     hasReports={!!project && project.report_count > 0}
                     // One "do this next" on the page: the setup step wins while it is open.
                     primaryElsewhere={Boolean(openStep && project)}

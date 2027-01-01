@@ -93,9 +93,13 @@ export function isCodeAudit(r: ReportSourceInput): boolean {
   )
 }
 
-/** The tag's words for one row: "Code audit" for a code-audit finding, else the kind's label. */
+/** Reports that ask for a newer library, counted beside the bugs (server _shared/open-bugs.ts LIBRARY_UPDATE_SOURCES). */
+const LIBRARY_UPDATE_SOURCES: readonly string[] = ['security_advisory', 'library_modernizer']
+
+/** The tag's words for one row: "Library update", "Code audit" for a code-audit finding, else the kind's label. */
 export function reportSourceLabel(r: ReportSourceInput): string {
   const kind = reportSourceKind(r)
+  if (kind === 'check' && LIBRARY_UPDATE_SOURCES.includes(r.source ?? '')) return 'Library update'
   return kind === 'check' && isCodeAudit(r) ? 'Code audit' : REPORT_SOURCE_META[kind].label
 }
 
@@ -134,10 +138,10 @@ export const REPORT_SOURCE_META: Readonly<Record<ReportSourceKind, { label: stri
   backlog: { label: 'Backlog', glyph: '▤', hint: "Imported from your repo's backlog (a BACKLOG.md row or a repo ticket). Planned work, not something a person ran into.", tone: 'text-fg-secondary' },
 }
 
-/** The list filter's options, in the order a person scans them. */
-export const REPORT_SOURCE_FILTER_OPTIONS: ReadonlyArray<{ value: ReportSourceKind; label: string }> = (
-  ['user', 'sentry', 'alarm', 'task', 'check', 'backlog', 'test'] as const
-).map((value) => ({ value, label: REPORT_SOURCE_META[value].label }))
+/** The list filter's options, in the order a person scans them. Library updates stand apart from the checks' bugs: Open leaves them out. */
+export const REPORT_SOURCE_FILTER_OPTIONS: ReadonlyArray<{ value: ReportSourceKind | 'update'; label: string }> = (
+  ['user', 'sentry', 'alarm', 'task', 'check', 'update', 'backlog', 'test'] as const
+).map((value) => ({ value, label: value === 'update' ? 'Library updates' : REPORT_SOURCE_META[value].label }))
 
 /**
  * A setup task or a test sample is not a bug, so it gets no bug severity

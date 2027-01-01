@@ -18,6 +18,7 @@
 import { cleanText } from './clean-text.ts'
 import { adviseCi, percentile, slowSteps, STALE_HEARTBEAT_MS, type AdvisorJob } from './ci-advisor.ts'
 import { repeatedFailureIds } from './ci-repeats.ts'
+import { ciFailingNow } from './ci-failing-now.ts'
 import { defaultBranches, testsLiveCode } from './ci-live-code.ts'
 import { runnerBaseName, runnerKindOf, runnerNameMatches } from './ci-infra.ts'
 import type { CiJobKind, CiOverview } from './ci-overview-types.ts'
@@ -64,6 +65,8 @@ export interface JobRow {
   repeats?: boolean
   /** It tested a pull request or ran for the update bot, not the code people have (ci-live-code.ts); set on read. */
   not_live?: boolean
+  /** One of the checks that fail on the app's default branch now, as Home counts them (ci-failing-now.ts); set on read. */
+  fails_now?: boolean
   runner_name: string | null
   runner_kind: 'self_hosted' | 'github_hosted' | 'unknown'
   /** "GitHub Actions" for hosted runners; read to heal rows stored as unknown before 2026-10-22. */
@@ -240,7 +243,7 @@ export async function loadCiOverviewRows(db: Db, projectIds: string[], from: Dat
   }
   const [projectsRes, reposRes, runnersRes, stateRes, snapsRes, jobs, hourCounts, repeats] = await Promise.all([
     db.from('projects').select('id, name, organization_id').in('id', projectIds),
-    db.from('project_repos').select('project_id, repo_url, default_branch').in('project_id', projectIds),
+    db.from('project_repos').select('project_id, repo_url, default_branch').in('project_id', projectIds).order('is_primary', { ascending: false }).order('created_at', { ascending: true }),
     db.from('ci_runners').select('project_id, repo, runner_name, status, busy, labels, kind, first_seen_at, last_job_at').in('project_id', projectIds),
     db.from('ci_collector_state').select('project_id, permissions, last_live_sync_at, last_collected_at, last_error').in('project_id', projectIds),
     db.from('connector_snapshots').select('project_id, snapshot').in('project_id', projectIds).eq('kind', 'github').eq('is_current', true).eq('ok', true),
@@ -280,6 +283,15 @@ export async function loadCiOverviewRows(db: Db, projectIds: string[], from: Dat
   for (const j of finished) {
     if (repeats.has(j.id)) j.repeats = true
     if (!testsLiveCode(j, branches.get(j.project_id))) j.not_live = true
+  }
+  // Home reads the app's first repo; the same jobs are marked here, so its "3 code checks fail" opens three.
+  const seen = new Set<string>()
+  for (const r of (reposRes.data ?? []) as Array<{ project_id: string; repo_url: string; default_branch?: string | null }>) {
+    if (seen.has(r.project_id)) continue
+    seen.add(r.project_id)
+    const repo = repoOf(r.repo_url)
+    const onBranch = [...unfinished, ...finished].filter((j) => j.project_id === r.project_id && j.repo === repo && j.head_branch === (r.default_branch ?? 'main'))
+    for (const j of ciFailingNow(onBranch, new Date()).failing) j.fails_now = true
   }
   const runners = check<RunnerRow>(runnersRes, 'ci_runners')
   healRunnerKinds([...unfinished, ...finished], runners)
@@ -570,7 +582,8 @@ export function buildCiOverview(rows: OverviewRows, opts: { now: Date; days: num
   // every stop in the window, but its list read only the newest 200 jobs, so it said "No test
   // machine stopped a job" under a badge of 121.
   const newestIds = new Set(newest.map((j) => j.id))
-  const shown = [...newest, ...rows.finished.filter((j) => j.infra && !newestIds.has(j.id)).slice(0, OVERVIEW_INFRA_JOBS)]
+  const older = rows.finished.filter((j) => !newestIds.has(j.id))
+  const shown = [...newest, ...older.filter((j) => j.infra).slice(0, OVERVIEW_INFRA_JOBS), ...older.filter((j) => j.fails_now)]
   const jobs = shown.map((j) => ({
     id: j.id,
     projectId: j.project_id,
@@ -599,6 +612,7 @@ export function buildCiOverview(rows: OverviewRows, opts: { now: Date; days: num
     failedStep: firstFailedStep(j.steps),
     ...(j.repeats ? { repeats: true as const } : {}),
     ...(j.not_live ? { notLive: true as const } : {}),
+    ...(j.fails_now ? { failsNow: true as const } : {}),
   }))
 
   const finished = rows.finished

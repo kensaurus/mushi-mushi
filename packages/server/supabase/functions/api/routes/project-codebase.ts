@@ -33,7 +33,7 @@ import {
 import { indexNote } from '../../_shared/index-work.ts';
 import { resolveProjectPlan } from '../../_shared/quota.ts';
 import { buildCodebaseHeat, type HeatReportInput } from '../../_shared/codebase-heat.ts';
-import { DONE_REPORT_STATUSES } from '../../_shared/diagram-overlay.ts';
+import { openBugsQuery, type OpenBugRows } from '../../_shared/open-bugs.ts';
 import { reportFramePaths } from '../../_shared/report-seeds.ts';
 
 /** Heat map (codebase/heat): open reports, fixes and findings considered. */
@@ -999,11 +999,10 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     }
     files = files.filter((f) => pathMatchesScope(f.path, scope))
 
-    const { data: reportRows, error: reportErr } = await db
-      .from('reports')
-      .select('id, summary, severity, status, sentry_frames:custom_metadata->sentryFrames')
-      .eq('project_id', projectId)
-      .not('status', 'in', `(${DONE_REPORT_STATUSES.join(',')})`)
+    // THE open bugs (open-bugs.ts), the rows its "N open bugs" opens.
+    const { data: reportRows, error: reportErr } = await openBugsQuery<OpenBugRows<{ id: string; summary: string | null; severity: string | null; status: string; sentry_frames: unknown }>>(
+      db, [projectId], { columns: 'id, summary, severity, status, sentry_frames:custom_metadata->sentryFrames' },
+    )
       .order('created_at', { ascending: false })
       .limit(HEAT_MAX_REPORTS)
     if (reportErr) return dbError(c, reportErr)

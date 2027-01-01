@@ -123,7 +123,6 @@ export function VoicePage() {
     title: 'Report by voice',
     summary: awaitingCount > 0 ? `${awaitingCount} awaiting confirmation` : undefined,
     filters: { project_id: activeProjectId ?? undefined },
-    criticalCount: awaitingCount,
   })
 
   const arrived = useCallback(

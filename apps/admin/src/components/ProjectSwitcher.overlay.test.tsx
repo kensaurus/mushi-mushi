@@ -15,7 +15,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const setup = vi.hoisted(() => ({ value: null as unknown }))
-const nav = vi.hoisted(() => ({ ready: true, fixesNeedsYou: 0 }))
 
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => setup.value }))
 vi.mock('../lib/useProjectSnapshots', () => ({ useProjectSnapshots: () => ({ byId: new Map(), projects: [] }) }))
@@ -43,9 +42,9 @@ vi.mock('../lib/supabase', () => ({
   invalidateApiCache: vi.fn(),
 }))
 vi.mock('./ProjectFavicon', () => ({ ProjectFavicon: () => null }))
-vi.mock('../lib/useNavCounts', () => ({ useNavCountsSnapshot: () => nav }))
 
 import { ProjectSwitcher } from './ProjectSwitcher'
+import { forgetNeeds, publishNeeds } from '../lib/needsYouStore'
 import { overlayProblems } from '../lib/overlayRules'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -63,7 +62,7 @@ let root: Root
 let host: HTMLDivElement
 
 beforeEach(() => {
-  nav.fixesNeedsYou = 0
+  forgetNeeds()
   window.localStorage.clear()
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -106,7 +105,8 @@ describe('app switcher overlay', () => {
   })
 
   it('shows one exception per row: Needs you on the open app first, then an SDK that is not connected', async () => {
-    nav.fixesNeedsYou = 3
+    // The same things the menu lists for the open app.
+    publishNeeds(uuid(1), { needs: ['a', 'b', 'c'].map((id) => ({ id, count: null, words: id, to: '/fixes' })), unread: false, partial: false, securityOpen: 0 })
     const { panel } = await open(3, [1, 2])
     const rows = [...panel.querySelectorAll('[data-testid="project-switcher-row"]')]
     const status = (r: Element) => [...r.querySelectorAll('[data-testid="project-switcher-status"]')].map((x) => x.textContent)

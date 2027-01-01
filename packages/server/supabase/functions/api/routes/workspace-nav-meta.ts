@@ -63,7 +63,14 @@ const SHELL_READS: Readonly<Record<string, 'none' | 'enumeration' | 'project'>> 
   '/v1/admin/privacy-status': 'project',
   '/v1/admin/billing': 'project',
 }
-const SHELL_MAX_READS = 8
+/** What "Needs you" in the menu reads of one app (ADR 0176); the same pattern is in the console. */
+const APP_SHELL_READ = /^\/v1\/admin\/projects\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/(?:home\?view=needs|security-line|held-fixes\?view=counts)$/
+const SHELL_MAX_READS = 10
+
+const shellScope = (path: string): 'none' | 'enumeration' | 'project' | undefined => {
+  const p = path.split('?')[0] ?? ''
+  return Object.hasOwn(SHELL_READS, p) ? SHELL_READS[p] : APP_SHELL_READ.test(path) ? 'project' : undefined
+}
 
 /** Runs one stats route and returns the Response — no network hop. */
 export type SliceDispatcher = (path: string, headers: Headers) => Promise<Response>
@@ -306,14 +313,14 @@ export function registerWorkspaceNavMetaRoutes(
   app.get(SHELL_PATH, auth, (c) => {
     const userId = (c.get('userId') as string | undefined) ?? null
     const wanted = [...new Set(c.req.queries('get') ?? [])]
-    const allowed = wanted.every((p) => Object.hasOwn(SHELL_READS, p.split('?')[0] ?? ''))
+    const allowed = wanted.every((p) => shellScope(p) !== undefined)
     if (!userId || wanted.length === 0 || wanted.length > SHELL_MAX_READS || !allowed) {
-      return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'Name 1 to 8 console shell reads in get=' } }, 400)
+      return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: `Name 1 to ${SHELL_MAX_READS} console shell reads in get=` } }, 400)
     }
     const user: TrustedUser = { id: userId, email: (c.get('userEmail') as string | undefined) ?? null }
     const dispatch = inProcessDispatcher(app, c.req.url, user, SHELL_PATH)
     const headersFor = (path: string): Headers => {
-      const scope = SHELL_READS[path.split('?')[0] ?? '']
+      const scope = shellScope(path)
       const h = new Headers({ Authorization: c.req.header('Authorization') ?? '', 'Content-Type': 'application/json' })
       const orgId = c.req.header('X-Mushi-Org-Id')
       const projectId = c.req.header('X-Mushi-Project-Id')

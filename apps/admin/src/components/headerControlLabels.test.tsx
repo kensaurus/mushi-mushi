@@ -16,10 +16,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../lib/useNavCounts', () => ({
-  useNavCounts: () => ({ ready: false, slices: {} }),
-  toneForBacklog: () => 'warn',
-}))
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({
     user: { id: 'u1', email: 'owner@example.com', user_metadata: {}, app_metadata: {} },

@@ -39,7 +39,6 @@ vi.mock('../lib/usePageData', () => ({
 }))
 vi.mock('../lib/useWideBody', () => ({ useWideBody: () => [{ current: null }, mocks.wide] }))
 vi.mock('../lib/useFocusRefresh', () => ({ useFocusRefresh: (_: unknown, o: { intervalMs?: number }) => { mocks.interval = o.intervalMs } }))
-vi.mock('../lib/useNavCounts', () => ({ refreshNavCounts: vi.fn() }))
 vi.mock('../lib/toast', () => ({ useToast: () => ({ success: mocks.success, error: mocks.error }) }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: mocks.canEdit }) }))

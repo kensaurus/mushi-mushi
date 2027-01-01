@@ -589,7 +589,7 @@ export function humanizeFixError(
   // Fallthrough
   return {
     title: 'The fix attempt failed.',
-    hint: 'Expand the technical details below to see the full error. You can also open the Langfuse trace.',
+    hint: 'Expand the technical details below to see the full error.',
     severity: 'soft',
     action: { label: 'Retry', target: { kind: 'retry' } },
     raw,
