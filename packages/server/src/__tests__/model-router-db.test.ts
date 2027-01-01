@@ -50,9 +50,10 @@ const PRIORS = [
   { roles: ['write'], model_id: null, metric: 'tokens_out', value: 10_000, weight: null, params: null, source: 'e', source_url: null, observed_on: '2026-12-15' },
 ]
 
-function routerDb(over: { settings?: Record<string, unknown> | null; catalogAt?: string; outcomes?: unknown[] } = {}) {
+function routerDb(over: { settings?: Record<string, unknown> | null; catalogAt?: string; outcomes?: unknown[]; reach?: Record<string, unknown>; repos?: string[] } = {}) {
   return createFakeDb((q) => {
-    if (q.table === 'byok_keys') return { data: KEYS }
+    if (q.table === 'byok_keys') return { data: KEYS.map((k) => ({ ...k, repo_reach: over.reach?.[k.id] ?? null })) }
+    if (q.table === 'project_repos') return { data: (over.repos ?? []).map((repo_url) => ({ repo_url })) }
     if (q.table === 'model_router_catalog' && q.op === 'select') return { data: CATALOG.map((info) => ({ model_id: info.id, info, fetched_at: over.catalogAt ?? '2026-12-15T06:00:00Z' })) }
     if (q.table === 'model_router_priors') return { data: PRIORS }
     if (q.table === 'model_router_outcomes') return { data: over.outcomes ?? [] }
@@ -79,6 +80,18 @@ describe('routerAccounts', () => {
     expect((await routerAccounts(db, 'p1', { anyActive: true, now: NOW })).map((a) => a.keyId)).toEqual(['kenji', 'kensaurus', 'suzu'])
     expect((await routerAccounts(db, 'p1', { named: 'kenji', now: NOW })).map((a) => a.keyId)).toEqual(['kenji'])
     expect(await routerAccounts(db, 'p1', { named: 'spent', now: NOW })).toEqual([])
+  })
+
+  it("passes over an account whose GitHub sees none of the app's repos, unless it was named", async () => {
+    pool()
+    const list = (...repos: string[]) => ({ checkedAt: '2026-12-15T06:00:00Z', repos })
+    const picked = async (o: object, opts = {}) => (await routerAccounts(routerDb(o).db, 'p1', { now: NOW, ...opts })).map((a) => a.keyId)
+    const reach = { kenji: list('other/x'), kensaurus: list('o/r') }
+    expect(await picked({ reach, repos: ['https://github.com/O/r'] })).toEqual(['kensaurus'])
+    expect(await picked({ reach, repos: ['https://github.com/o/r', 'https://github.com/other/x'] })).toEqual(['kenji', 'kensaurus'])
+    expect(await picked({ reach, repos: [] })).toEqual(['kenji', 'kensaurus'])
+    expect(await picked({ reach: { kenji: { checkedAt: 'x', error: 'refused' } }, repos: ['https://github.com/o/r'] })).toEqual(['kenji', 'kensaurus'])
+    expect(await picked({ reach, repos: ['https://github.com/o/r'] }, { named: 'kenji' })).toEqual(['kenji'])
   })
 
   it('reads no key when the pool cannot be read', async () => {

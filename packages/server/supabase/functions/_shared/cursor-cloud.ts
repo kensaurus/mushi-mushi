@@ -210,8 +210,8 @@ export const CURSOR_AGENT_ID_RE = /^bc-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 
 export interface CreateCursorAgentV1Input {
   prompt: string
-  /** `https://github.com/org/repo` — Cursor accepts the scheme-bearing form. */
-  repoUrl: string
+  /** `https://github.com/org/repo` — Cursor accepts the scheme-bearing form. Left out: an agent with no repo, which opens no pull request. */
+  repoUrl?: string
   /** Branch/ref to start from (the repo default branch). Ignored by Cursor when `prUrl` is set. */
   startingRef?: string
   /**
@@ -302,14 +302,18 @@ export function cursorAutoCreatePrForDispatch(
 export function buildCreateAgentV1Body(input: CreateCursorAgentV1Input): Record<string, unknown> {
   const body: Record<string, unknown> = {
     prompt: { text: input.prompt },
-    repos: [
-      {
-        url: input.repoUrl,
-        ...(input.prUrl ? { prUrl: input.prUrl } : input.startingRef ? { startingRef: input.startingRef } : {}),
-      },
-    ],
+    ...(input.repoUrl
+      ? {
+          repos: [
+            {
+              url: input.repoUrl,
+              ...(input.prUrl ? { prUrl: input.prUrl } : input.startingRef ? { startingRef: input.startingRef } : {}),
+            },
+          ],
+        }
+      : {}),
     // TOP-LEVEL in v1 (v0 nested it under `target.autoCreatePr`).
-    autoCreatePR: input.autoCreatePR ?? true,
+    autoCreatePR: input.repoUrl ? (input.autoCreatePR ?? true) : false,
   }
   if (input.workOnCurrentBranch !== undefined) body.workOnCurrentBranch = input.workOnCurrentBranch
   if (input.agentId) body.agentId = input.agentId
@@ -392,6 +396,28 @@ export async function cancelCursorRun(
     { method: 'POST' },
   )
   return { id: String((body as { id?: unknown } | null)?.id ?? runId) }
+}
+
+/** The files an agent saved for its caller (at most 100). */
+export async function listCursorArtifacts(opts: CursorClientOptions, agentId: string): Promise<Array<{ path: string; sizeBytes: number }>> {
+  const { body } = await cursorFetch(opts, `/v1/agents/${encodeURIComponent(agentId)}/artifacts`, { method: 'GET' })
+  const items = (body as { items?: unknown } | null)?.items
+  if (!Array.isArray(items)) throw new CursorApiError(200, 'malformed_response', 'GET /v1/agents/{id}/artifacts returned no items')
+  return (items as Array<{ path?: unknown; sizeBytes?: unknown }>).flatMap((i) =>
+    typeof i?.path === 'string' && typeof i.sizeBytes === 'number' ? [{ path: i.path, sizeBytes: i.sizeBytes }] : [])
+}
+
+/** One saved file as text. Cursor answers a short-lived storage address; the key is never sent there. */
+export async function readCursorArtifact(opts: CursorClientOptions, agentId: string, path: string): Promise<string> {
+  const { body } = await cursorFetch(opts, `/v1/agents/${encodeURIComponent(agentId)}/artifacts/download?path=${encodeURIComponent(path)}`, { method: 'GET' })
+  const address = (body as { url?: unknown } | null)?.url
+  const url = typeof address === 'string' && URL.canParse(address) ? new URL(address) : null
+  if (!url || url.protocol !== 'https:' || !url.hostname.endsWith('.amazonaws.com')) {
+    throw new CursorApiError(200, 'malformed_response', 'the download address is not an S3 address')
+  }
+  const res = await (opts.fetchImpl ?? fetch)(url.href, { redirect: 'error', signal: AbortSignal.timeout(CURSOR_TIMEOUT_MS) })
+  if (!res.ok) throw new CursorApiError(res.status, 'artifact_unavailable', 'the saved file could not be read')
+  return await res.text()
 }
 
 /** GET /v1/me — key probe shared by byok-validation.ts and integration-probes.ts. */
