@@ -12,6 +12,16 @@
 /** PostgREST (schema cache) and Postgres codes for "no such column". */
 const MISSING_COLUMN = new Set(['PGRST204', '42703'])
 
+/**
+ * Did the table refuse what the sender wrote? Then the same report never fits: a value of the wrong
+ * form or size (SQLSTATE class 22) or outside a CHECK (23514). Everything else is our side for now:
+ * a timeout, a full disk, a column a migration has not added yet, a gateway page without a code. A
+ * missing NOT NULL value or a foreign key is ours too, as the server fills those in itself.
+ */
+export function senderValueRefused(code: string | null | undefined): boolean {
+  return /^(22...|23514)$/.test(code ?? '')
+}
+
 type InsertResult = { error: { code?: string; message?: string } | null }
 type ReportsInsertClient = { from(table: string): { insert(row: Record<string, unknown>): PromiseLike<InsertResult> } }
 

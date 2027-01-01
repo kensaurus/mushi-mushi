@@ -214,13 +214,14 @@ describe('offline queue give-up gates', () => {
     }
   });
 
-  it('keeps a report on a transient failure but gives up after MAX_DELIVERY_ATTEMPTS', async () => {
+  // An outage is not charged as a try: queue-outage.test.ts. This is the limit for every other answer.
+  it('keeps a report on an answer it does not know but gives up after MAX_DELIVERY_ATTEMPTS', async () => {
     const queue = createOfflineQueue({ encryptAtRest: false, syncOnReconnect: false });
     await queue.enqueue(makeReport('net-1'));
 
     const { client, calls } = makeClient({
       ok: false,
-      error: { code: 'NETWORK_ERROR', message: 'failed to fetch' },
+      error: { code: 'HTTP_409', message: 'conflict', status: 409 },
     });
 
     // Flush repeatedly — far more than the give-up ceiling — and assert the
@@ -242,7 +243,7 @@ describe('offline queue give-up gates', () => {
 
     const { client } = makeClient({
       ok: false,
-      error: { code: 'NETWORK_ERROR', message: 'failed to fetch' },
+      error: { code: 'HTTP_409', message: 'conflict', status: 409 },
     });
 
     await queue.flush(client);

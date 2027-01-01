@@ -574,12 +574,26 @@ describe('a report that did not go through', () => {
 
   it.each([
     [400, 'INGEST_ERROR'],
-    [403, 'INSUFFICIENT_SCOPE'],
     [413, 'HTTP_413'],
     [422, 'VALIDATION_ERROR'],
   ])('%i %s: the server never takes it, so it is not kept', async (status, code) => {
     expect(await submit(status, code)).toEqual({ ok: false, failureKind: 'permanent' })
     expect(h.enqueue).not.toHaveBeenCalled()
+  })
+
+  // A new key, or one without the right scope: the app's maker can put that right.
+  it.each([
+    [401, 'INVALID_API_KEY'],
+    [403, 'INSUFFICIENT_SCOPE'],
+    [403, 'FORBIDDEN'],
+  ])('%i %s: the key is rejected, and the report is kept', async (status, code) => {
+    expect(await submit(status, code)).toEqual({ ok: false, queued: true, failureKind: 'credentials' })
+    expect(h.enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('the key is rejected and nothing can be kept: it says it was not sent', async () => {
+    h.enqueue.mockResolvedValueOnce(false)
+    expect(await submit(401, 'INVALID_API_KEY')).toEqual({ ok: false, failureKind: 'credentials' })
   })
 
   const PICTURE = 'data:image/png;base64,'
