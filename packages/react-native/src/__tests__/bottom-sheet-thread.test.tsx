@@ -480,6 +480,7 @@ describe('MushiBottomSheet after Send', () => {
   it.each(getAvailableLocales().flatMap((language) => [
     [language, 'retrying', 'queuedOffline', 'queuedHint'] as const,
     [language, 'rate_limited', 'rateLimited', 'rateLimitedHint'] as const,
+    [language, 'credentials', 'queuedOffline', 'keyRejectedHint'] as const,
   ]))('in "%s", kept on the phone (%s): a receipt that says so, and no second Send', async (language, failureKind, title, hint) => {
     phone.language = language
     const { flows, panel } = getLocale(language)

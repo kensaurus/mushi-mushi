@@ -104,6 +104,9 @@ purpose. They are sent on the next
 provider mount, when the app comes back to the front and, with `@react-native-community/netinfo` installed, as soon
 as the connection returns. There is no manual flush method.
 
+When the API key is rejected (401 or 403), new reports are kept too, and arrive
+once the key works. A report that is refused with a 403 for 24 hours is dropped.
+
   For **pure-native** projects with no JS bundle, use the
   [iOS](/quickstart/ios) or [Android](/quickstart/android) SDKs directly.
   **Capacitor** users have a [dedicated plugin](/sdks/capacitor); see

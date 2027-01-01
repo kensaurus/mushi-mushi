@@ -23,6 +23,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { reportError, withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import {
@@ -308,7 +309,7 @@ async function handler(req: Request): Promise<Response> {
     }>>()
 
   if (error) {
-    dlog.error('failed to list linked projects', { err: error.message })
+    dlog.error('failed to list linked projects', { err: errorForLog(error) })
     return new Response(
       JSON.stringify({ ok: false, error: error.message }),
       { status: 500, headers: { 'Content-Type': 'application/json' } },
@@ -349,10 +350,10 @@ async function handler(req: Request): Promise<Response> {
     // gone STALE_AFTER_MS without a snapshot, so a schema that can never be
     // read is still loud.
     if (kind === 'timeout' && !(await snapshotIsStale(db, toScan[i].id))) {
-      dlog.warn('scanProject timed out; the next run retries', { project: toScan[i].id, err: String(r.reason) })
+      dlog.warn('scanProject timed out; the next run retries', { project: toScan[i].id, err: errorForLog(r.reason) })
       continue
     }
-    dlog.error('scanProject rejected', { project: toScan[i]?.id, kind, err: String(r.reason) })
+    dlog.error('scanProject rejected', { project: toScan[i]?.id, kind, err: errorForLog(r.reason) })
     loud++
     firstLoud ??= r.reason
   }

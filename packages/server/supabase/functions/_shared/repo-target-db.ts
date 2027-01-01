@@ -6,6 +6,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { dispatchRepoId, pickRepo, REPO_EVIDENCE_COLUMNS, repoNames, type LinkedRepo, type RepoEvidence } from './repo-target.ts'
 
 const log = rootLog.child('repo-target')
@@ -27,6 +28,6 @@ export async function routeDispatchToRepo(db: SupabaseClient, dispatch: { id: st
   const next = { ...meta, routed_repo_id: pick.repo.id, routed_why: pick.why }
   dispatch.dispatch_metadata = next
   const { error } = await db.from('fix_dispatch_jobs').update({ dispatch_metadata: next }).eq('id', dispatch.id)
-  if (error) log.warn('routed repository not stored on the job (this run still uses it)', { dispatchId: dispatch.id, err: error.message })
+  if (error) log.warn('routed repository not stored on the job (this run still uses it)', { dispatchId: dispatch.id, err: errorForLog(error) })
   log.info('fix routed by the report', { dispatchId: dispatch.id, repo: repoNames(pick.repo.repo_url)?.slug, why: pick.why })
 }

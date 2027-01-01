@@ -13,12 +13,11 @@ export const LANDING_HERO = {
    */
   eyebrow: 'Open source',
   /**
-   * The plain subline under the H1: what happens when someone taps the
-   * button. The brand ladder's line, less "in your code": without a connected
-   * repo the diagnosis is made from the report alone, so the page says in
-   * "What it takes" what connecting one adds (2026-12-25).
+   * The plain subline under the H1: the brand ladder's shortest line, with
+   * "likely", because a diagnosis can be wrong. It was the longer `subHero`
+   * until 2027-01-01; what Mushi Mushi reads is told in "How it works".
    */
-  lead: MUSHI_TAGLINE_V2.subHero.replace('finds the cause in your code', 'works out the likely cause'),
+  lead: MUSHI_TAGLINE_V2.micro.replace('the cause', 'the likely cause'),
   /**
    * The facts row under the hero's check box: what trying it costs. Plain text,
    * no links, so the hero keeps one primary action and one secondary one.
@@ -26,7 +25,6 @@ export const LANDING_HERO = {
    */
   facts: [
     'Free for three apps: 300 diagnoses a month, no card',
-    'About 5 minutes to set up',
     'No coding needed with Lovable or Bolt',
   ],
 } as const
@@ -60,10 +58,16 @@ export const LANDING_SAMPLE_LINK = {
   href: '/demo/diagnosis',
 } as const
 
+/** The hero's action while the free check is off: LANDING_INSTALL_LEAD on the button, this under it. */
+export const LANDING_HERO_SETUP = {
+  id: 'landing-hero-setup',
+  note: 'For Lovable, Bolt, Cursor, Claude Code and more.',
+} as const
+
 /**
- * The hero's PRIMARY action since ADR 0056: value before trust. A URL box that
- * starts the free Production Check in place (no sign-up, nothing to install)
- * and opens its report on /check. `src` is the funnel id the check records.
+ * The hero's action while the free check is on (ADR 0056): value before trust.
+ * A URL box that starts the free Production Check in place (no sign-up, nothing
+ * to install) and opens its report on /check. `src` is the funnel id the check records.
  */
 export const LANDING_CHECK = {
   id: 'landing-check',
@@ -74,6 +78,7 @@ export const LANDING_CHECK = {
   button: 'Check my app',
   note: 'No sign-up, nothing to install. About 30 seconds.',
   emptyError: 'Enter your app’s address, like your-app.com.',
+  offError: 'The free check is paused right now. You can add the report button to your app instead: the steps are further down this page.',
 } as const
 
 /**
@@ -109,7 +114,7 @@ export const LANDING_INSTALL_LEAD = 'Add the report button to your app'
 export const LANDING_HERO_START = {
   console: {
     id: 'landing-hero',
-    label: 'Sign up free',
+    label: 'Sign up free to get your line',
     href: `${ADMIN_DEMO_BASE}/signup?src=landing-hero`,
   },
   cursor: {
@@ -155,7 +160,7 @@ export const LANDING_INSTALL = {
   label: 'Install with',
   tabs: [
     // Lovable/Bolt first (ADR 0056): a no-code founder is the same buyer.
-    { id: 'lovable', label: 'Lovable or Bolt', connect: 'Sign up free, then copy your script tag from the Script tag tab on the setup page.' },
+    { id: 'lovable', label: 'Lovable or Bolt', connect: 'Sign up, name your app and choose Lovable or Bolt. Then copy the message you get. Your line is in it.' },
     { id: 'claude-code', label: 'Claude Code', connect: 'Run this in your terminal. It adds Mushi Mushi to Claude Code. After step 2, run claude mcp login mushi to sign in.' },
     { id: 'cursor', label: 'Cursor', connect: 'Click to add Mushi Mushi to Cursor, then open a chat. Your browser asks you to sign in later: do step 2 first.' },
     { id: 'other', label: 'Other editors', connect: 'Pick yours: VS Code, Windsurf, Zed, Claude Desktop and more. Your browser asks you to sign in later: do step 2 first.' },
@@ -173,6 +178,8 @@ export const LANDING_INSTALL = {
   otherHref: '/connect',
   /** For someone without an AI editor: the same wizard, by hand. */
   noEditor: 'No AI editor? Run it yourself:',
+  /** Where reports are read, and that no mail comes for each one: true in every tab. */
+  reports: 'Every report waits in your Mushi Mushi console. There is no mail for each one. Your phone can tell you when a bug needs you, if you turn that on.',
 } as const
 
 /**
@@ -184,27 +191,32 @@ const LANDING_LOADER_URL = 'https://cdn.jsdelivr.net/npm/@mushi-mushi/web@1/dist
 
 /**
  * The Lovable / Bolt tab. Their builders have no terminal, so there is no
- * `npx`: the person signs up, copies the script tag the console prints with
- * their project ID and key filled in, and asks the builder to add it. The SDK
- * key in the tag can only send reports (`report:write`), like any browser key.
+ * `npx`: the person signs up, copies the message the console prints with their
+ * own line in it (project ID and key filled in), and pastes it into the
+ * builder's chat. The SDK key in the line can only send reports
+ * (`report:write`), like any browser key.
  *
- * The line shown here is an example, and says so. `YOUR_SDK_KEY` is the
- * placeholder the console's own Script tag tab prints until a key is made
- * (apps/admin/src/lib/sdkSnippets.ts); the console always fills in the
- * project ID, so `YOUR_PROJECT_ID` appears only in this example and the guide.
+ * The message asks for "every page", not for index.html: Lovable's new projects
+ * (TanStack Start, since May 2026) are not the single page its older ones are.
+ *
+ * `byHand.line` is an example, and says so, so it has no Copy button: it cannot
+ * work. `YOUR_SDK_KEY` is the placeholder the console's own Script tag tab
+ * prints until a key is made (apps/admin/src/lib/sdkSnippets.ts).
  */
 export const LANDING_INSTALL_LOVABLE = {
   steps: {
-    connect: 'Get your script tag',
-    setup: 'Paste this into Lovable or Bolt',
-    fix: 'See why it broke',
+    connect: 'Get your line',
+    setup: 'Paste it into the Lovable or Bolt chat',
+    fix: 'Read what went wrong',
   },
-  setupLead: 'This is an example. Your real line is waiting after sign-up.',
-  copyLabel: 'Copy example',
-  prompt: `Add this script tag inside the <head> of index.html exactly as written, and change nothing else:
-<script async src="${LANDING_LOADER_URL}" data-project="YOUR_PROJECT_ID" data-key="YOUR_SDK_KEY"></script>`,
+  setupLead: 'Paste the message into the chat and send it. It asks Lovable or Bolt to add your line to every page. Then publish.',
   setupCheck: 'A report button on your published app. Tap it and send yourself a first report.',
-  fixLead: 'Open the report in your Mushi Mushi console. It says what probably went wrong, and has a prompt to copy into Lovable or Bolt.',
+  byHand: {
+    label: 'I add it to the code myself',
+    lead: 'Put your line in the <head> that every page shares. That is index.html or the root layout. This is an example: yours has your own ID and key.',
+    line: `<script async src="${LANDING_LOADER_URL}" data-project="YOUR_PROJECT_ID" data-key="YOUR_SDK_KEY"></script>`,
+  },
+  fixLead: 'Each report says what probably went wrong. It has a prompt to paste back into the chat.',
   connector: { label: 'Or read reports inside Lovable with the Mushi Mushi connector →', href: '/quickstart/lovable-mcp' },
   guide: { label: 'Step-by-step guide →', href: '/quickstart/lovable-bolt' },
 } as const
@@ -230,11 +242,11 @@ export type LandingFaqGroupId = 'no-code' | 'developers'
 export const QUESTIONS_PAGE: ReadonlyArray<{ q: string; a: string }> = [
   {
     q: 'What is Mushi Mushi, in plain terms?',
-    a: 'It is a button in your app that people tap when something goes wrong. Mushi Mushi reads what they wrote and what the app was doing, works out what probably broke, and writes instructions your AI can follow to fix it. You paste those into Lovable or Bolt, or the AI in your code editor reads them itself. You can also check your live site once for free, without signing up. That looks for pages that fail, dead links and images, and a title still saying "Lovable App". The name comes from 虫 (mushi), Japanese for insect. A bug, in other words.',
+    a: 'It is a button in your app that people tap when something goes wrong. Mushi Mushi reads what they wrote and what the app was doing, works out what probably broke, and writes instructions your AI can follow to fix it. You paste those into Lovable or Bolt, or the AI in your code editor reads them itself. The name comes from 虫 (mushi), Japanese for insect. A bug, in other words.',
   },
   {
     q: 'I build in Lovable or Bolt and have no terminal. Can I use it?',
-    a: 'Yes. Sign up free and copy the script tag from your setup page. Ask Lovable or Bolt to put it in the <head> of index.html, then publish. Your app now has a report button. When someone uses it, you get a note about what went wrong and a prompt to paste back into Lovable or Bolt.',
+    a: 'Yes. Sign up free and copy the message from your setup page. Paste it into the Lovable or Bolt chat, then publish. Your app now has a report button. When someone uses it, you get a note about what went wrong and a prompt to paste back into Lovable or Bolt.',
   },
   {
     q: 'Who makes it, and can I use it today?',
@@ -276,13 +288,13 @@ export const LANDING_FAQ: readonly LandingFaqItem[] = [
   {
     group: 'no-code',
     q: 'What does it collect from my users?',
-    a: 'When someone sends a report: what they typed, a picture of the screen if they attach one (they see it first and can remove it; password and card-number boxes are blacked out), the page address, their browser and screen size, and the app\'s recent error messages. It also counts page visits with a random ID, and skips browsers that ask not to be tracked. No name or email is collected unless your app passes one. On the free plan, reports are deleted after 30 days.',
+    a: 'When someone sends a report: what they typed, a picture of the screen if they attach one (they see it first and can remove it; password and card-number boxes are blacked out), the page address, their browser and screen size, and the app\'s recent error messages. It also counts page visits with a random ID, and skips browsers that ask not to be tracked. No name or email is collected unless your app passes one. On the free plan, reports are deleted after 30 days; each app\'s first report stays up to 90.',
     more: { label: 'The full list, and one sentence for your own privacy note →', href: '/quickstart/lovable-bolt#what-it-collects-from-your-users' },
   },
   {
     group: 'no-code',
     q: 'How do I remove it?',
-    a: 'Ask Lovable or Bolt: "Remove the Mushi Mushi script tag from index.html", then publish. The report button is gone and nothing more is sent. To delete what was already collected, delete the project on the Manage apps page of your Mushi Mushi console.',
+    a: 'Ask Lovable or Bolt: "Remove the Mushi Mushi script tag from every page", then publish. The report button is gone and nothing more is sent. To delete what was already collected, delete the project on the Manage apps page of your Mushi Mushi console.',
     more: { label: 'How to remove it, step by step →', href: '/quickstart/lovable-bolt#how-to-remove-it' },
   },
   {
@@ -639,8 +651,35 @@ export const LANDING_HOW_IT_WORKS = {
 } as const
 
 /**
- * "This is what a diagnosis looks like" — one real classifier output, so the
- * wedge (docs/VISION.md Bucket A) is shown, not only described.
+ * The words around the landing's diagnosis card (SampleDiagnosisCard). The
+ * report and the diagnosis themselves come from data/sample-report.json, the
+ * file behind /demo/diagnosis.
+ */
+export const LANDING_DIAGNOSIS = {
+  /** First on the card, above the report: on a phone a note under it is a screen away. */
+  provenance: 'This is a sample: we wrote the report and the diagnosis.',
+  /** The Japanese page adds the cause in Japanese; a diagnosis itself is English. */
+  translation: '',
+  fix: 'To fix it, paste the text Mushi Mushi writes into Lovable, Bolt, Cursor or Claude Code.',
+  copyLabel: 'Copy the sample text',
+  readLabel: 'Read the text',
+  caution: 'A real diagnosis can be wrong. Look at the change before you publish.',
+  technicalLabel: 'Show the technical part',
+  evidence: 'the user’s words and a screenshot',
+  nextLabel: 'See the whole sample →',
+  labels: {
+    report: 'A sample report',
+    diagnosis: 'What you get back',
+    translation: '',
+    severity: 'Severity',
+    evidence: 'Based on',
+    cause: 'Why it broke',
+    fix: 'Suggested change',
+  },
+} as const
+
+/**
+ * One real classifier output, shown on /demo/diagnosis under the sample.
  *
  * Source: `reports.stage2_analysis` of report 4618a607 in the public demo
  * project `mushi-demo`, classified 2026-09-20. The report text is a fixture
@@ -650,7 +689,6 @@ export const LANDING_HOW_IT_WORKS = {
  * demo can be reseeded. Never edit the wording to read better — re-pull it.
  */
 export const LANDING_REAL_DIAGNOSIS = {
-  heading: 'This is what a diagnosis looks like',
   report:
     "After finishing the daily lesson the celebration sheet shows '+0 XP earned today' but my streak counter on the home screen incremented by 1. … Also the haptic 'tada' on the celebration sheet that used to fire is silent now. …",
   title: 'Celebration screen shows +0 XP and haptic feedback is silent after lesson',
@@ -722,7 +760,10 @@ export const LANDING_MEDIATOR = {
 /** Landing pricing strip — tier rows come from PRICING_TIERS (lib/public-copy.ts). */
 export const LANDING_PRICING_STRIP = {
   heading: 'What it costs',
-  lead: 'A plan is the number of apps Mushi Mushi watches for you. Each includes plain-English diagnoses (one bug that Mushi Mushi explains), not a charge for every error: duplicates and noise are filtered out for free, and every paid plan has a spending cap you set.',
+  lead: 'A plan is the number of apps Mushi Mushi watches for you, with a number of diagnoses a month. Past that number, Free and annual plans wait. A monthly paid plan charges $0.03 for each extra diagnosis, up to a spending cap: $50 on Builder and $200 on Studio, unless you change it.',
+  /** Behind a tap: what the one meter counts, and what the free plan does at its end. */
+  countLabel: 'What counts as a diagnosis, and what happens after 300?',
+  count: 'One diagnosis is one bug that Mushi Mushi explains. Repeats and noise do not count. After 300 on Free, new reports are kept and wait. They say so, and you pay nothing. Their diagnoses start by themselves when the count begins again on the 1st.',
   // The solo builder's tiers only (ADR 0052); self-hosting is one click away on /pricing.
   tierIds: ['free', 'indie', 'pro'] as const,
   /** The mark on the first plan: where a new reader starts. */
@@ -870,7 +911,7 @@ export const LANDING_COMMUNITY = {
 
 export const LANDING_OPERATOR = {
   question: 'Try it on your own app',
-  soloCta: 'Start free →',
+  soloCta: 'Sign up free →',
   soloHref: `${ADMIN_DEMO_BASE}/signup?src=landing-closing`,
   soloCtaId: 'landing-closing',
 } as const

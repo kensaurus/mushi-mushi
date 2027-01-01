@@ -18,7 +18,7 @@ stories
   .option('--wait', 'Wait for the crawl to complete and print results')
   .action(async (opts: { url: string; maxPages: string; provider: string; cursorRefine?: boolean; wait?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` and `mushi init` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `npx mushi-mushi login` and `npx mushi-mushi init` first'); process.exit(1) }
 
     const res = await apiCall<{ runId: string; status: string }>(
       `/v1/admin/inventory/${config.projectId}/map-from-live`,
@@ -73,7 +73,7 @@ tdd
   .option('--no-pr', 'Skip opening a GitHub PR')
   .action(async (storyId: string, opts: { mode: string; pr: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(1) }
 
     printLine(`Generating TDD test for story: ${storyId}…`)
     const res = await apiCall<{ qaStoryId: string; prUrl: string | null; prReason?: string; approvalStatus: string; needsHumanReview: boolean }>(
@@ -95,7 +95,7 @@ tdd
   .description('Run PDCA auto-improve on recently failed QA tests')
   .action(async () => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(1) }
 
     printLine('Running PDCA QA story improver…')
     const res = await apiCall<{ improved: number }>(
@@ -106,7 +106,7 @@ tdd
     if (!res.ok) { printErrLine(`Error: ${res.error.message}`); process.exit(1) }
     printLine(
       res.data.improved > 0
-        ? `✓ Improved ${res.data.improved} QA stories. See them with \`mushi tdd pending\`.`
+        ? `✓ Improved ${res.data.improved} QA stories. See them with \`npx mushi-mushi tdd pending\`.`
         : 'No QA story was improved. A run looks at up to five generated tests that failed in the last day and were not improved before.',
     )
   })
@@ -116,7 +116,7 @@ tdd
   .description('Trigger a manual run for a QA story')
   .action(async (qaStoryId: string) => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(1) }
 
     const res = await apiCall<{ run_id: string }>(
       `/v1/admin/projects/${config.projectId}/qa-stories/${qaStoryId}/run`,
@@ -132,7 +132,7 @@ tdd
   .description('List QA tests pending review')
   .action(async () => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(1) }
 
     const res = await apiCall<{ stories: Array<{ id: string; name: string; origin_story_node_id: string | null; generated_pr_url: string | null }> }>(
       `/v1/admin/inventory/${config.projectId}/stories/pending-review`,
@@ -145,7 +145,7 @@ tdd
       printLine(`  ${s.id}  ${s.name}${s.origin_story_node_id ? ` (story: ${s.origin_story_node_id})` : ''}`)
       if (s.generated_pr_url) printLine(`     PR: ${s.generated_pr_url}`)
     }
-    printLine(`\nApprove: mushi tdd approve <id>`)
+    printLine(`\nApprove: npx mushi-mushi tdd approve <id>`)
   })
 
 tdd
@@ -154,7 +154,7 @@ tdd
   .option('--reject', 'Reject instead of approve')
   .action(async (qaStoryId: string, opts: { reject?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(1) }
 
     const status = opts.reject ? 'rejected' : 'approved'
     const res = await apiCall<{ status: string }>(

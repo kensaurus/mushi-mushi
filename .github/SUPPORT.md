@@ -41,7 +41,7 @@ walks you through each of these.
 
 ## Commercial / hosted support
 
-The hosted tier and its SLA are described at
+The hosted plans are described at
 [kensaur.us/mushi-mushi](https://kensaur.us/mushi-mushi/). For partnership,
 enterprise or commercial-license questions, email **kensaurus@gmail.com** (see
 also [`docs/legal/COMMERCIAL-LICENSE.md`](../docs/legal/COMMERCIAL-LICENSE.md)).

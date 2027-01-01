@@ -15,6 +15,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { listActiveTesterIds, recomputeTesterReputation } from './reputation.ts'
@@ -52,7 +53,7 @@ Deno.serve(
         await recomputeTesterReputation(db, testerId, since30d)
         updated++
       } catch (err) {
-        rlog.error('Failed to recompute reputation for tester', { testerId, error: String(err) })
+        rlog.error('Failed to recompute reputation for tester', { testerId, error: errorForLog(err) })
         failed++
       }
     }
@@ -60,7 +61,7 @@ Deno.serve(
     try {
       await db.rpc('refresh_tester_leaderboard')
     } catch (err) {
-      rlog.warn('Failed to refresh tester_leaderboard_30d MV', { error: String(err) })
+      rlog.warn('Failed to refresh tester_leaderboard_30d MV', { error: errorForLog(err) })
     }
 
     rlog.info('Reputation recompute complete', { updated, failed, total: uniqueIds.length })

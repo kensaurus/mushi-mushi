@@ -34,7 +34,7 @@ entry.
 ## Two transports
 
 - **stdio (local)**: `npx -y @mushi-mushi/mcp@^0.44`. This is what
-  `mushi setup --stdio` writes, and what `setup` always writes for Continue and
+  `npx mushi-mushi setup --stdio` writes, and what `setup` always writes for Continue and
   Zed. Use it for any client that only runs local servers. Your client launches
   the server as a subprocess and pipes JSON-RPC over stdio.
 - **Streamable HTTP (hosted, 2026-05-09 release)**: single endpoint
@@ -45,7 +45,7 @@ entry.
   subprocess (typical for OpenAI Agents SDK, ChatGPT Agent, hosted
   CrewAI, or any orchestrator that talks remote MCP).
 
-For browser sign-in, use the URL-only entry `mushi setup` writes. To pass a
+For browser sign-in, use the URL-only entry `npx mushi-mushi setup` writes. To pass a
 key yourself instead (for an orchestrator that cannot open a browser), send
 it as a header. A static key header turns the client's sign-in off:
 

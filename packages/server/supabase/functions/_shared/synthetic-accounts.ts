@@ -19,6 +19,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { SYNTHETIC_MINT_RATE_SCOPE, SYNTHETIC_MINTS_PER_HOUR, syntheticEmailDomain, syntheticIdentity } from './fresh-eyes.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -70,7 +71,7 @@ export async function mintSyntheticAccount(db: Db, createdBy: string, now: Date,
   })
   const newId = created?.user?.id
   if (createErr || !newId) {
-    slog.error('synthetic account not created', { err: createErr?.message })
+    slog.error('synthetic account not created', { err: createErr ? errorForLog(createErr) : undefined })
     return { ok: false, code: 'UPSTREAM_ERROR', message: 'The test account could not be created.', status: 502 }
   }
   const rows = await Promise.all([
@@ -81,7 +82,7 @@ export async function mintSyntheticAccount(db: Db, createdBy: string, now: Date,
   if (failed?.error) {
     // Never leave an unflagged account behind.
     await db.auth.admin.deleteUser(newId).catch(() => undefined)
-    slog.error('synthetic account not flagged, deleted', { err: failed.error.message })
+    slog.error('synthetic account not flagged, deleted', { err: errorForLog(failed.error) })
     return { ok: false, code: 'DB_ERROR', message: 'The test account could not be flagged, so it was deleted again.', status: 500 }
   }
   return { ok: true, account: { userId: newId, email: id.email, password: id.password, name: id.name, expiresAt: id.expiresAt } }

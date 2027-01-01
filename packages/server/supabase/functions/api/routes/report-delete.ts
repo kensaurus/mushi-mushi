@@ -18,6 +18,7 @@ import { HOLD_UNREADABLE, isLegalHoldError, legalHoldFor } from '../../_shared/l
 import { getServiceClient } from '../../_shared/db.ts';
 import { reportsBeingFixed } from '../../_shared/fix-in-flight.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { deleteStoredObject, REPORT_OBJECT_COLUMNS, reportObjectPaths } from '../../_shared/report-objects.ts';
 import { VOICE_INTAKE_BUCKET } from '../../_shared/voice-intake.ts';
 import { callerCanAccessProject, dbError, parseUuidParam } from '../shared.ts';
@@ -74,7 +75,7 @@ async function deleteReport(c: Context): Promise<Response> {
       if (audioErr) throw new Error(`voice audio: ${audioErr.message}`);
     }
   } catch (err) {
-    log.error('report delete: files not all deleted', { project_id: report.project_id, report_id: reportId, error: String(err).slice(0, 200) });
+    log.error('report delete: files not all deleted', { project_id: report.project_id, report_id: reportId, error: errorForLog(err) });
     return fail(503, 'FILE_REMOVAL_FAILED', "Could not delete all of this report's files. The report is still here. Try again in a minute.");
   }
 

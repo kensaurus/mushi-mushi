@@ -23,6 +23,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { AI_PART } from './ai-text-mark.ts'
 import { escapeMrkdwn, slackCodeBlock, slackLink, slackText } from './chat-text.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { sendBotMessage, sendDiscordNotification as sendDiscordText, sendSlackText } from './slack.ts'
 import { sendDiscordNotification } from './discord.ts'
 import { sendTeamsNotification, sendTeamsText } from './teams.ts'
@@ -137,7 +138,7 @@ export async function notifyTeamFixEvent(
       projectId,
       reportId,
       event,
-      err: String(err),
+      err: errorForLog(err),
     })
   }
 }
@@ -176,7 +177,7 @@ export async function notifyTeamText(db: SupabaseClient, projectId: string, titl
       s.teams_webhook_url ? sendTeamsText(s.teams_webhook_url, heading, `${body}\n${url}`) : null,
     ])
   } catch (err) {
-    teamNotifyLog.warn('team message failed', { projectId, err: String(err) })
+    teamNotifyLog.warn('team message failed', { projectId, err: errorForLog(err) })
   }
 }
 
@@ -295,7 +296,7 @@ async function notifyTeamChannels(
       projectId,
       reportId,
       event,
-      err: String(err),
+      err: errorForLog(err),
     })
   }
 }

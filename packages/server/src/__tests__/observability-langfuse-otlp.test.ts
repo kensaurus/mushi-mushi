@@ -14,7 +14,7 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError }))
-vi.mock('../../supabase/functions/_shared/pii-scrubber.ts', () => ({ scrubPii: (s: string) => s }))
+vi.mock('../../supabase/functions/_shared/pii-scrubber.ts', () => ({ scrubPii: (s: string) => s, scrubCode: (s: string) => s }))
 
 const env: Record<string, string> = {
   LANGFUSE_SECRET_KEY: 'sk',

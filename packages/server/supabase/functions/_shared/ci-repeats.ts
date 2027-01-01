@@ -6,6 +6,7 @@
  */
 
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('ci-repeats')
 
@@ -20,7 +21,7 @@ export async function repeatedFailureIds(db: RpcDb, projectIds: string[], from: 
     if (error) throw new Error(error.message ?? String(error))
     return new Set(((data ?? []) as Array<{ id: string }>).map((r) => r.id))
   } catch (err) {
-    log.warn('repeated CI failures not read: a summing-up job counts too', { err: err instanceof Error ? err.message : String(err) })
+    log.warn('repeated CI failures not read: a summing-up job counts too', { err: errorForLog(err) })
     return new Set()
   }
 }

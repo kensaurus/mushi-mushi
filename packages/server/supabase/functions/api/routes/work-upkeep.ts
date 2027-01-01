@@ -10,6 +10,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { laneDoesUpkeep } from '../../_shared/upkeep-lane.ts'
 import { givenJob, nextUpkeepJob } from '../../_shared/upkeep-next.ts'
 import { claimsOfJob, endJob, jobOfClaim, letJobGo, upkeepJob, upkeepSettings, type HeldRow } from '../../_shared/upkeep-store.ts'
@@ -55,7 +56,7 @@ export async function claimUpkeep(db: Db, lane: LaneRow, host: HostRow, o: { now
     wlog.warn('upkeep claim not stored', { laneId: lane.id, code: error?.code })
     await endJob(db, { ...got.job, project_id: lane.project_id, held_by: 'worker', held_by_key: null }, 'given_back', { reason: 'worker_failed' }, o.now)
   } catch (err) {
-    wlog.warn('no upkeep job was given out', { laneId: lane.id, err: err instanceof Error ? err.message : String(err) })
+    wlog.warn('no upkeep job was given out', { laneId: lane.id, err: errorForLog(err) })
   }
   return null
 }
@@ -75,7 +76,7 @@ export async function upkeepEnding(db: Db, claim: EndedClaim): Promise<UpkeepEnd
       return await step()
     } catch (err) {
       // The job's own time runs out, so nothing stays stuck.
-      wlog.warn('the job of an upkeep claim was not given back', { claimId: claim.id, err: err instanceof Error ? err.message : String(err) })
+      wlog.warn('the job of an upkeep claim was not given back', { claimId: claim.id, err: errorForLog(err) })
       return null
     }
   }

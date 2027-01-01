@@ -950,14 +950,14 @@ export interface ReportDetail {
  */
 export function wrongAppReason(detail: { id: string; project_id?: string | null }, projectId: string | undefined): string | null {
   if (!projectId || !detail.project_id || detail.project_id === projectId) return null
-  return `Report ${detail.id} belongs to app ${detail.project_id}, not ${projectId}: this CLI key is bound to another app. Sign in for this app: mushi login --project-id ${projectId}`
+  return `Report ${detail.id} belongs to app ${detail.project_id}, not ${projectId}: this CLI key is bound to another app. Sign in for this app: npx mushi-mushi login --project-id ${projectId}`
 }
 
 /** @internal Exported for tests only. */
 export async function pickReports(api: Api, opts: { max: number; reportId?: string; projectId?: string }): Promise<ReportDetail[]> {
   const check = (detail: ReportDetail): ReportDetail => {
     const wrong = wrongAppReason(detail, opts.projectId)
-    if (wrong) throw new MushiCliError('E_INVALID_INPUT', wrong, `mushi login --project-id ${opts.projectId}`)
+    if (wrong) throw new MushiCliError('E_INVALID_INPUT', wrong, `npx mushi-mushi login --project-id ${opts.projectId}`)
     return detail
   }
   if (opts.reportId) return [check(await api<ReportDetail>(`/v1/admin/reports/${encodeURIComponent(opts.reportId)}`))]
@@ -1809,7 +1809,7 @@ async function preflight(repoDir: string, warn: (line: string) => void, agent: L
 export function missingWriteScope(scopes: readonly string[] | undefined, projectId: string | undefined): string | null {
   if (!scopes || scopes.includes('mcp:write')) return null
   const have = scopes.length ? scopes.join(', ') : 'no scopes'
-  return `This CLI key has ${have}; mushi work also needs mcp:write to record the fix and queue its review. Run: mushi login --upgrade-scope${projectId ? ` --project-id ${projectId}` : ''}`
+  return `This CLI key has ${have}; mushi work also needs mcp:write to record the fix and queue its review. Run: npx mushi-mushi login --upgrade-scope${projectId ? ` --project-id ${projectId}` : ''}`
 }
 
 /** whoami, read once per run: the repo guard and the write-scope check both use it. Undefined when it fails (the next call fails loudly anyway). */
@@ -1846,7 +1846,7 @@ async function requireRightRepo(whoami: WhoamiData | undefined, repoDir: string)
 
 function requireWriteScope(cfg: CliConfig, whoami: WhoamiData | undefined): void {
   const problem = missingWriteScope(whoami?.scopes, cfg.projectId)
-  if (problem) throw new MushiCliError('E_AUTH_MISSING', problem, `mushi login --upgrade-scope${cfg.projectId ? ` --project-id ${cfg.projectId}` : ''}`)
+  if (problem) throw new MushiCliError('E_AUTH_MISSING', problem, `npx mushi-mushi login --upgrade-scope${cfg.projectId ? ` --project-id ${cfg.projectId}` : ''}`)
 }
 
 /** @internal Exported for tests only. Why the batch stopped early. */
@@ -1875,7 +1875,7 @@ export function registerWorkCommands(program: Command): void {
     .option('--dry-run', 'Show what would run; change nothing')
     .option('--any-repo', 'Skip the check that the clone is a repo the key\'s project is linked to (a monorepo or a fork)')
     .option('--json', 'Machine-readable JSON output')
-    .option('--daemon', 'Run as a local worker: register this machine, send a heartbeat every 60 s, take the console\'s lane settings and claim reports (set up with `mushi worker install`)')
+    .option('--daemon', 'Run as a local worker: register this machine, send a heartbeat every 60 s, take the console\'s lane settings and claim reports (set up with `npx mushi-mushi worker install`)')
     .option('--worker-config <path>', 'With --daemon: the lanes file (default ~/.config/mushi/worker.json)')
     .option('--sandbox <mode>', "Where the agent and the repo's code run: auto (default: the bubblewrap sandbox, or refuse to start) or off (no sandbox, on purpose); with --daemon, overrides the worker config")
     .option('--cursor-api-key', 'Run the Cursor CLI on CURSOR_API_KEY from this environment (without it the key is never handed to the agent)')
@@ -1884,13 +1884,13 @@ export function registerWorkCommands(program: Command): void {
       const sandboxSetting = opts.sandbox === undefined ? undefined : parseSandboxSetting(opts.sandbox, '--sandbox')
       if (opts.daemon) {
         if (opts.repoDir || opts.report || opts.followups || opts.recheck || opts.collapseBacklog) {
-          throw new MushiCliError('E_INVALID_INPUT', '--daemon takes its lanes and clones from the worker config, not from --repo-dir, --report or --followups.', 'mushi worker install')
+          throw new MushiCliError('E_INVALID_INPUT', '--daemon takes its lanes and clones from the worker config, not from --repo-dir, --report or --followups.', 'npx mushi-mushi worker install')
         }
         const { runDaemon } = await import('../worker/daemon.js')
         await runDaemon({ configPath: opts.workerConfig, ...(opts.agent !== undefined ? { agent } : {}), ...(opts.anyRepo ? { anyRepo: true } : {}), ...(sandboxSetting ? { sandbox: sandboxSetting } : {}), ...(opts.cursorApiKey ? { cursorApiKey: true } : {}) })
         return
       }
-      if (!opts.repoDir) throw new MushiCliError('E_INVALID_INPUT', 'mushi work needs --repo-dir <clone>.', 'mushi work --repo-dir ~/src/my-app')
+      if (!opts.repoDir) throw new MushiCliError('E_INVALID_INPUT', 'mushi work needs --repo-dir <clone>.', 'npx mushi-mushi work --repo-dir ~/src/my-app')
       const repoDir = opts.repoDir
       const max = Math.max(1, Math.min(10, Number.parseInt(opts.max, 10) || 3))
       const cfg = requireConfig({ needsProject: !opts.project })
@@ -1907,8 +1907,8 @@ export function registerWorkCommands(program: Command): void {
       if (opts.collapseBacklog) {
         if (opts.apply) requireWriteScope(cfg, whoami)
         const tag = opts.collapseTag ?? `collapse_${new Date().toISOString().slice(0, 10).replace(/-/g, '_')}`
-        if (!/^collapse_\d{4}_\d{2}_\d{2}$/.test(tag)) throw new MushiCliError('E_INVALID_INPUT', '--collapse-tag must look like collapse_2026_11_21.', 'mushi work --collapse-backlog --collapse-tag collapse_2026_11_21')
-        if (!cfg.projectId) throw new MushiCliError('E_INVALID_INPUT', 'mushi work --collapse-backlog needs a project.', 'mushi work --collapse-backlog --project <id> --repo-dir <clone>')
+        if (!/^collapse_\d{4}_\d{2}_\d{2}$/.test(tag)) throw new MushiCliError('E_INVALID_INPUT', '--collapse-tag must look like collapse_2026_11_21.', 'npx mushi-mushi work --collapse-backlog --collapse-tag collapse_2026_11_21')
+        if (!cfg.projectId) throw new MushiCliError('E_INVALID_INPUT', 'npx mushi-mushi work --collapse-backlog needs a project.', 'npx mushi-mushi work --collapse-backlog --project <id> --repo-dir <clone>')
         const out = await collapseBacklog(api, repoDir, { projectId: cfg.projectId, apply: !!opts.apply && !opts.dryRun, applyCap: !!opts.applyCap, tag, log })
         if (opts.json) process.stdout.write(`${JSON.stringify(out, null, 2)}\n`)
         return
@@ -1998,7 +1998,7 @@ export function registerWorkCommands(program: Command): void {
 
 /** How to sign an agent in where its sandboxed runs read the sign-in (its own home folder, never ~/.claude or ~/.cursor). */
 function sandboxLoginHint(agent: LocalAgent): string {
-  return `Sign it in for the sandbox: mushi worker sandbox-login --agent ${agent}`
+  return `Sign it in for the sandbox: npx mushi-mushi worker sandbox-login --agent ${agent}`
 }
 
 /**

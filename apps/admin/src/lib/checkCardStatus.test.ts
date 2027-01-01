@@ -179,6 +179,12 @@ describe('buildCheckCardViews', () => {
     }), NOW)['/inventory']
     expect(missing).toMatchObject({ state: 'not_set_up', setupTo: '/inventory' })
 
+    // REGRESSION (2027-01-01): "Not set up" while two drafts waited to be read.
+    const drafts = buildCheckCardViews(input({
+      inventory: { hasInventory: false, draftProposals: 2, openFindings: 0, regressed: 0, topPriority: 'discovery_ready' },
+    }), NOW)['/inventory']
+    expect(drafts).toMatchObject({ state: 'findings', chip: '2 drafts to read', wrong: 'Read them to start the list', setupTo: null })
+
     const clear = buildCheckCardViews(input({
       inventory: { hasInventory: true, openFindings: 0, regressed: 0, lastGateRunAt: RECENT, topPriority: 'clear' },
     }), NOW)['/inventory']

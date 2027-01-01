@@ -145,7 +145,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
 
     if (!ssoEntitlement) {
       topPriority = 'upgrade_required';
-      topPriorityLabel = `${plan?.display_name ?? 'Hobby'} does not include SAML/OIDC — upgrade to Enterprise to enable corporate login.`;
+      topPriorityLabel = `${plan?.display_name ?? 'Hobby'} does not include single sign-on. It is on Enterprise, on request.`;
       topPriorityTo = '/billing?tab=plans';
     } else if (failedCount > 0) {
       topPriority = 'registration_failed';

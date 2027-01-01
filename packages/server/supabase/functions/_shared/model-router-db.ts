@@ -24,6 +24,7 @@ import { canReach, loadCursorReach } from './cursor-repo-reach.ts'
 import { capsOf, storedUsage, type CursorPool, type CursorUsage } from './cursor-usage.ts'
 import { noDearerModel, priceLlmCall } from './llm-cost.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import {
   chooseModel,
   decidePlan,
@@ -96,7 +97,7 @@ export async function loadRouterCatalog(db: SupabaseClient, apiKey: string | nul
     if (!upErr) await db.from('model_router_catalog').delete().lt('fetched_at', at)
     return live
   } catch (err) {
-    rlog.warn('Cursor model list not refreshed; using the cached copy', { err: err instanceof Error ? err.message : String(err), cached: cached.length })
+    rlog.warn('Cursor model list not refreshed; using the cached copy', { err: errorForLog(err), cached: cached.length })
     return cached
   }
 }
@@ -603,7 +604,7 @@ export async function recordRouterDecision(
   let res = await db.from('model_router_decisions').insert({ ...base, ...extra }).select('id').single()
   if (res.error && missing(res.error)) res = await db.from('model_router_decisions').insert({ ...base, cost_source: extra.cost_source === 'estimated' ? 'unknown' : extra.cost_source }).select('id').single()
   if (res.error) {
-    if (!missing(res.error)) rlog.warn('router decision not stored', { role: p.role, err: res.error.message })
+    if (!missing(res.error)) rlog.warn('router decision not stored', { role: p.role, err: errorForLog(res.error) })
     return null
   }
   return (res.data as { id: string }).id

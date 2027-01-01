@@ -17,6 +17,7 @@
  */
 
 import { getServiceClient } from "./db.ts";
+import { publicFetch } from "./safe-fetch.ts";
 
 // ── In-process JWKS cache ─────────────────────────────────────────
 interface CachedJwks {
@@ -70,13 +71,16 @@ async function getJwks(
 
   // Fetch fresh. Auth hot path: a hung JWKS origin on a cache miss would
   // stall every request behind it (2026-08-16 resilience audit H12).
-  const res = await fetch(jwksUrl, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(8_000),
-  });
-  if (!res.ok) throw new Error(`JWKS fetch failed: ${res.status} ${jwksUrl}`);
-  const json = await res.json() as { keys: JwkKey[] };
-  const keys = json.keys;
+  // The customer typed this address: public https only, every redirect checked.
+  const res = await publicFetch(jwksUrl, { accept: "application/json", timeoutMs: 8_000 });
+  if (res.status !== 200) throw new Error(`JWKS fetch failed: ${res.status} ${jwksUrl}`);
+  let keys: JwkKey[] | undefined;
+  try {
+    keys = (JSON.parse(res.text) as { keys?: JwkKey[] } | null)?.keys;
+  } catch {
+    // Not JSON: refused below.
+  }
+  if (!Array.isArray(keys)) throw new Error(`JWKS fetch failed: no key list at ${jwksUrl}`);
   const expiresAt = now + JWK_TTL_MS;
 
   // Persist to DB
@@ -236,7 +240,10 @@ export async function verifyHostJwt(opts: {
 
   // Validate claims
   const now = Math.floor(Date.now() / 1_000);
-  if (payload.exp !== undefined && payload.exp < now) {
+  if (typeof payload.exp !== "number") {
+    throw new Error("JWT has no expiry (exp)");
+  }
+  if (payload.exp < now) {
     throw new Error("JWT has expired");
   }
   if (matchedProvider.audience) {

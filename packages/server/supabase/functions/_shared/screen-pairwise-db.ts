@@ -20,6 +20,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { loadQualityPolicy } from './quality-gate-db.ts'
 import { BRANCH_CAPTURE_KIND, screenPairOfRun, sidePageKey, splitSidePageKey, type RunRow } from './screen-pair-db.ts'
@@ -124,7 +125,7 @@ export async function comparePage(db: SupabaseClient, judge: PairJudge, run: Pic
   const at = now.toISOString()
   const store = async (rec: PairwiseRecord): Promise<PairwiseRecord> => {
     const { error } = await db.from('ux_surfaces').update({ pairwise: rec }).eq('run_id', run.id).eq('path', keys.head)
-    if (error) plog.warn('side-by-side look not stored', { projectId: run.project_id, runId: run.id, path, err: error.message })
+    if (error) plog.warn('side-by-side look not stored', { projectId: run.project_id, runId: run.id, path, err: errorForLog(error) })
     return rec
   }
   const { data: rows, error } = await db.from('ux_surfaces').select('path, thumbs').eq('run_id', run.id).in('path', [keys.base, keys.head])
@@ -149,7 +150,7 @@ export async function comparePage(db: SupabaseClient, judge: PairJudge, run: Pic
       if (!pick) return store({ votes, model, at, failed: 'The judge gave no clear answer.' })
       votes.push(voteOf(round, pick))
     } catch (err) {
-      plog.warn('side-by-side look failed', { projectId: run.project_id, path, err: String(err).slice(0, 200) })
+      plog.warn('side-by-side look failed', { projectId: run.project_id, path, err: errorForLog(err) })
       return store({ votes, model, at, failed: 'The judge could not be asked (AI key or budget).' })
     }
   }

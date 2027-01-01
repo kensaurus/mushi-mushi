@@ -11,6 +11,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { skillScope } from './skill-catalog.ts'
 import { truncateBody } from './skill-packet.ts'
 
@@ -108,7 +109,7 @@ export async function packetsForHandout(
     const rows = await skillRows(db, projectId, slugs)
     return runs.map((r) => (r.packet ? withoutPaused(r.packet, r.steps, rows) : r.packet))
   } catch (err) {
-    hlog.warn('packets not given: the catalog could not be read', { projectId, err: err instanceof Error ? err.message : String(err) })
+    hlog.warn('packets not given: the catalog could not be read', { projectId, err: errorForLog(err) })
     return runs.map((r) => (openSlugs(r.steps).length > 0 ? null : r.packet))
   }
 }
@@ -131,7 +132,7 @@ export async function packetForStep(
     if (step && !rows.some((r) => r.slug === step.skill_slug && r.is_active)) return { ok: false, why: stepNotGiven(step) }
     return { ok: true, packet: run.packet ? withoutPaused(run.packet, steps, rows) : '' }
   } catch (err) {
-    hlog.warn('step not started: the catalog could not be read', { runId: run.id, err: err instanceof Error ? err.message : String(err) })
+    hlog.warn('step not started: the catalog could not be read', { runId: run.id, err: errorForLog(err) })
     return { ok: false, why: `Step ${stepIndex + 1} was not started because its skill could not be checked just now. Start the run again.` }
   }
 }

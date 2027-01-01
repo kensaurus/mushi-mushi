@@ -106,6 +106,7 @@ import {
 import { projectOrgRow } from '../_shared/project-org.ts';
 import { readIndexedFiles } from '../_shared/diagnose-again.ts';
 import { isRestricted } from '../_shared/restricted-reports.ts';
+import { LIMIT_HELD_ATTEMPTS, limitMarker } from '../_shared/diagnosis-limit.ts';
 import { readStoredImage } from '../_shared/report-objects.ts';
 import { requestAcceptanceCheck } from '../_shared/acceptance-trigger.ts';
 
@@ -262,6 +263,7 @@ Deno.serve(
             reproduction_steps: groupHead.reproduction_steps,
             confidence: groupHead.confidence,
             status: 'classified',
+            processing_error: null,
             processing_attempts: (report.processing_attempts ?? 0) + 1,
           }).eq('id', reportId);
 
@@ -323,8 +325,8 @@ Deno.serve(
 
       // ── Diagnosis quota + spend cap gate ──────────────────────────────────
       // Must run BEFORE the Sonnet call so we never spend LLM budget over cap.
-      // On deny we mark the report `quota_exceeded` (caller sees HTTP 402 from
-      // the API layer; the report is preserved and can be promoted on upgrade).
+      // On deny the report is kept and waits for room (_shared/diagnosis-limit.ts);
+      // the caller sees HTTP 402.
       // P1-B.3: fast-filter's forced check of a first read of mis, reg or dup is Mushi Mushi's
       // quality cost: it runs outside the quota and spend cap and is recorded as a shadow row
       // below (_shared/first-read-check.ts). Only while the stored breakdown is that first read.
@@ -338,7 +340,7 @@ Deno.serve(
         log.info('First-read check runs outside the diagnosis quota: Mushi Mushi pays for it', { reportId, reason: diagnosisVerdict.reason });
       } else if (!diagnosisVerdict.allowed) {
         // Transient quota-check failure (DB count error) is NOT a billing quota
-        // breach: never mark the report quota_exceeded and never call the LLM.
+        // breach: never hold the report for the limit and never call the LLM.
         // Throw so the report is preserved for retry via the catch (HTTP 503,
         // warn: checkDiagnosisQuota already logged the cause as an error),
         // keeping spend safely capped without permanently failing the report.
@@ -353,10 +355,14 @@ Deno.serve(
           limit: diagnosisVerdict.limit,
           spendCapUsd: diagnosisVerdict.spendCapUsd,
         });
-        await db.from('reports').update({
-          status: 'quota_exceeded',
-          processing_attempts: (report.processing_attempts ?? 0) + 1,
-        }).eq('id', reportId);
+        // A report that already has a diagnosis keeps it and waits for nothing.
+        if (!report.stage2_analysis) {
+          const { error: holdErr } = await db.from('reports').update({
+            processing_error: limitMarker(diagnosisVerdict.reason),
+            processing_attempts: LIMIT_HELD_ATTEMPTS,
+          }).eq('id', reportId);
+          if (holdErr) throw new Error(`The report could not be held for the diagnosis limit: ${holdErr.message}`);
+        }
         return new Response(
           JSON.stringify({
             error: {

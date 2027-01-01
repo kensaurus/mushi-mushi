@@ -149,7 +149,12 @@ export function DiagnosisFixHero({
             </span>
           </div>
         ) : null}
+        {view.kind === 'waiting' ? <p className="mt-1.5 text-xs text-fg-secondary" data-testid="diagnosis-waiting">{view.message}</p> : null}
         {!stage2 && view.kind === 'failed' ? <Stage2FailedNote message={view.message} /> : null}
+
+        {report.last_deploy?.line ? (
+          <p className="mt-1.5 wrap-break-word text-xs text-fg-muted" data-testid="last-deploy">{report.last_deploy.line}</p>
+        ) : null}
 
         <CodeContextBadge report={report} />
 

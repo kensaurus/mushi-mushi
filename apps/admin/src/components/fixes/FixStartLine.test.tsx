@@ -40,6 +40,8 @@ it.each([
   expect(host.textContent).toBe(`${words} Change`)
   expect(host.querySelector('a')?.getAttribute('href')).toBe('/settings?tab=general#autofix-mode')
   expect(h.asked).toEqual(['/v1/admin/projects/p1/autofix'])
+  // REGRESSION (2027-01-01): its own text colours were dark on the brown ground of Home.
+  expect(host.innerHTML).not.toMatch(/\btext-(fg|link)/)
 })
 
 it('has no link for a person who may only look', () => {

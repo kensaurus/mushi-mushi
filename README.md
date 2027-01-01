@@ -22,7 +22,8 @@ A user taps it; you get the cause in plain English with the file and line, and a
 - **Who it is for:** the solo builder who ships with Cursor (now Grok Build), Claude Code, Lovable or Bolt. I am one, and I made it for people like me.
 - **Who it is not for:** teams who mainly want performance traces and release health. [Sentry](https://kensaur.us/mushi-mushi/docs/compare/sentry-vs-mushi?src=github-readme) fits better, and the two work together.
 - **Start:** run `npx mushi-mushi` in your app's folder. Free for 3 apps and 300 diagnoses a month, no card. You need neither Sentry nor an AI key.
-- **Try it first, no sign-up:** [check your live app](https://kensaur.us/mushi-mushi/docs/check?src=github-readme) or [see a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=github-readme).
+- **No terminal:** [add it to Lovable or Bolt with one prompt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=github-readme).
+- **Look first, no sign-up:** [see a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=github-readme).
 - **Where it is live:** the [console](https://kensaur.us/mushi-mushi/admin/?src=github-readme) and the [docs](https://kensaur.us/mushi-mushi/docs?src=github-readme). You can also [run it yourself](#run-it-yourself).
 - **Not finished:** the iOS, Android and Flutter SDKs are previews, and hosted data is in Tokyo only. See [where it stops](#where-it-stops).
 
@@ -129,7 +130,7 @@ Questions and ideas: [Discussions](https://github.com/kensaurus/mushi-mushi/disc
 
 SDKs, CLI, MCP server and plugins are [MIT](./LICENSE). The server and console are [AGPLv3](./packages/server/LICENSE): run and change them freely. If you offer a changed version as a service, publish your changes or get a [commercial license](./docs/legal/COMMERCIAL-LICENSE.md). [Enterprise features](./packages/server/ee/LICENSE) are paid for production use. The name and logo follow the [trademark policy](./docs/legal/TRADEMARK.md). [Why it is set up this way](./docs/adr/0036-licensing-posture.md)
 
-<sub>Repo at a glance (run `pnpm docs-stats`): ~940K TS lines · ~4,300 source files · 45 workspace / 37 npm packages · 86 edge functions · 824 SQL migrations · 19 pipeline agents.</sub>
+<sub>Repo at a glance (run `pnpm docs-stats`): ~940K TS lines · ~4,400 source files · 45 workspace / 37 npm packages · 86 edge functions · 828 SQL migrations · 19 pipeline agents.</sub>
 
 ### More apps from the same maker
 

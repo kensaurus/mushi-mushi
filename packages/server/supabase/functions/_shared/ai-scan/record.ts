@@ -25,6 +25,7 @@ import type { getServiceClient } from '../db.ts'
 import { AI_OPEN_STATUSES, AI_SCAN_SOURCE, parseAiOverrides, parsePins, type AiPushBody, type AiPushResult } from './settings.ts'
 import { mergedFixOf } from '../bug-guards-ship.ts'
 import { log } from '../logger.ts'
+import { errorForLog } from '../log-error.ts'
 import {
   AI_RULE_IDS,
   AI_RULES,
@@ -278,7 +279,7 @@ export async function recordAiScan(db: Db, projectId: string, input: AiRunInput,
       continue
     }
     if (error || !report) {
-      slog.warn('ai_scan report not filed', { projectId, key: f.key, err: (error?.message ?? 'no row').slice(0, 160) })
+      slog.warn('ai_scan report not filed', { projectId, key: f.key, err: error ? errorForLog(error) : 'no row' })
       out.push({ ...base, reportId: null, state: 'capped' })
       continue
     }

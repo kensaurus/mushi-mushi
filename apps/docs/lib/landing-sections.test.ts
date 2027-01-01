@@ -213,7 +213,9 @@ describe('pricing bars (PricingStrip)', () => {
   it('draws each bar at its share and marks Free as the place to start, in both languages', () => {
     const bars = tierBars(shown)
     for (const lang of LANGS) {
-      const html = render(PricingStrip, lang)
+      // The plans themselves: the lead above them names Builder and Studio too.
+      const page = render(PricingStrip, lang)
+      const html = page.slice(page.indexOf('<ul'))
       for (const b of bars) {
         expect(html).toContain(`--share:${Math.max((b.diagnosesShare ?? 0) * 100, 2)}%`)
         expect(html).toContain(`--share:${Math.max((b.appsShare ?? 0) * 100, 2)}%`)
@@ -232,12 +234,13 @@ describe('hero and page chrome', () => {
     expect(read('app', 'globals.css')).not.toMatch(/landing-ink-(canvas|poster)/)
   })
 
-  it('gives the install box its own full-width row with the steps side by side from 1024px', () => {
-    expect(read('components', 'landing', 'LandingInstall.tsx')).toMatch(/<div className="landing-install-row not-prose">\s*<p className="landing-install-lead">/)
-    const css = read('app', 'globals.css')
-    expect(css).toMatch(
-      /\.landing-install-row \.landing-install-box__steps \{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/,
-    )
+  it('gives the install box its own full-width row, with one step open at a time at every width', () => {
+    expect(read('components', 'landing', 'LandingInstall.tsx')).toMatch(/<div id="install" className="landing-install-row not-prose"[^>]*>\s*<p className="landing-install-lead">/)
+    const box = read('components', 'landing', 'LandingInstallStrip.tsx')
+    expect(box).toContain('useState(0)')
+    expect(box).toContain('open={step === i}')
+    expect(box).toContain('onClick={() => next(i + 1)}')
+    expect(read('app', 'globals.css') + read('app', 'landing.css')).not.toMatch(/landing-install-box__steps[^{]*\{[^}]*grid-template-columns/)
   })
 
   it('shows the /ja note in the page palette, not a blue Nextra callout', () => {

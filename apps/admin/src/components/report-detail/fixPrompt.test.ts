@@ -412,3 +412,12 @@ describe('the cleaned copy the server sends (prompt_source)', () => {
     for (const build of Object.values(builders)) expect(build({ ...raw, prompt_source: null })).toBe(build(raw))
   })
 })
+
+describe('the last deploy before the first report', () => {
+  const last_deploy = { at: '2026-12-29T08:05:00Z', commit: 'b'.repeat(40), files: [], line: 'Last deploy before the first report: 2026-12-29 08:05 UTC, commit bbbbbbbbbbbb.' }
+  it('is in the prompt, also beside the cleaned copy, and absent when unknown', () => {
+    expect(buildFixPrompt(report({ last_deploy }))).toContain(last_deploy.line)
+    expect(buildFixPrompt(report({ last_deploy, prompt_source: { summary: 'Pay fails' } }))).toContain(last_deploy.line)
+    expect(buildFixPrompt(report())).not.toContain('Last deploy')
+  })
+})

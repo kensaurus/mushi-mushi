@@ -282,7 +282,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         ? {
             state: 'not_connected' as const,
             label: 'Not set up',
-            detail: 'Until it is, "Test proves the fix" shows Not set up and Mushi Mushi never merges on its own.',
+            detail: 'Verified merge cannot merge without it.',
           }
         : {
             state: 'attention' as const,
@@ -318,7 +318,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
             <p className="text-xs text-fg-secondary">
               {draft.verified_auto_merge
                 ? `On: up to ${draft.verified_auto_merge_daily_limit || '…'} merges a day for this app.`
-                : 'Off: nothing merges without you.'}
+                : 'Off: verified merge merges nothing.'}
             </p>
           }
           action={
@@ -526,7 +526,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
           status={
             <p className="text-xs text-fg-secondary" data-testid="verify-judge-key">
               {judgeOff ? (
-                'Off: without a second review, Mushi Mushi never merges on its own.'
+                'Off: verified merge cannot merge without it.'
               ) : judgeKey ? (
                 <>
                   <span aria-hidden="true">✓ </span>
@@ -535,7 +535,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
               ) : (
                 <>
                   <span aria-hidden="true">! </span>
-                  No OpenAI or OpenRouter key, so the second review cannot run and Mushi Mushi never merges on its own.{' '}
+                  No OpenAI or OpenRouter key, so verified merge cannot merge.{' '}
                   <Link to="/settings?tab=byok" className="text-link underline underline-offset-2">
                     Add a key
                   </Link>

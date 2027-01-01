@@ -19,7 +19,7 @@ import {
 } from './fix-report-truth.ts'
 import { isBugFix } from './upkeep-link.ts'
 import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
-import { bugTitle, plainTitle } from './plain-title.ts'
+import { reportTitle } from './report-display-title.ts'
 import type { AskStatus } from './person-changes-status.ts'
 import { loadAskStatuses } from './person-changes-db.ts'
 import { isHookRefusal, repoCheckBlocks, REPO_CHECK_WINDOW_DAYS, type HookFailureRow, type RepoCheckBlock } from './repo-hook-check.ts'
@@ -84,31 +84,13 @@ export interface ReportTitleRow {
   status?: string | null
   /** A fix that shipped before this is history (fix-report-truth.ts isFixUndone). */
   reopened_at?: string | null
+  title?: string | null
   summary?: string | null
   description?: string | null
   /** Set when the report came from a Sentry issue; the Fixes page links to it. */
   sentry_issue_url?: string | null
   /** Coarse product-area label. The reports narrative counts fixes for one area. */
   component?: string | null
-}
-
-/**
- * Plain-English title for a report: its summary as one line (bugTitle: an audit finding's
- * "Title — Description" keeps the title), else the start of its description.
- */
-/**
- * A report's title, whole: its first sentence, never cut at 80 characters (owner 2026-12-04: the
- * Fixes rows and the Manage apps callout read "…have no visible labels and…"). The console clamps
- * it with CSS and shows it in full on hover and on the bug. 300 is only a guard for a description
- * with no sentence end.
- */
-const REPORT_TITLE_GUARD = 300
-
-export function reportTitle(row: Pick<ReportTitleRow, 'summary' | 'description'> | null | undefined): string | null {
-  const summary = row?.summary?.trim()
-  if (summary) return bugTitle(summary, REPORT_TITLE_GUARD)
-  const desc = row?.description?.trim()
-  return desc ? plainTitle(desc, REPORT_TITLE_GUARD) || null : null
 }
 
 export interface LoadedFixTruths {
@@ -298,17 +280,17 @@ export async function loadReportFixTruths(
   await Promise.all(
     chunk(ids, ID_CHUNK).map(async (part) => {
       const [repRes, attRes] = await Promise.all([
-        db.from('reports').select('id, project_id, status, reopened_at, summary, sentry_issue_url, component').in('id', part),
+        db.from('reports').select('id, project_id, status, reopened_at, title, summary, sentry_issue_url, component').in('id', part),
         db.from('fix_attempts').select(TRUTH_ATTEMPT_COLUMNS).in('report_id', part).limit(2000),
       ])
       for (const r of (repRes.data ?? []) as ReportTitleRow[]) reports.set(r.id, r)
       for (const a of (attRes.data ?? []) as Array<TruthAttempt & { project_id?: string }>) attempts.push(a)
     }),
   )
-  // The description is only the title of a report with no summary (reportTitle), and is
+  // The description is only the title of a report with no title and no summary (reportTitle), and is
   // about six times its size: read it for those reports alone (egress, 2026-12-02), beside the
   // key-health and review reads, so an untitled report adds no round trip.
-  const untitled = !opts.titles ? [] : [...reports.values()].filter((r) => !r.summary?.trim()).map((r) => r.id)
+  const untitled = !opts.titles ? [] : [...reports.values()].filter((r) => !r.title?.trim() && !r.summary?.trim()).map((r) => r.id)
   const descriptionsRead = Promise.all(
     chunk(untitled, ID_CHUNK).map(async (part) => {
       const { data } = await db.from('reports').select('id, description').in('id', part)

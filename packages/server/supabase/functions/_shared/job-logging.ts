@@ -7,6 +7,7 @@
  */
 
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 export interface JobLogMeta extends Record<string, unknown> {
   requestId?: string
@@ -29,7 +30,7 @@ export async function withJobLogging<T>(
     jobLog.error('job.failed', {
       ...meta,
       durationMs: Date.now() - started,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
     throw err
   }

@@ -145,7 +145,7 @@ describe('VerifiedMergeCard', () => {
     expect(state.paths).toContain('/v1/admin/projects/p1/verify-settings')
     expect(state.paths).toContain('/v1/admin/ci/overview?project_id=p1&days=7')
     expect(toggle().getAttribute('aria-checked')).toBe('false')
-    expect(host.textContent).toContain('Off: nothing merges without you.')
+    expect(host.textContent).toContain('Off: verified merge merges nothing.')
     expect(host.textContent).toContain('only when every check passes on its latest commit')
     expect(button('Save changes')).toBeUndefined()
 
@@ -263,6 +263,9 @@ describe('VerifiedMergeCard', () => {
     state.settings = { ...SETTINGS, secondJudgeKey: null }
     await render()
     expect(q('verify-judge-key')!.textContent).toContain('No OpenAI or OpenRouter key')
+    // REGRESSION (2027-01-01): "Mushi Mushi never merges on its own" stood here with "Decide for me" on.
+    expect(host.textContent).toContain('verified merge cannot merge')
+    expect(host.textContent).not.toContain('never merges on its own')
   })
 
   it('is read-only for a viewer', async () => {

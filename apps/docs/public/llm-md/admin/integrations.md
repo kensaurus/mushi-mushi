@@ -142,6 +142,10 @@ Self-hosted, or no GitHub App? Open **Use a GitHub token instead** under the
 card and paste a fine-grained token with Contents: write and Pull requests:
 write.
 
+Your tests run on a pull request before a person has read it. Keep passwords
+and keys out of workflows that run on branches and pull requests, or put them
+behind a [required approval](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments).
+
 ### Bringing Sentry errors into Mushi Mushi
 1. On the **Sentry** card, click **Configure integration**.
 2. Enter your org slug, auth token, and optionally the project slug.

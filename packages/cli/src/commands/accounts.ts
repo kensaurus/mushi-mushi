@@ -89,7 +89,7 @@ function accountBody(opts: AccountFlags): Record<string, unknown> {
 
 function renderRegister(data: RegisterData): string[] {
   const lines: string[] = []
-  if (data.accounts.length === 0) lines.push('No accounts recorded yet. Add one with: mushi accounts add --provider apple --name "Your team"')
+  if (data.accounts.length === 0) lines.push('No accounts recorded yet. Add one with: npx mushi-mushi accounts add --provider apple --name "Your team"')
   else {
     lines.push('Accounts:')
     for (const a of data.accounts) {

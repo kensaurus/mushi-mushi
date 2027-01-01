@@ -16,6 +16,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('verified-read')
 
@@ -44,7 +45,7 @@ export async function recordVerifiedReads(
     if (upErr) throw new Error(upErr.message)
     return rows.map((r) => r.fix_attempt_id)
   } catch (err) {
-    log.warn('verified read not recorded', { err: String(err).slice(0, 200) })
+    log.warn('verified read not recorded', { err: errorForLog(err) })
     return []
   }
 }

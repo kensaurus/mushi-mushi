@@ -62,6 +62,14 @@ describe('a second run keeps the visit settings of the block', () => {
     expect(visitsNote('react', kept)).toContain('counts no visits: your settings')
   })
 
+  it('reads the props of a React Native app too', () => {
+    for (const prop of ["trackSessions={'on-demand'}", 'trackSessions="on-demand"']) {
+      expect(visitsNote('expo', visitSettingsIn(`<MushiProvider apiKey={key}\n  ${prop}\n>`)), prop).toContain('counts no visits. To record some')
+    }
+    expect(visitsNote('expo', visitSettingsIn('<MushiProvider analytics={{ enabled: false }}>'))).toContain('counts no visits: your settings')
+    expect(visitSettingsIn('<MushiProvider trackSessions={false} x={1}>')).toEqual([['trackSessions', 'false']])
+  })
+
   it('not a setting that is commented out', () => {
     expect(refreshed('  // trackSessions: false,')).toEqual([])
     expect(markerBlock('app()\n')).toBeNull()

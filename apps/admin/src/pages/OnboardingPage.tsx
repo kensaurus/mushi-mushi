@@ -612,7 +612,7 @@ export function OnboardingPage() {
               <p className="text-sm font-medium text-fg">
                 <span>{createdProject.name}</span> is ready
               </p>
-              <p className="mt-0.5 text-xs text-fg-muted">Preparing your first diagnosis…</p>
+              <p className="mt-0.5 text-xs text-fg-muted">Preparing a sample diagnosis…</p>
             </Card>
           ) : (
             <Card className="p-4"><div ref={createFormRef}>{createProjectForm}</div></Card>

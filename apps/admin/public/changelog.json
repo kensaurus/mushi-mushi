@@ -1,6 +1,34 @@
 {
   "entries": [
     {
+      "id": "2027-01-01-reports-survive-an-outage",
+      "date": "2027-01-01",
+      "title": "A bug report is not lost when Mushi Mushi is down",
+      "summary": "If our server is down or too busy, the report waits in your user's browser for up to 24 hours and is sent again until it arrives. Before, it was deleted after about six minutes of failed tries. Your site gets this when you update the package; pages with an older version still give up after about six minutes."
+    },
+    {
+      "id": "2027-01-01-reports-over-the-limit-wait",
+      "date": "2027-01-01",
+      "title": "A report over your plan limit waits, and then starts by itself",
+      "summary": "It says that it waits and why, in the console and to your coding agent. Before a move to a smaller plan, Billing says how many reports would be deleted and when, with a button to download them first.",
+      "upgrade": {
+        "change": "Reports that wait for your plan limit are diagnosed by themselves when the next count begins or after an upgrade, oldest first, and only as far as the included diagnoses reach. If you raise your spend cap, the reports that cap stopped in the same billing period start too, and those may cost extra up to the cap. Reports also keep their logs and screenshots as long as your plan says; before, they went after 90 days.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off. On Billing, set the spend cap to $0 and no diagnosis ever costs extra."
+      }
+    },
+    {
+      "id": "2027-01-01-fix-setup-files-stop-before-upload",
+      "date": "2027-01-01",
+      "title": "A fix that changes your checks stops before it reaches your repo",
+      "summary": "A pull request's checks run before anybody has read it. So a fix Mushi Mushi writes itself is now read for this first, and the bug says which file stopped it.",
+      "upgrade": {
+        "change": "Mushi Mushi no longer uploads a fix it wrote itself when the fix changes CI workflows, git hooks, install scripts, check settings or a lockfile it was not asked to change. Before, such a fix opened as a pull request and was only stopped at the merge.",
+        "default": "applies",
+        "turnOff": "It cannot be turned off. Copy the fix prompt into your own coding agent when such a file really has to change."
+      }
+    },
+    {
       "id": "2027-01-01-menu-says-what-needs-you",
       "date": "2027-01-01",
       "title": "The menu says what needs you, on every page",

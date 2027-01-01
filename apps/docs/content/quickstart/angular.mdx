@@ -108,7 +108,8 @@ export class FeedbackButtonComponent {
 }
 ```
 
-Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+With the code above, Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
 `analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+The setup command `npx mushi-mushi` asks you first. With `--yes` it asks nothing and leaves visits off.
 
 API detail: [`mushi-mushi/angular`](/sdks/angular). Widget behavior: [`mushi-mushi`](/sdks/web).

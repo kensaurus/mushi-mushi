@@ -72,7 +72,7 @@ The last thing it prints is a checklist: dependencies, settings, code, app
 connected, report received. "Setup complete." appears only when all five were seen.
 
 To run it later by hand, pass the key, project ID and endpoint yourself
-(`mushi connect` does not read them from the saved login):
+(`npx mushi-mushi connect` does not read them from the saved login):
 
 ```bash
 MUSHI_API_KEY=mushi_xxx npx mushi-mushi connect \
@@ -93,10 +93,10 @@ Without it, run the same command as `npx mushi-mushi …`, for example
 
 | Command | When to use | What it does |
 | --- | --- | --- |
-| **`npx mushi-mushi`** / **`mushi init`** | The first time, in your app's folder | Everything: sign-in, project, key, install, settings in `.env.local` |
-| **`mushi login`** | You only want to sign in | Signs you in through the browser and saves it in the [CLI config file](/sdks/cli#config-file) (`~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows) |
-| **`mushi connect`** | You already have a key | Writes the settings and `.cursor/mcp.json`. With `--wait` it waits until your app has checked in |
-| **`mushi setup`** | You only want to connect your editor | Writes the MCP settings for Cursor or Claude (and signs you in if needed). It does **not** add the button to your app |
+| **`npx mushi-mushi`** / **`npx mushi-mushi init`** | The first time, in your app's folder | Everything: sign-in, project, key, install, settings in `.env.local` |
+| **`npx mushi-mushi login`** | You only want to sign in | Signs you in through the browser and saves it in the [CLI config file](/sdks/cli#config-file) (`~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows) |
+| **`npx mushi-mushi connect`** | You already have a key | Writes the settings and `.cursor/mcp.json`. With `--wait` it waits until your app has checked in |
+| **`npx mushi-mushi setup`** | You only want to connect your editor | Writes the MCP settings for Cursor or Claude (and signs you in if needed). It does **not** add the button to your app |
 
 ## Two terminals, or a second run
 

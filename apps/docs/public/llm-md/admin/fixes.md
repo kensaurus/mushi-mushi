@@ -277,7 +277,7 @@ to the PR branch.
 From the CLI:
 
 ```bash
-mushi fixes refresh-ci <fixId>
+npx mushi-mushi fixes refresh-ci <fixId>
 ```
 
 ---
@@ -367,8 +367,8 @@ the merge under [Waiting for your OK](/admin/approvals), and every check runs
 again on the PR's latest commit:
 
 ```bash
-mushi fixes merge <fixId>
-mushi fixes merge <fixId> --method squash
+npx mushi-mushi fixes merge <fixId>
+npx mushi-mushi fixes merge <fixId> --method squash
 ```
 
 ### Merge when ready

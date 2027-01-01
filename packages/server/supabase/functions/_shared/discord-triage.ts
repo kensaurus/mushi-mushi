@@ -45,6 +45,7 @@ import { AI_PART, aiNotice } from './ai-text-mark.ts'
 import { DISCORD_NO_MENTIONS, discordText } from './chat-text.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const triageLog = log.child('discord-triage')
 
@@ -248,7 +249,7 @@ export async function postTriageNotice(content: string): Promise<boolean> {
     // Includes the AbortError from the 2s timeout. Non-fatal by construction.
     triageLog.warn('triage post threw (non-fatal)', {
       transport,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
     return false
   }
@@ -345,7 +346,7 @@ export async function notifyTriage(notice: TriageNotice): Promise<boolean> {
   } catch (err) {
     triageLog.warn('notifyTriage threw (non-fatal)', {
       reportId: notice.reportId,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
     return false
   }
@@ -421,7 +422,7 @@ export async function evaluateTriageDedupe(
   } catch (err) {
     triageLog.warn('blast radius lookup failed — notifying anyway', {
       groupId,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
     return { notify: true, occurrenceCount: null, escalation: false }
   }

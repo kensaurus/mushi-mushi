@@ -20,6 +20,7 @@ import { getServiceClient } from '../_shared/db.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { safeFetch } from '../_shared/inventory-guards.ts'
 import { withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
 import { sendBotMessage, sendSlackText } from '../_shared/slack.ts'
@@ -108,7 +109,7 @@ async function runQaStoryImprover(
 
   const { data: stories, error: storiesError } = await q
   if (storiesError) {
-    log.error('reading the stories to improve failed', { scope: 'pdca-runner', err: storiesError.message })
+    log.error('reading the stories to improve failed', { scope: 'pdca-runner', err: errorForLog(storiesError) })
     return new Response(JSON.stringify({ ok: false, error: 'Could not read the tests to improve' }), {
       status: 500, headers: { 'content-type': 'application/json' },
     })
@@ -254,7 +255,7 @@ async function runQaStoryImprover(
     } catch (err) {
       // Non-fatal: continue to next story, but say so in the answer.
       failed++
-      log.warn('improving a story failed', { scope: 'pdca-runner', storyId: story.id, err: String(err) })
+      log.warn('improving a story failed', { scope: 'pdca-runner', storyId: story.id, err: errorForLog(err) })
     }
   }
 
@@ -477,7 +478,7 @@ Deno.serve(
         log.error('iteration error', {
           scope: 'pdca-runner',
           iteration: i + 1,
-          err: err instanceof Error ? err.message : String(err),
+          err: errorForLog(err),
         })
         finalStatus = 'failed'
         exitReason = 'error'

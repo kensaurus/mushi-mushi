@@ -19,6 +19,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import {
   isSlackLinkToken,
   listSlackLinks,
@@ -62,7 +63,7 @@ async function auditOnWorkspaceApps(
       await logAudit(db, row.project_id, userId, action, 'slack_user_link', slackUserId, { slack_team_id: teamId, slack_user_id: slackUserId, ...extra }, { email })
     }
   } catch (err) {
-    log.warn('slack link audit failed', { action, err: String(err) })
+    log.warn('slack link audit failed', { action, err: errorForLog(err) })
   }
 }
 

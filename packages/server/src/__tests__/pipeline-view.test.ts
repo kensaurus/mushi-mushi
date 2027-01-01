@@ -235,6 +235,28 @@ describe('buildPipeline', () => {
     expect(group(run({ queue: [fresh] }), 'conflict_stuck')?.group.actions).toContain('conflict_agent')
   })
 
+  it('a merge conflict with follow-ups off waits on a conflicts lane, not a person', () => {
+    const q = queue({ state: 'resolving', agent_started_at: '2026-10-26T11:00:00Z', detail: 'Merge conflict. Review changes are off, so no agent may push to the branch.' })
+    const lanes = [{ project_id: P, online: true, paused: false, drain: false, stop_at: null, mode: 'conflicts', model: null }]
+    const stages = run({ queue: [q], lanes })
+    expect(group(stages, 'conflict_off')).toBeNull()
+    const hit = group(stages, 'conflict_running')
+    expect(hit?.group.tone).toBe('moving')
+    expect(hit?.group.label).toBe('1 PR: a conflict agent is merging the base in')
+    expect(stages.find((s) => s.id === 'train')!.stuck).toBe(0)
+  })
+
+  it('a merge conflict with follow-ups off still asks a person when no conflicts lane serves the app', () => {
+    const q = queue({ state: 'resolving', agent_started_at: '2026-10-26T11:00:00Z', detail: 'Merge conflict. Review changes are off, so no agent may push to the branch.' })
+    const hit = group(run({ queue: [q] }), 'conflict_off')
+    expect(hit?.group.tone).toBe('stuck')
+    expect(hit?.group.label).toBe('1 PR: merge conflict, and agents may not make review changes: resolve it on GitHub')
+    const offline = [{ project_id: P, online: false, paused: false, drain: false, stop_at: null, mode: 'conflicts', model: null }]
+    expect(group(run({ queue: [q], lanes: offline }), 'conflict_off')).not.toBeNull()
+    const fixLane = [{ project_id: P, online: true, paused: false, drain: false, stop_at: null, mode: 'fix', model: null }]
+    expect(group(run({ queue: [q], lanes: fixLane }), 'conflict_off')?.group.label).toBe('1 PR: merge conflict, and agents may not make review changes: resolve it on GitHub')
+  })
+
   it('the follow-ups link on a red-CI group shows only where follow-ups are off', () => {
     const red = new Map([['h1', [job({ conclusion: 'failure' })]]])
     expect(group(run({ ciJobs: red }), 'ci_red')?.group.settings).not.toBeNull()

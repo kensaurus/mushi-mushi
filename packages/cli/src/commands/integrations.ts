@@ -15,8 +15,8 @@ integrations
   .option('--json', 'Machine-readable output')
   .action(async (opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
-    if (!config.projectId) { printErrLine('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
+    if (!config.projectId) { printErrLine('No projectId. Run `npx mushi-mushi config projectId <uuid>`'); process.exit(2) }
     const result = await apiCall<IntegrationListData>(
       `/v1/admin/projects/${config.projectId}/integrations`,
       config,
@@ -50,8 +50,8 @@ integrations
   .option('--json', 'Machine-readable output')
   .action(async (kind: string, opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
-    if (!config.projectId) { printErrLine('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
+    if (!config.projectId) { printErrLine('No projectId. Run `npx mushi-mushi config projectId <uuid>`'); process.exit(2) }
     const result = await apiCall<IntegrationProbeResult>(
       `/v1/admin/projects/${config.projectId}/integrations/probe/${kind}`,
       config,
@@ -77,8 +77,8 @@ slack
   .option('--json', 'Machine-readable output')
   .action(async (opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
-    if (!config.projectId) { printErrLine('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
+    if (!config.projectId) { printErrLine('No projectId. Run `npx mushi-mushi config projectId <uuid>`'); process.exit(2) }
     const result = await apiCall<IntegrationProbeResult>(
       `/v1/admin/projects/${config.projectId}/integrations/probe/slack`,
       config,
@@ -102,8 +102,8 @@ slack
   .option('--json', 'Machine-readable output')
   .action(async (opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
-    if (!config.projectId) { printErrLine('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
+    if (!config.projectId) { printErrLine('No projectId. Run `npx mushi-mushi config projectId <uuid>`'); process.exit(2) }
     const result = await apiCall<{ ok: boolean; error?: string }>(
       `/v1/admin/projects/${config.projectId}/integrations/slack/test`,
       config,

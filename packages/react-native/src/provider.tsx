@@ -836,33 +836,22 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       /** The queue may leave the picture behind as well: the list on the phone has a longest length. */
       const lost = () => (data.screenshotDataUrl && !report.screenshotDataUrl ? { screenshotDropped: true } : {})
       if (!result.ok) {
-        // Credential failures (401/403) will never succeed on retry — skip the
-        // offline queue. Core's client has said so in the console, with where to fix it.
+        // A rejected key (401, 403) is the app's trouble, not the report's, and can be put right: the
+        // report is kept, as on web. Core's client has said so in the console, with where to fix it.
         const code = result.error?.code ?? ''
-        const isCredentialError =
-          code === 'HTTP_401' ||
-          code === 'HTTP_403' ||
-          code.includes('UNAUTHORIZED') ||
-          code.includes('FORBIDDEN') ||
-          code.includes('INVALID_API_KEY')
-        if (isCredentialError) {
-          return { ok: false, failureKind: 'credentials' as const }
-        }
-        const isRateLimited = code === 'HTTP_429' || code.includes('RATE_LIMIT')
+        const isCredentialError = [401, 403].includes(result.error?.status ?? 0) || /HTTP_40[13]/.test(code)
+        const isRateLimited = /HTTP_429|RATE_LIMIT/.test(code)
         // The server never takes these, however often they are sent (as in core's queue.ts).
         // Kept, such a report would also hold back every later one.
-        const refused = [400, 403, 413, 422].includes(result.error?.status ?? 0) || /TOO_LARGE|SERIALIZE/.test(code)
+        const refused = [400, 413, 422].includes(result.error?.status ?? 0) || /TOO_LARGE|SERIALIZE/.test(code)
         // Fire `onReportQueued` only after the report is actually persisted —
         // `enqueue` can no-op (AsyncStorage unavailable) or evict under cap.
-        if (refused || !(await queueRef.current?.enqueue(report))) return { ok: false, failureKind: 'permanent' as const }
+        const kept = !refused && (await queueRef.current?.enqueue(report))
+        const failureKind = isCredentialError ? 'credentials' as const : !kept ? 'permanent' as const : isRateLimited ? 'rate_limited' as const : 'retrying' as const
+        if (!kept) return { ok: false, failureKind }
         keptIdRef.current = report.id
         config.callbacks?.onReportQueued?.(report.id)
-        return {
-          ok: false,
-          queued: true,
-          failureKind: isRateLimited ? ('rate_limited' as const) : ('retrying' as const),
-          ...lost(),
-        }
+        return { ok: false, queued: true, failureKind, ...lost() }
       } else {
         config.callbacks?.onReportSubmitted?.(report.id)
         // From now on this device has reports worth checking for updates.

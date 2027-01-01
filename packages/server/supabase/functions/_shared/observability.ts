@@ -27,6 +27,7 @@
  * columns) and later scores still find the trace.
  */
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { reportError } from './sentry.ts'
 import { scrubPii } from './pii-scrubber.ts'
 import { langfuseConfigured, platformLangfuseHost, randomHex } from './langfuse-host.ts'
@@ -66,7 +67,7 @@ export function langfuseSafeText(text: string, cap = LANGFUSE_TEXT_CAP): string 
 }
 
 function onLangfuseIngestFailure(context: string, err: unknown): void {
-  traceLog.warn('Langfuse ingestion failed', { context, err: String(err) })
+  traceLog.warn('Langfuse ingestion failed', { context, err: errorForLog(err) })
   if (isConfigured()) {
     reportError(err instanceof Error ? err : new Error(String(err)), {
       tags: { langfuse: 'ingestion', context },
@@ -146,7 +147,7 @@ async function langfusePost(
       res = await doPost()
     }
   } catch (err) {
-    traceLog.warn('Langfuse API error', { path, err: String(err) })
+    traceLog.warn('Langfuse API error', { path, err: errorForLog(err) })
     throw err
   }
 

@@ -12,6 +12,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { dereferenceMaybeVault } from './integration-probes.ts'
 
 const log = rootLog.child('linear-agent')
@@ -196,7 +197,7 @@ export async function getAgentSessionContext(
     const json = await res.json() as { data?: { agentSession?: AgentSessionData } }
     return json.data?.agentSession ?? null
   } catch (err) {
-    log.warn('getAgentSessionContext failed', { agentSessionId, err: String(err) })
+    log.warn('getAgentSessionContext failed', { agentSessionId, err: errorForLog(err) })
     return null
   }
 }

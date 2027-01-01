@@ -49,10 +49,10 @@ The console's **CI** page, `mushi runner status` and the MCP tool
 - **Advice**, each with the numbers behind it: jobs wait too long, memory is near the cap, a runner was killed for memory, swap is busy, `cancel-in-progress` is missing, draft PRs run full CI, no dependency cache, the slowest steps, one runner serving a busy repo.
 
 ```bash
-mushi runner status            # this project, last 7 days
-mushi runner status --refresh  # read GitHub now instead of the last 10-minute sync
-mushi runner status --all      # every project your account key can read
-mushi runner status --json
+npx mushi-mushi runner status            # this project, last 7 days
+npx mushi-mushi runner status --refresh  # read GitHub now instead of the last 10-minute sync
+npx mushi-mushi runner status --all      # every project your account key can read
+npx mushi-mushi runner status --json
 ```
 
 ### GitHub permissions
@@ -75,9 +75,9 @@ MCP tool `get_ci_costs` compare GitHub-hosted runners with your own machines,
 per repo. Nothing here changes where your CI runs.
 
 ```bash
-mushi runner compare           # this project, last 30 days
-mushi runner compare --all     # every project your account key can read
-mushi runner compare --json
+npx mushi-mushi runner compare           # this project, last 30 days
+npx mushi-mushi runner compare --all     # every project your account key can read
+npx mushi-mushi runner compare --json
 ```
 
 For each repo and each place its jobs ran (GitHub-hosted, one of your
@@ -173,11 +173,11 @@ minutes. **Ask to revert** requests the reverse change, which goes through the
 same approval.
 
 ```bash
-mushi runner placement show
-mushi runner placement preview --repo you/your-app --value my-runner-label
-mushi runner placement request --repo you/your-app --value my-runner-label --reason "save paid minutes"
-mushi runner placement preview --repo you/your-app --remove --revert-after 4     # GitHub-hosted for 4 hours
-mushi runner placement request --repo you/your-app --variable CI_PROFILE --value thorough
+npx mushi-mushi runner placement show
+npx mushi-mushi runner placement preview --repo you/your-app --value my-runner-label
+npx mushi-mushi runner placement request --repo you/your-app --value my-runner-label --reason "save paid minutes"
+npx mushi-mushi runner placement preview --repo you/your-app --remove --revert-after 4     # GitHub-hosted for 4 hours
+npx mushi-mushi runner placement request --repo you/your-app --variable CI_PROFILE --value thorough
 ```
 
 ### Time-boxed GitHub-hosted runs
@@ -238,7 +238,7 @@ fake numbers. Your CLI key, which can merge pull requests, never goes on a
 runner.
 
 ```bash
-mushi runner key    # create one and save it to /etc/mushi/runner.key (root only); it is never printed
+npx mushi-mushi runner key    # create one and save it to /etc/mushi/runner.key (root only); it is never printed
 ```
 
 Creating a runner key needs a CLI key with `mcp:write` (`mushi login --upgrade-scope`).
@@ -249,9 +249,9 @@ only reads.
 **Heartbeat**, every 2 minutes:
 
 ```bash
-mushi runner heartbeat --dry-run   # print what would be sent
-mushi runner heartbeat --once      # send one (for a timer or cron)
-mushi runner heartbeat             # send one every 2 minutes
+npx mushi-mushi runner heartbeat --dry-run   # print what would be sent
+npx mushi-mushi runner heartbeat --once      # send one (for a timer or cron)
+npx mushi-mushi runner heartbeat             # send one every 2 minutes
 ```
 
 It reads the runner key from `MUSHI_RUNNER_KEY`, the systemd credential that
@@ -265,7 +265,7 @@ reports the machine and its runner agents only.
 **Job hooks**, once per job:
 
 ```bash
-mushi runner hooks install --dir ~/actions-runner
+npx mushi-mushi runner hooks install --dir ~/actions-runner
 ```
 
 This writes `job-started.sh` and `job-completed.sh` into `mushi-hooks/` and
@@ -289,8 +289,8 @@ with mode 0600; it is not in the scripts and never on a command line.
 ## Add your own machine as a runner
 
 ```bash
-mushi runner add --repo you/your-app --dry-run   # read the whole plan first
-mushi runner add --repo you/your-app
+npx mushi-mushi runner add --repo you/your-app --dry-run   # read the whole plan first
+npx mushi-mushi runner add --repo you/your-app
 ```
 
 It prints every command before it runs, runs the ones that need root through
@@ -401,8 +401,8 @@ Self-hosted runners have been a real attack path:
 Check your repos:
 
 ```bash
-mushi runner audit --repo you/your-app
-mushi runner audit --all
+npx mushi-mushi runner audit --repo you/your-app
+npx mushi-mushi runner audit --all
 ```
 
 It lists every self-hosted runner, flags the ones Mushi Mushi did not set up (no

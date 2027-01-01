@@ -21,6 +21,7 @@ import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts';
 import { requireSuperAdmin } from '../../_shared/super-admin.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { log as rootLog } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { callerCanAccessProject, dbError } from '../shared.ts';
 import { parseSentryPolicyPatch, SENTRY_POLICY_COLUMNS, sentryPolicyFromRow, summarizeIntakeCounts } from '../../_shared/sentry-noise.ts';
 
@@ -123,7 +124,7 @@ export function registerSentryPolicyRoutes(app: Hono<{ Variables: Variables }>):
         super_admin: true,
         unlink_foreign: body.unlinkForeign === true,
         next: result.next ?? null,
-      }).catch((err) => log.warn('Sentry verdict backfill audit row failed', { projectId, err: String(err) }));
+      }).catch((err) => log.warn('Sentry verdict backfill audit row failed', { projectId, err: errorForLog(err) }));
     }
     return c.json({ ok: true, data: result });
   });

@@ -30,6 +30,7 @@ import { getServiceClient } from '../_shared/db.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { MISTAKE_EFFORT, MISTAKE_MODEL, OPENAI_MINI } from '../_shared/models.ts'
 import { claudeGenerateObject } from '../_shared/claude-messages.ts'
 import { recordLlmUsage } from '../_shared/llm-usage.ts'
@@ -355,7 +356,7 @@ Deno.serve(
           log.error('coherence judge failed', {
             scope: 'mistake-clusterer',
             clusterId,
-            err: err instanceof Error ? err.message : String(err),
+            err: errorForLog(err),
           })
         }
       }

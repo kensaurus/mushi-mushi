@@ -48,7 +48,7 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
           fact keeps its one wording (lib/facts.ts), so the time is never shortened to "35½ h". */}
       {time ? (
         <p className="text-sm text-fg-secondary" data-testid="home-sign-off-time" {...factAttrs('held.read_least_minutes', heldReadLeast(counts))}>
-          <span className="whitespace-nowrap">{time}</span> for the risky ones
+          <span className="whitespace-nowrap">{time}</span> for {unknown === lead ? 'the ones of unknown risk' : 'the risky ones'}
         </p>
       ) : null}
       {counts.unreviewed > 0 ? (

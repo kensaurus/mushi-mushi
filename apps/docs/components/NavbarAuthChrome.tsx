@@ -34,7 +34,7 @@
  * ----------
  * NN/g #1 Visibility of System Status: show logged-in identity explicitly so
  *   the user knows their session is active without having to navigate away.
- * NN/g #6 Recognition over Recall: surface "Start free", "Sign in" and
+ * NN/g #6 Recognition over Recall: surface "Sign up free", "Sign in" and
  *   "Console" directly in the navbar so the user never has to remember the URL.
  * NN/g #4 Consistency: mirrors the identity pill from PublicHomePage.tsx in
  *   apps/admin so returning visitors get the same mental model across surfaces.
@@ -55,6 +55,7 @@ import {
   signOutDocs,
   type DocsAuthSession,
 } from '../lib/migrationProgress'
+import { useCheckState } from '../lib/check-offer'
 import { syncSignedInAttr } from '../lib/site-session-hint'
 
 // ── helpers ──────────────────────────────────────────────────────────────
@@ -78,6 +79,7 @@ export function NavbarAuthChrome() {
   const [session, setSession] = useState<DocsAuthSession | null>(null)
   const [hydrated, setHydrated] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const checkOn = useCheckState() === 'on'
 
   // Hydrate once on mount
   useEffect(() => {
@@ -182,11 +184,13 @@ export function NavbarAuthChrome() {
   // off the left edge at 360px (2026-12-02).
   //
   // Signed-out group. A first-time visitor needs something to try before an
-  // account: "Free check" runs the no-account Production Check (/check).
-  // "Start free" opens the console's sign-up form and "Sign in" its login
+  // account: the black button is "Setup guide" (/quickstart), or "Free
+  // check", the no-account Production Check (/check), while the server says
+  // that check is on. Both words fit one width, so the row does not move.
+  // "Sign up free" opens the console's sign-up form and "Sign in" its login
   // (BL-173). Checklist sync keeps its own sign-in on the checklist
-  // (MigrationChecklist). Below sm only "Free check" shows, so the row fits
-  // at 390px. "Start free" waits for xl: from 640 to 1279px the row also holds
+  // (MigrationChecklist). Below sm only the black button shows, so the row fits
+  // at 390px. "Sign up free" waits for xl: from 640 to 1279px the row also holds
   // the logo, search and GitHub, and with it the logo ran off the left edge
   // (2026-11-14). Sign-up stays one click away on the landing and /check.
   return (
@@ -211,13 +215,13 @@ export function NavbarAuthChrome() {
           href={`${ADMIN_CONSOLE}/signup?src=docs-nav`}
           className="hidden whitespace-nowrap rounded-full px-2.5 py-1 text-sm xl:inline-block text-[var(--mushi-ink-muted)] transition hover:bg-[var(--mushi-paper-wash)] hover:text-[var(--mushi-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
-          Start free
+          Sign up free
         </a>
         <Link
-          href="/check"
-          className="whitespace-nowrap rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-3.5 py-1.5 text-sm font-semibold text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+          href={checkOn ? '/check' : '/quickstart'}
+          className="min-w-[6.25rem] whitespace-nowrap text-center rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-3.5 py-1.5 text-sm font-semibold text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
-          Free check
+          {checkOn ? 'Free check' : 'Setup guide'}
         </Link>
       </div>
     </>

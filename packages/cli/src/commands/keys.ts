@@ -9,6 +9,7 @@ import {
   mintProjectKey,
   revokeProjectKey,
 } from '../device-auth.js';
+import { isUnreachable } from '../errors.js';
 import { printAuthBanner } from '../auth-ui.js';
 import { printErrLine, printLine } from '../print.js';
 
@@ -24,7 +25,7 @@ export function registerKeysCommands(program: Command): void {
     .action(async (opts: { json?: boolean }) => {
       const config = loadConfig();
       if (!config.apiKey || !config.projectId) {
-        printErrLine('Run `mushi login` first');
+        printErrLine('Run `npx mushi-mushi login` first');
         process.exit(1);
       }
 
@@ -113,11 +114,11 @@ export function registerKeysCommands(program: Command): void {
     .action(async (opts: { json?: boolean }) => {
       const config = loadConfig();
       if (!config.projectId) {
-        printErrLine('Run `mushi login` first');
+        printErrLine('Run `npx mushi-mushi login` first');
         process.exit(1);
       }
       if (!config.endpoint) {
-        printErrLine('No endpoint configured — run `mushi login` first');
+        printErrLine('No endpoint configured — run `npx mushi-mushi login` first');
         process.exit(1);
       }
 
@@ -127,7 +128,7 @@ export function registerKeysCommands(program: Command): void {
       // lived CLI token, then use it to mint a fresh key for the same project.
       printLine('Authenticating to rotate key…');
       const session = await startDeviceAuth(config.endpoint, undefined, config.projectId).catch((err: Error) => {
-        printErrLine(`Error starting auth: ${err.message}`);
+        printErrLine(isUnreachable(err) ? err.message : `Error starting auth: ${err.message}`);
         process.exit(1);
       });
       printAuthBanner(session.user_code, session.verification_uri, false);
@@ -216,7 +217,7 @@ export function registerKeysCommands(program: Command): void {
       }) => {
         const config = loadConfig();
         if (!config.apiKey || !config.projectId) {
-          printErrLine('Run `mushi login` first');
+          printErrLine('Run `npx mushi-mushi login` first');
           process.exit(1);
         }
 
@@ -279,7 +280,7 @@ export function registerKeysCommands(program: Command): void {
     .action(async (keyId: string) => {
       const config = loadConfig();
       if (!config.apiKey || !config.projectId) {
-        printErrLine('Run `mushi login` first');
+        printErrLine('Run `npx mushi-mushi login` first');
         process.exit(1);
       }
 
@@ -316,7 +317,7 @@ export function registerKeysCommands(program: Command): void {
     .action(async (keyId: string | undefined, opts: SpendDownFlags & { json?: boolean }) => {
       const config = loadConfig();
       if (!config.apiKey || !config.projectId) {
-        printErrLine('Run `mushi login` first');
+        printErrLine('Run `npx mushi-mushi login` first');
         process.exit(1);
       }
       let body: ReturnType<typeof spendDownBody>;
@@ -357,7 +358,7 @@ export function registerKeysCommands(program: Command): void {
         json: opts.json,
         render(d) {
           if (d.keys.length === 0) {
-            printLine('No Cursor key for this project. Add one with `mushi keys add --provider cursor`.');
+            printLine('No Cursor key for this project. Add one with `npx mushi-mushi keys add --provider cursor`.');
             return;
           }
           for (const k of d.keys) printLine(spendDownStatusLine(k));
@@ -371,7 +372,7 @@ export function registerKeysCommands(program: Command): void {
     .action(async (keyId: string) => {
       const config = loadConfig();
       if (!config.apiKey || !config.projectId) {
-        printErrLine('Run `mushi login` first');
+        printErrLine('Run `npx mushi-mushi login` first');
         process.exit(1);
       }
 

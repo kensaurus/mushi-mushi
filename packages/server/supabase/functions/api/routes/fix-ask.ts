@@ -27,6 +27,7 @@ import type { Context, Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { parsePersonAnswer } from '../../_shared/person-answer.ts'
 import { ASKS_NOT_SET_UP, endActiveAsks } from '../../_shared/person-changes-db.ts'
 import { parsePullRequestUrl } from '../../_shared/pr-substance.ts'
@@ -226,7 +227,7 @@ export async function askForChanges(c: Context, deps: FixTogetherDeps, ask: FixA
   if (error?.code === '23505') return jsonError(c, 'ALREADY_CHANGING', 'Changes are already being made to this pull request. Wait for them, or start over.', 409)
   if (error && ['42883', 'PGRST202', '42P01', 'PGRST205'].includes(error.code ?? '')) return jsonError(c, 'NOT_SET_UP', ASKS_NOT_SET_UP, 503)
   if (error || typeof askId !== 'string') {
-    log.warn('ask not stored', { fixId: fix.id, err: error?.message })
+    log.warn('ask not stored', { fixId: fix.id, err: error ? errorForLog(error) : undefined })
     return jsonError(c, 'DB_ERROR', 'Your changes could not be saved. The pull request is still open; try again.', 500)
   }
 

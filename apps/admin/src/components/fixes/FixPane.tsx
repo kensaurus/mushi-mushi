@@ -7,9 +7,8 @@
  */
 
 import { Link } from 'react-router-dom'
-import { reportHeadline } from '../../lib/format'
 import { queueLook, queueStatus, type FixQueueRow } from '../../lib/fixQueue'
-import { bugTitle } from '../../lib/plainTitle'
+import { bugTitle, reportHeadline } from '../../lib/plainTitle'
 import { BugAnswers, readBug } from '../bug/BugAnswers'
 import { BugFold, BugLine } from '../bug/BugFold'
 import { WhatNow } from '../bug/WhatNow'

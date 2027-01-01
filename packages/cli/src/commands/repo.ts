@@ -97,7 +97,7 @@ function digestSummary(d: RepoDigestData): string[] {
 
 function renderDiagram(data: DiagramData): string[] {
   const d = data.diagram
-  if (!d) return ['No diagram yet. Make one with: mushi repo diagram generate']
+  if (!d) return ['No diagram yet. Make one with: npx mushi-mushi repo diagram generate']
   const lines = [`${d.repo_owner}/${d.repo_name}@${d.commit_sha.slice(0, 7)} — updated ${fmtDate(d.updated_at)}${d.model ? ` by ${d.model}` : ''}`]
   for (const g of d.graph.groups) {
     const parts = d.graph.nodes.filter((n) => n.group === g.id)
@@ -105,7 +105,7 @@ function renderDiagram(data: DiagramData): string[] {
     for (const n of parts) lines.push(`    - ${oneLine(n.label, 40)}${n.path ? `  (${n.path})` : ''}`)
   }
   lines.push(`  ${d.graph.edges.length} connection(s)`)
-  lines.push(data.publication.published ? `Public page: ${data.publication.url}` : 'Not published. Publish it with: mushi repo diagram publish --yes')
+  lines.push(data.publication.published ? `Public page: ${data.publication.url}` : 'Not published. Publish it with: npx mushi-mushi repo diagram publish --yes')
   return lines
 }
 
@@ -150,7 +150,7 @@ function renderCleanup(v: CleanupView): string[] {
     lines.push(`  fix pull requests to close: ${r.prs.length}`)
     for (const p of r.prs) lines.push(`    ${p.key}  ${p.headSha.slice(0, 7)}  ${oneLine(p.reason, 120)}`)
     if (r.keptCount) lines.push(`  kept: ${r.keptCount} (see the console for why)`)
-    if (r.deleteBranchOnMerge === false) lines.push('  "Automatically delete head branches" is off: mushi repo cleanup request auto-delete --repo ' + r.repo)
+    if (r.deleteBranchOnMerge === false) lines.push('  "Automatically delete head branches" is off: npx mushi-mushi repo cleanup request auto-delete --repo ' + r.repo)
   }
   const waiting = v.actions.filter((a) => a.status === 'pending_approval' || a.status === 'approved')
   if (waiting.length) {
@@ -158,7 +158,7 @@ function renderCleanup(v: CleanupView): string[] {
     for (const a of waiting) lines.push(`  ${a.id}  ${a.action} ×${a.itemCount} in ${a.repo ?? '?'}  (${a.status})`)
   }
   if (v.restorable.length) {
-    lines.push('Restorable (mushi repo cleanup restore <id…>):')
+    lines.push('Restorable (npx mushi-mushi repo cleanup restore <id…>):')
     for (const i of v.restorable) lines.push(`  ${i.id}  ${i.repo} ${i.branch} at ${i.deleted_sha.slice(0, 7)}`)
   }
   lines.push(v.raceNote)

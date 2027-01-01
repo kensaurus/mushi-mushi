@@ -171,9 +171,23 @@ describe('mushi billing cap', () => {
   })
 
   it('clearing it leaves the plan\'s own cap, and says so', async () => {
-    const { stdout, calls } = await run(['billing', 'cap', '0'])
+    const { stdout, calls } = await run(['billing', 'cap', 'default'])
     expect(calls[0]!.body).toEqual({ project_id: TEST_PROJECT_ID, spend_cap_usd: null })
     expect(stdout).toContain("the plan's default")
     expect(stdout).not.toContain('no hard monthly limit')
+  })
+
+  it('0 is a cap of $0, as the pricing page says, not the plan\'s default', async () => {
+    const { stdout, calls } = await run(['billing', 'cap', '0'])
+    expect(calls[0]!.body).toEqual({ project_id: TEST_PROJECT_ID, spend_cap_usd: 0 })
+    expect(stdout).toContain('pause at the included amount')
+  })
+
+  it('refuses what is not an amount, and sends nothing', async () => {
+    for (const bad of ['0abc', 'none', '1e3']) {
+      const { calls, exitCode } = await run(['billing', 'cap', bad])
+      expect(exitCode).toBe(2)
+      expect(calls).toHaveLength(0)
+    }
   })
 })

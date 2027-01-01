@@ -14,12 +14,12 @@ export function registerUpgradeCommand(program: Command): void {
     .option('--json', 'Machine-readable plan + result')
     .addHelpText('after', `
 Examples:
-  mushi upgrade
-  mushi upgrade --dry-run
-  mushi upgrade --check         # CI freshness (no install)
-  mushi upgrade --self          # upgrade the CLI binary itself
-  mushi upgrade --self --dry-run
-  mushi upgrade --cwd ../my-app`)
+  npx mushi-mushi upgrade
+  npx mushi-mushi upgrade --dry-run
+  npx mushi-mushi upgrade --check         # CI freshness (no install)
+  npx mushi-mushi upgrade --self          # upgrade the CLI binary itself
+  npx mushi-mushi upgrade --self --dry-run
+  npx mushi-mushi upgrade --cwd ../my-app`)
     .action(async (opts: { cwd?: string; self?: boolean; dryRun?: boolean; json?: boolean; check?: boolean }) => {
       // ─── Self-upgrade path: bump the CLI binary, not the project's SDK deps ───
       if (opts.self) {

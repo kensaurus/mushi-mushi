@@ -93,6 +93,7 @@ beforeEach(() => {
     end_users: [{ id: 'person', external_user_id: ME }],
     user_push_subscriptions: [{ user_id: ME, user_agent: 'Phone', created_at: '2026-12-01' }, { user_id: MATE, user_agent: 'Theirs', created_at: '2026-12-02' }],
     user_notice_settings: [{ user_id: ME, time_zone: 'Asia/Tokyo' }, { user_id: MATE, time_zone: 'UTC' }],
+    needs_you_mails: [{ user_id: ME, last_mail_at: '2026-12-03' }, { user_id: MATE, last_mail_at: '2026-12-04' }],
   })
   const realRpc = db.rpc.bind(db)
   Object.assign(db as unknown as Record<string, unknown>, {
@@ -145,7 +146,7 @@ describe('before closing', () => {
     const head = await call('GET', '/v1/admin/me/export')
     expect((head.json.data!.apps as Array<{ id: string }>).map((a) => a.id)).toEqual([P1, P2])
     // The devices and choices of this person, and nobody else's.
-    expect(head.json.data!.notices).toMatchObject({ devices: [{ user_agent: 'Phone' }], settings: { time_zone: 'Asia/Tokyo' } })
+    expect(head.json.data!.notices).toMatchObject({ devices: [{ user_agent: 'Phone' }], settings: { time_zone: 'Asia/Tokyo' }, mails: { last_mail_at: '2026-12-03' } })
     const page = await call('GET', `/v1/admin/me/export?app=${P1}`)
     expect(page.json.data).toMatchObject({ reports: [{ project_id: P1 }], comments: [{ body: 'hi' }], next: null })
     expect((await call('GET', `/v1/admin/me/export?app=${SHARED}`)).status).toBe(404)

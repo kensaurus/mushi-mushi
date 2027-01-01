@@ -39,6 +39,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { getServiceClient } from '../_shared/db.ts';
 import { log } from '../_shared/logger.ts';
+import { errorForLog } from '../_shared/log-error.ts';
 import { withSentry } from '../_shared/sentry.ts';
 import { safeErrorResponse } from '../_shared/safe-error.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
@@ -226,7 +227,7 @@ async function handler(req: Request): Promise<Response> {
         if (r.status !== 'fulfilled') {
           // Lease is left in place; the row is reclaimed after the 5-minute
           // stale-lease window rather than being retried immediately.
-          plog.warn('retry threw', { error: String(r.reason) });
+          plog.warn('retry threw', { error: errorForLog(r.reason) });
           continue;
         }
         const { row, outcome } = r.value;
@@ -281,7 +282,7 @@ async function handler(req: Request): Promise<Response> {
           .eq('id', row.id);
         // Leaving the lease set on failure is the safe outcome — the row is
         // reclaimed in 5 minutes instead of being re-sent on the next tick.
-        if (updateErr) plog.warn('row update failed', { id: row.id, error: updateErr.message });
+        if (updateErr) plog.warn('row update failed', { id: row.id, error: errorForLog(updateErr) });
 
         if (isUnrecoverable) {
           unrecoverable++;
@@ -350,7 +351,7 @@ async function handler(req: Request): Promise<Response> {
           plog.warn('operator notify failed (non-fatal)', {
             projectId: pair.projectId,
             pluginSlug: pair.pluginSlug,
-            err: err instanceof Error ? err.message : String(err),
+            err: errorForLog(err),
           });
         }
       }

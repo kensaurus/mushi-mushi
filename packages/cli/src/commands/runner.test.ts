@@ -273,7 +273,7 @@ describe('mushi runner fix', () => {
     expect(run.calls[0]).toMatchObject({ method: 'POST', path: '/v1/admin/ci/cost-fixes' })
     expect(run.calls[0]!.body).toEqual({ projectId: TEST_PROJECT_ID, repo: 'acme/api', workflowPath: '.github/workflows/ci.yml', kind: 'skip_drafts' })
     expect(run.stdout).toContain('Opening a draft PR for acme/api/.github/workflows/ci.yml (skip_drafts)')
-    expect(run.stdout).toContain(`mushi runner fix-status ${JOB}`)
+    expect(run.stdout).toContain(`npx mushi-mushi runner fix-status ${JOB}`)
     expect(run.stdout).toContain('Estimated saving: about $3.50 a month.')
   })
 
@@ -411,7 +411,7 @@ describe('mushi runner fix --all', () => {
     expect(run.calls[1]!.body).toEqual({
       repos: [{ projectId: A, repo: 'acme/api', items: [{ workflowPath: '.github/workflows/nightly.yml', kind: 'weekly_cron' }, { workflowPath: '.github/workflows/ci.yml', kind: 'skip_drafts' }] }],
     })
-    expect(run.stdout).toContain(`acme/api: opening one draft PR with 2 fixes. Follow it with: mushi runner fix-status --bundle ${BUNDLE}`)
+    expect(run.stdout).toContain(`acme/api: opening one draft PR with 2 fixes. Follow it with: npx mushi-mushi runner fix-status --bundle ${BUNDLE}`)
     expect(run.stdout).toContain('Not sent this time:')
     expect(run.stdout).toContain('acme/web: The GitHub access Mushi uses cannot change workflow files in this repo. (pass --include-blocked to try anyway)')
   })

@@ -9,6 +9,7 @@ import { ghFetchOptional } from './github-pr.ts'
 import { parseGithubRepoUrl } from './github.ts'
 import { sdkUpgradeGithubToken } from './sdk-upgrade-token.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { isUmbrellaLauncherOnly, UPGRADEABLE_PACKAGES } from './sdk-upgrade-plan.ts'
 import { upsertProjectSdkObservationAsync } from './sdk-observation.ts'
 
@@ -182,7 +183,7 @@ export async function ensureRepoDeclaredSdkObservation(
     })
     return found
   } catch (err) {
-    log.warn('ensureRepoDeclaredSdkObservation failed', { projectId, err: String(err) })
+    log.warn('ensureRepoDeclaredSdkObservation failed', { projectId, err: errorForLog(err) })
     return null
   }
 }

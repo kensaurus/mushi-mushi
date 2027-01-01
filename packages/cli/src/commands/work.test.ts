@@ -232,7 +232,7 @@ describe('mushi work: submitting to Mushi', () => {
 describe('mushi work checks the key can write before an agent runs', () => {
   it('names the scopes it has, the one it needs, and the exact command', () => {
     expect(missingWriteScope(['report:write', 'mcp:read'], 'p-1')).toBe(
-      'This CLI key has report:write, mcp:read; mushi work also needs mcp:write to record the fix and queue its review. Run: mushi login --upgrade-scope --project-id p-1',
+      'This CLI key has report:write, mcp:read; mushi work also needs mcp:write to record the fix and queue its review. Run: npx mushi-mushi login --upgrade-scope --project-id p-1',
     )
     expect(missingWriteScope(['report:write', 'mcp:read', 'mcp:write'], 'p-1')).toBeNull()
     expect(missingWriteScope(undefined, 'p-1')).toBeNull()
@@ -389,7 +389,7 @@ describe('wrongAppReason', () => {
   it('stops a run whose reports come from another app (a key bound to one app)', () => {
     const msg = wrongAppReason({ id: 'r1', project_id: 'app-a' }, 'app-b')
     expect(msg).toContain('belongs to app app-a, not app-b')
-    expect(msg).toContain('mushi login --project-id app-b')
+    expect(msg).toContain('npx mushi-mushi login --project-id app-b')
   })
 
   it('passes a report of the same app, or when either id is unknown', () => {

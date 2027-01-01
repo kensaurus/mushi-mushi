@@ -3,7 +3,7 @@
 
 Status: Accepted 2026-12-23 by the lead agent, under Kenji's general go-ahead of 2026-12-22. Kenji has not
 reviewed it and can reverse it.
-Date: 2026-12-24
+Date: 2026-12-24. Amended 2027-01-01 (§4, a run without questions)
 Serves promise: N6 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
 Builds on: ADR [0058](0058-one-stop-platform-to-enhance-vibe-coded-apps.md) (`trackSessions: 'on-demand'`)
 
@@ -27,6 +27,13 @@ the owner's to choose, before it is on.
    to turn that off. A cancelled question counts as no answer.
 5. **React Native gets `'on-demand'`.** It asks the server for the open recording before each new session, not from a
    copy, because an app stays open for days. Settings it can't read record nothing.
+
+**Note of 2027-01-01 on §4 (Accepted by Kenji 2027-01-01).** An AI editor usually runs `--yes`, so most new apps counted
+everyone's visits and no owner had said yes. A run without questions (`--yes`, no terminal) and a cancelled question now
+write the no of §2 into a new app: `trackSessions: 'on-demand'`, and nothing is sent until the owner starts a recording.
+The last line of the run says so. An app that already has the SDK keeps what it has, also when it has no setting. The
+SDK's own default does not change, so code pasted by hand still counts. This takes back the last argument below: the
+scripts that lose visits are the ones that set up a new app.
 
 ## Arguments against
 

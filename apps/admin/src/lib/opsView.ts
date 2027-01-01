@@ -192,6 +192,8 @@ export interface FeedThreadItem {
   lastEndedAt?: string | null
   /** When the newest copy folded into this row arrived (set only when copies were folded). */
   latestAt?: string
+  /** Separate alarms that read the same as this one, newest first, folded into this row: each keeps its own link. */
+  alike?: OpsEvent[]
 }
 
 /** The facts as one comparable string, in the order they were sent. */
@@ -262,6 +264,23 @@ export interface ArrangedFeed {
   items: FeedItem[]
 }
 
+type OpsFact = OpsEvent['facts'][number]
+
+/** Said by the heading of a list by severity, so its rows leave it out. */
+export const isLevel = (f: OpsFact): boolean => /^level$/i.test(f.label)
+
+/** Alarms stored before 2027-01-01 say "Environment: not set", which nobody can set here (the server leaves it out now). */
+export const saysNothing = (f: OpsFact): boolean => f.label === 'Environment' && f.value === 'not set'
+
+/**
+ * What a person reads of an alarm with no follow-up, its facts too. REGRESSION (2027-01-01): Sentry splits one error into several
+ * issues, so Alarms had the same row up to seven times.
+ */
+function sameWords(t: ThreadView): string | null {
+  const e = t.event
+  return t.replies.length > 0 ? null : JSON.stringify([e.project_id, e.kind, e.severity, e.title, e.body ?? '', e.facts.filter((f) => !isLevel(f) && !saysNothing(f)).map((f) => [f.label, f.value])])
+}
+
 const CATEGORY_NOUN: Record<OpsCategory, [string, string]> = {
   payments: ['payment', 'payments'],
   releases: ['release', 'releases'],
@@ -274,7 +293,8 @@ export function categoryCount(category: OpsCategory, n: number): string {
 }
 
 /**
- * Problems first: unacknowledged urgent and warning threads pinned on top, worst first. Below,
+ * Problems first: unacknowledged urgent and warning threads pinned on top, worst first; the ones that
+ * read the same (`sameWords`) are one row, which stands where its newest was. Below,
  * the same event sent twice (same app, kind, severity and title, no replies) shows once, and two or
  * more info rows from one app and kind collapse into one group, placed where its newest row was.
  */
@@ -284,7 +304,15 @@ export function arrangeFeed(events: OpsEvent[]): ArrangedFeed {
   const pinned = threads
     .filter(needsLook)
     .sort((a, b) => rank(a.event.severity) - rank(b.event.severity) || Date.parse(b.event.occurred_at) - Date.parse(a.event.occurred_at))
-    .map((thread): FeedThreadItem => threadItem(thread, lastEndedBefore(thread, threads)))
+    .reduce<FeedThreadItem[]>((rows, thread) => {
+      const item = threadItem(thread, lastEndedBefore(thread, threads))
+      const words = sameWords(item.thread)
+      const row = words && rows.find((r) => sameWords(r.thread) === words)
+      if (!row) return [...rows, item]
+      row.ids.push(...item.ids)
+      row.alike = [...(row.alike ?? []), thread.event]
+      return rows
+    }, [])
 
   const singles: FeedThreadItem[] = []
   const seen = new Map<string, FeedThreadItem>()

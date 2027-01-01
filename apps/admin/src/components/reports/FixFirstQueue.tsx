@@ -16,15 +16,12 @@ import { InfoHint, RelativeTime, SeverityPill, Skeleton } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { usePhone } from '../../lib/phone'
 import { fixFirstGroups, fixGateReason, machineFindingLabel, peopleHit, type FixFirstGroup } from '../../lib/fixFirst'
-import { pluralize, reportHeadline } from '../../lib/format'
+import { pluralize } from '../../lib/format'
+import { reportTitle } from '../../lib/plainTitle'
 import type { ReportRow } from './types'
 import { Sign } from '../signal/Sign'
 
 const OPEN_PATH = '/v1/admin/reports?status=open&sort=created_at&dir=desc&limit=200'
-
-function title(r: ReportRow): string {
-  return reportHeadline((r.title ?? r.summary ?? r.description ?? '').trim()) || 'Untitled report'
-}
 
 type Group = FixFirstGroup<ReportRow>
 
@@ -38,7 +35,7 @@ function FixFirstItem({ group: { lead: r, members, apps }, rank, to }: { group: 
   const reach = machineFindingLabel(r) ?? `${people} ${pluralize(people, 'person', 'people')}`
   // The same bug in several apps (or filed several times) is one row.
   const spread = apps > 1 ? `${apps} apps` : members.length > 1 ? `${members.length} reports` : null
-  const name = title(r)
+  const name = reportTitle(r) ?? 'Untitled report'
   // Why it sits above the rest (ADR 0139 §5): a mark and words, never colour alone.
   const gate = fixGateReason(r)
   return (

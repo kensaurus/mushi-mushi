@@ -225,17 +225,17 @@ export async function runConnect(
     } else if (heartbeat.reason === 'unauthorized') {
       messages.push(
         `✗ The backend rejected these credentials (${heartbeat.error ?? 'auth error'}). ` +
-          'Double-check --api-key, --project-id, and --endpoint, then re-run `mushi connect --wait`.',
+          'Double-check --api-key, --project-id, and --endpoint, then re-run `npx mushi-mushi connect --wait`.',
       )
     } else if (checkInSource(heartbeat.payload) === 'terminal') {
       messages.push(
         '✗ Only this terminal has checked in so far, not your app. Start your app with the snippet in place. ' +
-          'The server records one check-in every 5 minutes, so it can take that long to show; then re-run `mushi connect --wait`.',
+          'The server records one check-in every 5 minutes, so it can take that long to show; then re-run `npx mushi-mushi connect --wait`.',
       )
     } else {
       messages.push(
         `✗ No heartbeat before timeout (${heartbeat.reason}). ` +
-          'Confirm env vars are in your build, restart the dev server, then re-run `mushi connect --wait`.',
+          'Confirm env vars are in your build, restart the dev server, then re-run `npx mushi-mushi connect --wait`.',
       )
     }
   }

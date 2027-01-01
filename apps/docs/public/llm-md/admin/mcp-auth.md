@@ -42,7 +42,7 @@ What the key is:
 To end every key one app got at once, remove the app under **Editor agents → Connected
 apps** ([details](/admin/mcp#connected-apps)).
 
-Sibling flow for the CLI: [CLI sign-in](/admin/cli-auth) (`mushi login`).
+Sibling flow for the CLI: [CLI sign-in](/admin/cli-auth) (`npx mushi-mushi login`).
 
 ## Related pages
 

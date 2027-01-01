@@ -30,7 +30,7 @@ More words, in plain English: [the glossary](/glossary).
 
 ## Will my customers actually report bugs?
 
-Some will, because it is one tap. But don't count on it. On my own apps, people reported only a small share of the bugs: [here are the numbers](/proof). So you can also [check your live site free](/check?src=landing-customers), with no sign-up. It looks for pages that fail, dead links and images, and a title still saying "Lovable App".
+Some will, because it is one tap. But don't count on it. On my own apps, people reported only a small share of the bugs: [here are the numbers](/proof).
 
 ## See it work, on a real bug
 

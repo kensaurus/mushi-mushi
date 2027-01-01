@@ -48,7 +48,7 @@ export function assertNotCliKey(runnerKey: string, cliKey: string | undefined): 
     throw new MushiCliError(
       'E_INVALID_INPUT',
       'That is your CLI key, not a runner key. A runner key can only report runner health; the CLI key can merge pull requests, so it never goes on a runner.',
-      'unset MUSHI_RUNNER_KEY, or set it to a key from `mushi runner key`',
+      'unset MUSHI_RUNNER_KEY, or set it to a key from `npx mushi-mushi runner key`',
     )
   }
 }
@@ -63,7 +63,7 @@ const RUNNER_KEY_SHAPE = /^mushi_[A-Za-z0-9_-]{8,128}$/
 /** @internal Exported for tests only. */
 export function assertRunnerKeyShape(key: string): string {
   if (!RUNNER_KEY_SHAPE.test(key)) {
-    throw new MushiCliError('E_INVALID_INPUT', 'That does not look like a Mushi key (mushi_…).', 'mint one with `mushi runner key`, or check MUSHI_RUNNER_KEY')
+    throw new MushiCliError('E_INVALID_INPUT', 'That does not look like a Mushi key (mushi_…).', 'mint one with `npx mushi-mushi runner key`, or check MUSHI_RUNNER_KEY')
   }
   return key
 }
@@ -82,7 +82,7 @@ async function mintRunnerKey(config: CliConfig, projectId: string, label: string
     throw new MushiCliError(
       'E_INVALID_INPUT',
       `Could not create a runner key: ${result.error.code} — ${result.error.message}`,
-      scope ? 'creating one needs a CLI key with mcp:write: run `mushi login --upgrade-scope`' : undefined,
+      scope ? 'creating one needs a CLI key with mcp:write: run `npx mushi-mushi login --upgrade-scope`' : undefined,
     )
   }
   const key = keyFromMintResponse(result.data)
@@ -102,7 +102,7 @@ export async function resolveRunnerKey(
     return { key: assertRunnerKeyShape(fromEnv), source: 'env' }
   }
   if (!config.apiKey) {
-    throw new MushiCliError('E_AUTH_MISSING', 'No runner key and no CLI key to create one.', 'set MUSHI_RUNNER_KEY, or run `mushi login` first')
+    throw new MushiCliError('E_AUTH_MISSING', 'No runner key and no CLI key to create one.', 'set MUSHI_RUNNER_KEY, or run `npx mushi-mushi login` first')
   }
   if (!opts.projectId) {
     throw new MushiCliError('E_PROJECT_MISSING', 'Which project is the runner key for?', 'pass --project <uuid>, or set MUSHI_RUNNER_KEY')

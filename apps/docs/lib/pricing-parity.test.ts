@@ -81,6 +81,14 @@ describe('price parity: public PRICING_TIERS = estimator and catalog', () => {
   it('says tax is added where it applies, in English and Japanese, and claims no popularity', () => {
     expect(PRICING_TAX_NOTE).toMatch(/plus tax where it applies/)
     expect(LANDING_PRICING_STRIP.priceNote).toMatch(/plus tax where it applies/)
+    // What is charged past the number, and the number itself, as the estimator has them.
+    const tier = (id: string) => TIERS.find((t) => t.id === id)!
+    for (const lang of ['en', 'ja'] as const) {
+      const { lead, countLabel, count } = landingCopy(lang).LANDING_PRICING_STRIP
+      for (const usd of [tier('indie').overageUsd, tier('indie').capUsd, tier('pro').capUsd]) expect(lead).toContain(`$${usd}`)
+      expect(tier('pro').overageUsd).toBe(tier('indie').overageUsd)
+      for (const words of [countLabel, count]) expect(words).toContain(String(tier('free_cloud').included))
+    }
     expect(landingCopy('ja').LANDING_PRICING_STRIP.priceNote).toMatch(/税金/)
     const docs = join(dirname(fileURLToPath(import.meta.url)), '..', 'components')
     for (const f of ['PricingEstimator.tsx', 'PricingTiersTable.tsx', 'landing/PricingStrip.tsx']) {

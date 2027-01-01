@@ -79,7 +79,7 @@ export function registerRecipeCommands(program: Command): void {
         process.exitCode = 1
         return
       }
-      printLine(`Wrote ${MANIFEST}. Check the guesses, then run \`mushi recipe check\`.`)
+      printLine(`Wrote ${MANIFEST}. Check the guesses, then run \`npx mushi-mushi recipe check\`.`)
     })
 
   recipe

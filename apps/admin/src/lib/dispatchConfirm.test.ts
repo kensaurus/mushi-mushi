@@ -41,14 +41,14 @@ describe('dispatchConfirmBody', () => {
   // user-walk 2026-12-07: a Cursor run uses Cursor credit, not the LLM budget, and the model is named.
   it('on Cursor, says whose credit pays and which model runs', () => {
     const body = dispatchConfirmBody({ repoUrl: 'https://github.com/acme/shop', baseBranch: 'main', cursor: { model: 'grok-4.7?reasoning_effort=xhigh' } })
-    expect(body).toMatch(/^Cursor reads the code, drafts a change with the credit of the account below, and opens a draft PR on acme\/shop against the main branch\./)
+    expect(body).toMatch(/^Cursor writes the fix with the credit of the account below and opens a draft PR on acme\/shop against the main branch\./)
     expect(body).toContain('It runs Grok 4.7')
     expect(body).not.toContain('LLM budget')
     expect(dispatchConfirmBody({ repoUrl: null, baseBranch: null, cursor: { model: null } })).not.toContain('It runs')
   })
   it('names no model as the one that will run while Mushi Mushi still has to pick it', () => {
     const body = (model: string | null) => dispatchConfirmBody({ repoUrl: null, baseBranch: null, cursor: { model, modelBy: 'mushi' } })
-    expect(body('grok-4.7?context=500k&reasoning_effort=high')).toContain('Mushi Mushi picks the model when the fix starts, by what has worked and what it costs. The last fix ran Grok 4.7 (High, 500K).')
+    expect(body('grok-4.7?context=500k&reasoning_effort=high')).toContain('Mushi Mushi picks the model when the fix starts. The last fix ran Grok 4.7 (High, 500K).')
     expect(body('grok-4.7')).not.toContain('It runs')
     expect(body(null)).not.toContain('The last fix ran')
   })

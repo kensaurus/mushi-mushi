@@ -19,6 +19,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { safeFetch } from '../_shared/inventory-guards.ts'
@@ -87,7 +88,7 @@ Deno.serve(
           openapiStatus = { state: 'ok' }
         }
       } catch (err) {
-        clog.warn('OpenAPI fetch failed', { projectId, err: String(err instanceof Error ? err.message : err).slice(0, 300) })
+        clog.warn('OpenAPI fetch failed', { projectId, err: errorForLog(err) })
         openapiStatus = { state: 'error', detail: describeOpenApiFetchError(err) }
       }
     }

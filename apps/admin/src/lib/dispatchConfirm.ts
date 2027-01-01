@@ -64,16 +64,16 @@ export function dispatchConfirmBody(input: {
     // Mushi Mushi draws the model when the fix starts: name no model as the one that will run
     // (2026-12-23: the dialog said "Extra high", the app's saved model, and the fixes ran on "High").
     const runs = input.cursor.modelBy === 'mushi'
-      ? ` Mushi Mushi picks the model when the fix starts, by what has worked and what it costs.${model ? ` The last fix ran ${model}.` : ''}`
+      ? ` Mushi Mushi picks the model when the fix starts.${model ? ` The last fix ran ${model}.` : ''}`
       : model ? ` It runs ${model}.` : ''
     return (
-      `Cursor reads the code, drafts a change with the credit of the account below, and opens a draft PR on ${repo} against ${base}. ` +
-      `Nothing merges until you review it.${runs}`
+      `Cursor writes the fix with the credit of the account below and opens a draft PR on ${repo} against ${base}. ` +
+      `Your app changes only when it is merged.${runs}`
     )
   }
   return (
-    `The fix agent reads the code, drafts a change with your LLM budget, and opens a draft PR on ${repo} ` +
-    `against ${base}. Nothing merges until you review it.`
+    `An agent writes the fix with your LLM budget and opens a draft PR on ${repo} ` +
+    `against ${base}. Your app changes only when it is merged.`
   )
 }
 

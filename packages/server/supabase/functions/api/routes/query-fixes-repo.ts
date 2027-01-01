@@ -64,7 +64,8 @@ import { loadFixSupervision } from '../../_shared/fix-supervision.ts';
 import { loadHeldByCheck, loadOpenStopsByCause } from '../../_shared/fix-queue-stops.ts';
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts';
 import { summarizeFixTruths } from '../../_shared/fix-report-truth.ts';
-import { loadRecentFixTruths, loadReportFixTruths, reportTitle } from '../../_shared/fix-report-truth-load.ts';
+import { loadRecentFixTruths, loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
+import { reportTitle } from '../../_shared/report-display-title.ts';
 import { loadAskStatuses } from '../../_shared/person-changes-db.ts';
 import { loadFixQueue } from '../../_shared/fix-queue-load.ts';
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
@@ -1852,7 +1853,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const titleByReport = new Map<string, string | null>();
     const reportIds = [...new Set((fixes ?? []).map((f) => f.report_id as string).filter(Boolean))];
     if (reportIds.length > 0) {
-      const { data: reportRows } = await db.from('reports').select('id, summary, description').in('id', reportIds);
+      const { data: reportRows } = await db.from('reports').select('id, title, summary, description').in('id', reportIds);
       for (const r of reportRows ?? []) titleByReport.set(r.id as string, reportTitle(r));
     }
 

@@ -17,6 +17,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { normalizeTokenSet, stableStringify } from './dtcg.ts'
 import { actOnDesignDeviance, storedFindingsOf } from './design-actions.ts'
 import { devianceStatus } from './design-deviance.ts'
@@ -105,7 +106,7 @@ export async function recordDesignError(db: Db, projectId: string, phase: 'refre
     .select('id')
     .single()
   if (error) {
-    dlog.error('could not record design_drift error run', { projectId, phase, err: error.message })
+    dlog.error('could not record design_drift error run', { projectId, phase, err: errorForLog(error) })
     return null
   }
   return (data as { id: string }).id
@@ -383,7 +384,7 @@ export async function storeScanFindings(db: Db, projectId: string, runId: string
 export async function recordDevianceMetric(db: Db, projectId: string, set: string | null, ts: string, score: number | null): Promise<void> {
   if (score == null) return
   const { error } = await db.from('metric_series').insert({ project_id: projectId, metric_name: DEVIANCE_METRIC, dimension: set, ts, value: score })
-  if (error) dlog.error('deviance metric insert failed', { projectId, err: error.message })
+  if (error) dlog.error('deviance metric insert failed', { projectId, err: errorForLog(error) })
 }
 
 async function executeScan(db: Db, projectId: string, snapshot: SnapshotRow, repo: RecipeRepo, runId: string, startedAt: string): Promise<{ ok: true; run: DevianceRun } | { ok: false; error: string }> {

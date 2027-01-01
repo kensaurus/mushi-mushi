@@ -67,7 +67,7 @@ async function readStats(): Promise<BillingStats> {
     throw new MushiCliError(
       'E_API_ERROR',
       `This key can't see the plan of project ${config.projectId ?? '(none configured)'}.`,
-      'check the project with `mushi whoami`; members of its team can see the plan',
+      'check the project with `npx mushi-mushi whoami`; members of its team can see the plan',
     )
   }
   return result.data as BillingStats
@@ -80,7 +80,7 @@ function pausedLine(s: BillingStats): string {
   }
   const upgrade = 'upgrade at https://mushi.kensaur.us/billing'
   if (s.overageRateDiagnoses != null && s.monthlySpendCapUsd != null) {
-    return `Diagnoses paused: the spend cap of $${s.monthlySpendCapUsd}/mo is reached. Raise the spend cap: mushi billing cap <usd>, or ${upgrade}`
+    return `Diagnoses paused: the spend cap of $${s.monthlySpendCapUsd}/mo is reached. Raise the spend cap: npx mushi-mushi billing cap <usd>, or ${upgrade}`
   }
   return `Diagnoses paused — ${upgrade}`
 }
@@ -93,8 +93,8 @@ export function registerBillingCommands(program: Command): void {
     .option('--json', 'Machine-readable JSON output')
     .addHelpText('after', `
 Examples:
-  mushi usage
-  mushi usage --json`)
+  npx mushi-mushi usage
+  npx mushi-mushi usage --json`)
     .action(async (opts: { json?: boolean }) => {
       const s = await readStats()
       if (opts.json) {
@@ -135,8 +135,8 @@ Examples:
     .option('--json', 'Machine-readable JSON output')
     .addHelpText('after', `
 Examples:
-  mushi billing status
-  mushi billing status --json`)
+  npx mushi-mushi billing status
+  npx mushi-mushi billing status --json`)
     .action(async (opts: { json?: boolean }) => {
       const s = await readStats()
       if (opts.json) {
@@ -158,39 +158,42 @@ Examples:
 
   billing
     .command('cap [usd]')
-    .description('Set or clear the monthly spend cap (pass 0 to clear, omit to show current cap)')
+    .description('Show or set the monthly cap on extra diagnoses. 0 means no extra cost; "default" goes back to the plan\'s own cap')
     .addHelpText('after', `
 Examples:
-  mushi billing cap           # show current cap
-  mushi billing cap 100       # set $100/mo hard cap
-  mushi billing cap 0         # clear cap`)
+  npx mushi-mushi billing cap           # show current cap
+  npx mushi-mushi billing cap 100       # at most $100 a month on top of the plan price
+  npx mushi-mushi billing cap 0         # a fixed bill: diagnoses pause at the included amount
+  npx mushi-mushi billing cap default   # back to the plan's own cap`)
     .action(async (usdArg?: string) => {
       if (usdArg === undefined) {
         // Show current cap.
         const cap = (await readStats()).monthlySpendCapUsd
         if (cap == null) {
-          printLine('No spend cap set. Pass a dollar amount to set one, e.g.: mushi billing cap 100')
+          printLine('No spend cap set. Pass a dollar amount to set one, e.g.: npx mushi-mushi billing cap 100')
         } else {
           printLine(`Current spend cap: $${cap}/mo`)
         }
         return
       }
-      const capUsd = parseFloat(usdArg)
-      if (isNaN(capUsd) || capUsd < 0) {
-        printErrLine('Error: spend cap must be a non-negative number (or 0 to clear).')
+      const capUsd = usdArg.trim().toLowerCase() === 'default' ? null : /^\d+(\.\d+)?$/.test(usdArg.trim()) ? Number(usdArg) : NaN
+      if (Number.isNaN(capUsd)) {
+        printErrLine('Error: the spend cap must be an amount in dollars, such as 100 or 0, or "default" for the plan\'s own cap.')
         process.exit(2)
       }
       const config = requireConfig()
       const result = await apiCall('/v1/admin/billing/spend-cap', config, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project_id: config.projectId, spend_cap_usd: capUsd === 0 ? null : capUsd }),
+        body: JSON.stringify({ project_id: config.projectId, spend_cap_usd: capUsd }),
       })
       if (!result.ok) die(result)
       // This route answers beside `ok`, without `data`.
       const cap = (result as ApiOk<unknown> & { spend_cap_usd?: number | null }).spend_cap_usd
-      if (cap == null) {
-        printLine("✓ Your spend cap is removed. If the plan's default cap applies, `mushi billing cap` shows it.")
+      if (cap === 0) {
+        printLine('✓ Spend cap set to $0. You pay only the plan price: diagnoses pause at the included amount.')
+      } else if (cap == null) {
+        printLine("✓ Your spend cap is removed. If the plan's default cap applies, `npx mushi-mushi billing cap` shows it.")
       } else {
         printLine(`✓ Spend cap set to $${cap}/mo. Diagnoses will pause gracefully once reached.`)
       }

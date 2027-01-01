@@ -42,6 +42,8 @@ Below the bar you will see:
 - **Builder / Studio (monthly):** Overage continues ($0.03 a diagnosis on both) until your **spend cap** pauses Stage-2 classification. No reports are lost.
 - **Builder / Studio (annual):** No overage. Stage-2 classification pauses at the included diagnoses until the next calendar month. No reports are lost.
 
+**What happens to the reports that waited?** Mushi Mushi diagnoses them by itself, oldest first, as far as your plan's included diagnoses reach: after an upgrade, or when the count starts again. Past that they keep waiting, so old reports never add to your bill by themselves. Two things start them anyway: raising the spend cap in the same billing period, for the reports the cap stopped, and **Re-run diagnosis** on a report, which counts as an extra diagnosis.
+
 ### Usage breakdown
 
 | Meter | What it measures |
@@ -113,11 +115,12 @@ The **Invoices table** on this page shows recent hosted invoice links.
 ## CLI parity
 
 ```bash
-mushi usage              # diagnoses used / limit this period
-mushi billing status     # plan, usage, cap, overage rate
-mushi billing cap        # show current spend cap
-mushi billing cap 100    # set $100/mo hard cap
-mushi billing cap 0      # clear override → plan default
+npx mushi-mushi usage              # diagnoses used / limit this period
+npx mushi-mushi billing status     # plan, usage, cap, overage rate
+npx mushi-mushi billing cap        # show current spend cap
+npx mushi-mushi billing cap 100    # set $100/mo hard cap
+npx mushi-mushi billing cap 0      # a fixed bill: diagnoses pause at the included amount
+npx mushi-mushi billing cap default  # back to the plan default
 ```
 
 The cap covers the whole team. In a team with more than one app, set it in the console or with an [account key](/admin/mcp-auth): a key made for one app is refused.

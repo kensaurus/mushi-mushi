@@ -49,7 +49,7 @@ function renderOutbox(messages: OutboxMessage[]): string[] {
     if (m.report_title) lines.push(`      report: ${oneLine(m.report_title, 90)}`)
     lines.push(`      sends:  ${oneLine(m.body_override ?? m.text, 200)}${m.body_override ? '  (edited)' : ''}`)
   }
-  lines.push('Send one: mushi outbox release <id> --yes   ·   drop one: mushi outbox discard <id> --yes')
+  lines.push('Send one: npx mushi-mushi outbox release <id> --yes   ·   drop one: npx mushi-mushi outbox discard <id> --yes')
   return lines
 }
 
@@ -90,7 +90,7 @@ export function registerOutboxCommands(program: Command): void {
         { method: 'PATCH', body: JSON.stringify({ body_override: body }) },
       )
       if (!result.ok) die(result)
-      printLine(`Saved. Still held; send it with: mushi outbox release ${id} --yes`)
+      printLine(`Saved. Still held; send it with: npx mushi-mushi outbox release ${id} --yes`)
     })
 
   outbox

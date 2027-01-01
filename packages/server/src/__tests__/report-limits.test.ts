@@ -92,4 +92,12 @@ describe('a report from Sentry', () => {
     expect(long.consoleLogs![0]!.stack).toHaveLength(REPORT_LIMITS.stack)
     expect(buildSentryEvidence(event('no total'), null, 'Error: no total').consoleLogs).toMatchObject([{ message: 'Error: no total', stack: 'Error: no total\n  at pay (src/pay.ts:12)' }])
   })
+
+  // REGRESSION (2027-01-01): a log line sent as an error is titled "wrapped", after the function that caught it.
+  it('an error Sentry names after a function keeps what it said', () => {
+    const store = { exception: { values: [{ value: '[Store] Could not load the plans:\n  the server had an error' }] } }
+    const { description, consoleLogs } = buildSentryEvidence(store, null, 'wrapped')
+    expect(consoleLogs).toMatchObject([{ message: 'wrapped: [Store] Could not load the plans: the server had an error' }])
+    expect(description).toBe('wrapped: [Store] Could not load the plans: the server had an error (captured by Sentry — no user description)')
+  })
 })

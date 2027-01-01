@@ -1664,9 +1664,9 @@ const SSO: ConfigDoc[] = [
     id: 'sso.provider_type',
     label: 'SSO provider type',
     summary:
-      'Which federation protocol the IdP speaks — `saml` (self-service) or `oidc` (audit-only — manual setup required).',
+      'Which federation protocol the IdP speaks — `saml` (on Mushi Mushi Cloud on request) or `oidc` (audit-only — manual setup required).',
     howItWorks:
-      "Decides how the config is registered. SAML is fully self-service: Mushi Mushi calls the Supabase Auth (GoTrue) Admin API to register the provider and stores the ACS URL + Entity ID it returns. Supabase Auth then handles the SAML sign-in itself; Mushi Mushi has no SSO callback of its own. OIDC is stored for audit but Mushi Mushi cannot auto-register it (GoTrue's Admin API does not yet expose an OIDC endpoint); selecting it returns HTTP 202 with `status: 'manual_required'` so you can quote the config id in a Supabase support ticket.",
+      "Decides how the config is registered. On Mushi Mushi Cloud, SAML is switched on for your team on request. Then Mushi Mushi calls the Supabase Auth (GoTrue) Admin API to register the provider and stores the ACS URL + Entity ID it returns. Supabase Auth then handles the SAML sign-in itself; Mushi Mushi has no SSO callback of its own. OIDC is stored for audit but Mushi Mushi cannot auto-register it (GoTrue's Admin API does not yet expose an OIDC endpoint); selecting it returns HTTP 202 with `status: 'manual_required'` so you can quote the config id in a Supabase support ticket.",
     default: { value: 'saml' },
     backend: {
       table: 'enterprise_sso_configs',

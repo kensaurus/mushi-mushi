@@ -136,7 +136,7 @@ export function FaqList({ items }: { items: readonly FaqEntry[] }) {
 }
 
 /** The one call to action each compare page carries; `href` comes from signupUrl(slug). */
-export function StartFree({ href, label = 'Start free — 3 apps, 300 diagnoses/mo, no card' }: { href: string; label?: string }) {
+export function StartFree({ href, label = 'Sign up free — 3 apps, 300 diagnoses/mo, no card' }: { href: string; label?: string }) {
   return (
     <p className="not-prose my-6">
       <a

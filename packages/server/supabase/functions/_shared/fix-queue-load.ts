@@ -14,7 +14,8 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { BUG_STATE_LIST_COLUMNS, bugStateReportInput, deriveBugState } from './bug-state.ts'
 import { isAttemptMerged } from './fix-report-truth.ts'
-import { fixTruthWindowStart, loadRecentFixTruths, reportTitle } from './fix-report-truth-load.ts'
+import { fixTruthWindowStart, loadRecentFixTruths } from './fix-report-truth-load.ts'
+import { reportTitle, reportTitleByAi, type ReportTitleText } from './report-display-title.ts'
 import { buildFixQueue, SERIOUS_SEVERITIES, answeredWithoutPr, withSentryQuiet, type FixQueue, type FixQueueAttempt, type FixQueueRow, type SentryLinkState } from './fix-queue.ts'
 import { reportedByPerson } from './reporter-kind.ts'
 import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
@@ -95,7 +96,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
   const reportCols = (
     opts.countsOnly
       ? ['id', 'project_id', 'severity', 'report_group_id', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
-      : ['id', 'project_id', 'summary', 'description', 'severity', 'report_group_id', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
+      : ['id', 'project_id', 'title', 'summary', 'description', 'severity', 'report_group_id', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
   ).join(', ')
   /** The queue's report rows, read beside the truths of the same reports. */
   const readReports = async (withFix: string[]): Promise<Record<string, unknown>[]> => {
@@ -173,8 +174,8 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
     })
     const row: FixQueueRow = {
       report_id: rid,
-      title: reportTitle(r as { summary?: string | null; description?: string | null }),
-      title_by_ai: typeof r.summary === 'string' && r.summary.trim() !== '',
+      title: reportTitle(r as ReportTitleText),
+      title_by_ai: reportTitleByAi(r as ReportTitleText),
       severity: (r.severity as string | null) ?? null,
       bug_state,
       attempt,

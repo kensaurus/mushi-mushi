@@ -1169,8 +1169,35 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     // table tagged with tester_id / tester_submission_id. The app's Sentry DSN
     // is injected via project_settings so classify-report routes it to the right
     // Sentry project automatically.
+    const dropUnfiledSubmission = async () => {
+      const { error: dropErr } = await supabase
+        .from('tester_submissions')
+        .delete()
+        .eq('id', submission.id)
+      if (dropErr) {
+        rlog.error('Could not remove tester submission after report ingest failed', {
+          error: errorForLog(dropErr),
+          submissionId: submission.id,
+        })
+      }
+    }
+    const ingestFailed = async (ourSide: boolean, detail: string) => {
+      await dropUnfiledSubmission()
+      if (ourSide) {
+        return c.json({
+          ok: false,
+          error: { code: 'DB_ERROR', message: 'The report could not be stored. Nothing was kept. Try again.' },
+        }, 503)
+      }
+      return c.json({
+        ok: false,
+        error: { code: 'INGEST_ERROR', message: detail },
+      }, 400)
+    }
+
     try {
       const { ingestReport } = await import('../helpers.ts')
+      const filedAt = new Date().toISOString()
       const ingestResult = await ingestReport(
         supabase,
         app.project_id,
@@ -1178,7 +1205,17 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
           description,
           category: submissionType === 'bug' ? 'bug' : 'other',
           reporterToken: `tester:${tester.id}`,
-          environment: {},
+          createdAt: filedAt,
+          environment: {
+            userAgent: c.req.header('user-agent') ?? '',
+            platform: 'web',
+            language: '',
+            viewport: { width: 0, height: 0 },
+            url: '',
+            referrer: '',
+            timestamp: filedAt,
+            timezone: 'UTC',
+          },
         },
         {
           testerId: tester.id,
@@ -1195,10 +1232,16 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
           .eq('id', submission.id)
       } else {
         rlog.warn('ingestReport failed for tester submission', { error: errorForLog(ingestResult.error), submissionId: submission.id })
+        // Store failure is ours (503). Any other refusal is a 400. Either way the
+        // submission is removed so the tester can send it again.
+        return await ingestFailed(
+          ingestResult.ok || ingestResult.error === 'Failed to store report',
+          ingestResult.error ?? 'The report could not be filed.',
+        )
       }
     } catch (err) {
-      // Non-blocking: the submission row is created even if ingestReport fails.
       rlog.error('ingestReport threw for tester submission', { error: errorForLog(err), submissionId: submission.id })
+      return await ingestFailed(true, 'The report could not be stored. Nothing was kept. Try again.')
     }
 
     // Wave 6: If the published app has a Sentry DSN, forward a Sentry event

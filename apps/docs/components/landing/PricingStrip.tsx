@@ -50,6 +50,10 @@ export function PricingStrip({ lang = 'en' }: { lang?: LandingLang } = {}) {
         {copy.heading}
       </h2>
       <p className="landing-section-lead">{copy.lead}</p>
+      <details className="landing-tap landing-pricing__count">
+        <summary>{copy.countLabel}</summary>
+        <p>{copy.count}</p>
+      </details>
       <ul className="landing-pricing__tiers">
         {tiers.map((tier, i) => {
           const amount = priceAmount(tier.monthly)

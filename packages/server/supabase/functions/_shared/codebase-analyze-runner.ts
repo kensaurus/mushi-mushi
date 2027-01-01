@@ -28,6 +28,7 @@ import {
   writeCodebaseGraph,
 } from './codebase-graph-write.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { runWikiIngestForProject } from './wiki-ingest.ts'
 
 const runnerLog = log.child('codebase-analyze-runner')
@@ -309,7 +310,7 @@ export async function runCodebaseAnalyzeJob(
           projectId,
           batchStart: i,
           batchSize: Math.min(FINGERPRINT_BATCH, fpRows.length - i),
-          err: fpErr.message,
+          err: errorForLog(fpErr),
         })
       }
     }

@@ -23,6 +23,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import type { RecipeRepo, TreeEntry } from './recipe-github.ts'
 import { isCapacitorConfigPath, parseCapacitorConfig, type ParsedCapacitorConfig } from './native-config/config-parse.ts'
 import { checkNativeConfig, nativeConfigPatternKey, pluginCandidates, reportForFinding, shippedPlatforms, type NativeConfigFinding, type NativeConfigUnknown } from './native-config/check.ts'
@@ -129,7 +130,7 @@ async function loadFacts(db: Db, wanted: Array<{ name: string; version: string }
       { package_name: p.name, version: p.version, facts_version: PLUGIN_FACTS_VERSION, facts, error: err, analyzed_at: deps.now().toISOString() },
       { onConflict: 'package_name,version,facts_version' },
     )
-    if (error) nlog.warn('plugin facts not cached', { pkg: k, err: error.message })
+    if (error) nlog.warn('plugin facts not cached', { pkg: k, err: errorForLog(error) })
   }
   if (pending) warnings.push(`${pending} more plugin package${pending === 1 ? '' : 's'} will be read on the next run.`)
   const facts = wanted.map((p) => cache.get(key(p))).filter((f): f is PluginFacts => Boolean(f))

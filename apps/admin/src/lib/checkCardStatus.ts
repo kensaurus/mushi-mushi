@@ -74,6 +74,8 @@ export interface CheckCardsInput {
   } | null
   inventory: {
     hasInventory?: boolean
+    /** Drafts of the list that wait for a person to read them. */
+    draftProposals?: number
     openFindings?: number
     regressed?: number
     lastGateRunAt?: string | null
@@ -305,7 +307,12 @@ function fromAudit(audit: CheckCardsInput['audit'], now: number): CheckCardView 
 
 function fromInventory(inv: CheckCardsInput['inventory'], now: number): CheckCardView {
   if (!inv) return UNAVAILABLE
-  if (inv.hasInventory === false) return notSetUp('/inventory')
+  if (inv.hasInventory === false) {
+    const drafts = inv.draftProposals ?? 0
+    if (drafts === 0) return notSetUp('/inventory')
+    // REGRESSION (2027-01-01): "Not set up" stood here while drafts waited to be read.
+    return because({ ...findings(drafts, null, now), chip: `${pluralizeWithCount(drafts, 'draft')} to read` }, `Read ${drafts === 1 ? 'it' : 'them'} to start the list`)
+  }
   const n = (inv.regressed ?? 0) + (inv.openFindings ?? 0)
   if (n > 0) {
     const stopped = inv.regressed ? `${pluralizeWithCount(inv.regressed, 'action')} stopped working` : null

@@ -32,6 +32,12 @@ measurements are in the plan, [`console-on-the-phone.md`](../execplans/console-o
    joins "Needs you" too when Mushi has stopped trying to fix it. Its pull request was closed and both automatic tries are
    used up, or three days passed since the close with no new one. Nothing would move such a bug again, and "Nothing needs you" was said
    beside it. A bug nobody has tried, or one in a worker's queue, stays out. Its notice is "a fix that is stuck".
+   Accepted by Kenji 2027-01-01: somebody who set up no device and no team channel for any of their apps hears by mail.
+   The same three kinds, only to people who may decide, and never to a reporter. At most one mail in 24 hours. None for
+   a bug they could see in the console since it needs them, and none for a sample or test bug. The mail quotes a title
+   only if the AI wrote it: a reporter's own words could carry a stranger's link. Each mail has a link that stops them
+   without signing in; it is the one of the setup mails and stops both. The mails are off until the operator sets
+   `needs_you_emails_enabled` to `true` in `mushi_runtime_config`.
 4. **On a phone "Fix it" is the first button** and copying the prompt is behind "…". On wide screens copying the prompt
    stays the main way, and also on a phone where GitHub is not connected. "Fix it" still asks before it starts. Merge
    keeps every check and hold it has.

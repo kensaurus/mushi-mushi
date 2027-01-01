@@ -55,7 +55,7 @@ export const DIAGNOSIS_PLAIN =
  * at click time.
  */
 export const PRICING_CTA = {
-  label: 'Start free — 3 apps, 300 diagnoses/mo, no card',
+  label: 'Sign up free — 3 apps, 300 diagnoses/mo, no card',
   href: `${ADMIN_DEMO_BASE}/signup?src=pricing`,
   note: 'Move to Builder for 1,000 diagnoses a month. Upgrade from Billing, no sales call.',
 } as const
@@ -74,14 +74,14 @@ export interface PricingTierCta {
  */
 export const PRICING_TIER_CTAS: Readonly<Record<string, PricingTierCta>> = {
   'self-host': { label: 'Read the guide', href: '/self-hosting', external: false },
-  free: { label: 'Start free', href: `${ADMIN_DEMO_BASE}/signup?src=pricing-free`, external: true },
+  free: { label: 'Sign up free', href: `${ADMIN_DEMO_BASE}/signup?src=pricing-free`, external: true },
   indie: {
-    label: 'Start free, upgrade later',
+    label: 'Sign up free, upgrade later',
     href: `${ADMIN_DEMO_BASE}/signup?src=pricing-indie`,
     external: true,
   },
   pro: {
-    label: 'Start free, upgrade later',
+    label: 'Sign up free, upgrade later',
     href: `${ADMIN_DEMO_BASE}/signup?src=pricing-pro`,
     external: true,
   },
@@ -266,13 +266,13 @@ export const PRICING_TIERS: readonly PricingTierRow[] = [
     diagnoses: 'Custom',
     retention: 'Up to 365 days',
     seats: 'Unlimited',
-    // SAML SSO is a real, shipped feature (console → SSO). SOC 2 is evidence
+    // SAML SSO is built (console → SSO) but switched on per team on request. SOC 2 is evidence
     // collection toward it (nightly snapshots of five controls, see
     // /security/soc2), not a certification. Only the Tokyo cluster is live
     // (see /security/data-residency); no regional cluster or SLA is promised
     // here. SCIM is omitted: Mushi does not offer it (ADR 0093).
-    highlights: 'SAML SSO, SOC 2 evidence collection (not a certification), priority support',
+    highlights: 'SAML SSO on request, SOC 2 evidence collection (not a certification), priority support',
     cloudNotes:
-      'SAML SSO, SOC 2 evidence collection, 365-day retention, managed in your own cloud account',
+      'SAML SSO on request, SOC 2 evidence collection, 365-day retention, managed in your own cloud account',
   },
 ] as const

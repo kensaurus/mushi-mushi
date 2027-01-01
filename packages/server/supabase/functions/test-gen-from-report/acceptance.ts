@@ -27,6 +27,7 @@ import { z } from 'npm:zod@3'
 import { openAiProvider } from '../_shared/openai-compat.ts'
 import type { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { checkAddress } from '../_shared/check-address.ts'
 import { withAnthropicOrOpenAi, LlmFailoverError } from '../_shared/llm-failover.ts'
 import { STAGE2_FALLBACK, STAGE2_MODEL, TEST_GEN_EFFORT } from '../_shared/models.ts'
@@ -177,7 +178,7 @@ export async function acceptanceCheckHandler(db: Db, body: AcceptanceBody): Prom
     out = result
     usedModel = model ?? modelId
   } catch (err) {
-    log.error('acceptance check generation failed', { projectId, reportId, error: err instanceof Error ? err.message : String(err) })
+    log.error('acceptance check generation failed', { projectId, reportId, error: errorForLog(err) })
     const message = err instanceof LlmFailoverError ? 'All LLM keys exhausted. Add backup keys in Settings → AI keys.' : 'Making the check failed. Try again in a moment.'
     return fail('LLM_FAILED', message, 502)
   }
@@ -203,7 +204,7 @@ export async function acceptanceCheckHandler(db: Db, body: AcceptanceBody): Prom
   const { data: story, error: insertErr } = await db.from('qa_stories').insert(row).select('id').single()
   if (insertErr?.code === '23505') return fail('ALREADY_EXISTS', 'This report already has an acceptance check.', 409)
   if (insertErr || !story) {
-    log.error('acceptance check insert failed', { projectId, reportId, error: insertErr?.message })
+    log.error('acceptance check insert failed', { projectId, reportId, error: insertErr ? errorForLog(insertErr) : undefined })
     return fail('QA_STORY_INSERT_FAILED', 'Could not save the acceptance check.', 500)
   }
   const qaStoryId = (story as { id: string }).id

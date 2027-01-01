@@ -44,7 +44,7 @@ function actionLine(a: WorkerFlagView['actions'][number]): string | null {
     case 'switch_account':
       return `${a.label}: in the console (Fixes → Progress → Workers → the machine → Switch account), or run cursor-agent login on the machine`
     case 'open_report':
-      return a.reportId ? `${a.label}: mushi reports show ${a.reportId}` : null
+      return a.reportId ? `${a.label}: npx mushi-mushi reports show ${a.reportId}` : null
     case 'open_pr':
       return a.prUrl ? `${a.label}: ${a.prUrl}` : null
     default:

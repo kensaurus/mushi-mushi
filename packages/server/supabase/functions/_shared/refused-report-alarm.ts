@@ -18,6 +18,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { consolePageUrl } from './console-page-url.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { deliverOpsEvent, recordOpsEvent, type OpsDeps } from './ops-events.ts'
 import { projectOrgRow } from './project-org.ts'
 
@@ -36,7 +37,7 @@ export async function alarmRefusedReports(db: SupabaseClient, now: Date, deps: O
     .order('count', { ascending: false })
     .limit(500)
   if (error) {
-    log.warn('refused reports read failed', { err: String(error.message ?? '').slice(0, 200) })
+    log.warn('refused reports read failed', { err: errorForLog(error) })
     return 0
   }
   // One per app and day, with the reason that refused most.
@@ -81,7 +82,7 @@ async function tell(db: SupabaseClient, projectId: string, day: string, reason: 
     }
     return true
   } catch (err) {
-    log.warn('refused report alarm failed', { projectId, err: String(err instanceof Error ? err.message : err).slice(0, 200) })
+    log.warn('refused report alarm failed', { projectId, err: errorForLog(err) })
     return false
   }
 }

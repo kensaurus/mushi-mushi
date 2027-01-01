@@ -92,7 +92,7 @@ colour, position, theme, launcher style, launcher label and the banner look
 can change there without a redeploy ([runtime config](/concepts/runtime-config)).
 For a colour, Mushi picks black or white text with at least 3:1 contrast. The
 same settings are in your editor: the MCP tool `set_widget_settings`, or
-`mushi widget set --accent '#3b5bdb'`. Language and hidden pages are set in
+`npx mushi-mushi widget set --accent '#3b5bdb'`. Language and hidden pages are set in
 the tag or in code.
 
 If your app's code (or a `data-*` attribute) sets one of these, your code's

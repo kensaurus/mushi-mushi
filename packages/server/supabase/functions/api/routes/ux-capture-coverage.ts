@@ -36,6 +36,7 @@ import { readWorkerCaptureProgress, SCREENS_EXPLORE_FLAG } from '../../_shared/s
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { coverageRunSignedIn, coverageSummary, parseCoverageUpload, reconcileCoverage, type CoverageRow } from '../../_shared/screen-coverage.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 import { canonicalRoute } from '../../_shared/app-sessions.ts'
 
@@ -124,7 +125,7 @@ export function registerUxCaptureCoverageRoutes(app: Hono<{ Variables: Variables
       for (let i = 0; i < insert.length; i += 250) {
         const { error } = await db.from('screen_coverage').insert(insert.slice(i, i + 250))
         if (error) {
-          clog.warn('coverage rows not saved', { runId: localRunId, err: error.message })
+          clog.warn('coverage rows not saved', { runId: localRunId, err: errorForLog(error) })
           return dbError(c, error)
         }
       }

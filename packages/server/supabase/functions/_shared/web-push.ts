@@ -35,6 +35,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { cleanText } from './clean-text.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('web-push')
 
@@ -488,7 +489,7 @@ export async function sendWebPushToUser(
       await db.from('user_push_subscriptions').delete().eq('id', row.id)
       continue
     }
-    log.warn('push_delivery_failed', { userId, id: row.id, status: result.status, err: result.error })
+    log.warn('push_delivery_failed', { userId, id: row.id, status: result.status, err: errorForLog(result.error) })
     await db
       .from('user_push_subscriptions')
       .update({ last_failure_at: now, failure_count: (row.failure_count ?? 0) + 1 })

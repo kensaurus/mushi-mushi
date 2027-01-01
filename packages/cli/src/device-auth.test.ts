@@ -80,6 +80,16 @@ describe('startDeviceAuth', () => {
     await expect(startDeviceAuth(ENDPOINT)).rejects.toThrow('nope');
   });
 
+  it('says that the server could not be reached, not "fetch failed"', async () => {
+    for (const lost of [new TypeError('fetch failed'), new DOMException('This operation was aborted', 'AbortError')]) {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(lost));
+      await expect(startDeviceAuth(ENDPOINT)).rejects.toMatchObject({
+        code: 'E_NETWORK',
+        message: 'Could not reach Mushi Mushi. Check your connection and run the same command again.',
+      });
+    }
+  });
+
   it('sends client_id in the start body when provided', async () => {
     const session = {
       device_code: 'dc',
@@ -206,8 +216,9 @@ describe('pollDeviceToken', () => {
     fetchMock.mockRejectedValueOnce(new Error('ECONNRESET'));
     await expect(pollDeviceToken(ENDPOINT, 'dc')).resolves.toEqual({
       status: 'error',
-      message: 'ECONNRESET',
+      message: expect.stringMatching(/^Could not reach Mushi Mushi/),
       retryable: true,
+      unreachable: true,
     });
   });
 });
@@ -335,7 +346,7 @@ describe('waitForCliToken', () => {
 
     expect(token).toBe('tok');
     expect(onTransientError).toHaveBeenCalledTimes(1);
-    expect(onTransientError).toHaveBeenCalledWith(expect.stringMatching(/ECONNRESET/), 1);
+    expect(onTransientError).toHaveBeenCalledWith(expect.stringMatching(/^Could not reach Mushi Mushi/), 1);
   });
 
   it('gives up after too many consecutive transient errors', async () => {
@@ -346,7 +357,7 @@ describe('waitForCliToken', () => {
         now: () => 0,
         maxConsecutiveErrors: 3,
       }),
-    ).rejects.toThrow(/offline/i);
+    ).rejects.toThrow('Could not reach Mushi Mushi.');
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 

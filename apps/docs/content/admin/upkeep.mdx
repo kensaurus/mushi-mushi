@@ -45,7 +45,7 @@ Clean-up is off until you turn it on. The commands and the tools call it upkeep.
 3. In the project, send the list the jobs come from. It holds names, places and sizes, never code:
 
    ```bash
-   mushi code-health find --send
+   npx mushi-mushi code-health find --send
    ```
 
 | Setting in `.mushi/upkeep.json` | What it is for |
@@ -73,11 +73,11 @@ is done.
 **You, with the CLI:**
 
 ```bash
-mushi upkeep next              # take a job; prints its number
-mushi upkeep open 12           # a folder with the right commit, and the task
-mushi upkeep send 12           # checks the limits, makes the commit, pushes its branch
-mushi upkeep prove 12          # finder, tests and any type check, before and after
-mushi upkeep give-back 12 --reason still_used
+npx mushi-mushi upkeep next              # take a job; prints its number
+npx mushi-mushi upkeep open 12           # a folder with the right commit, and the task
+npx mushi-mushi upkeep send 12           # checks the limits, makes the commit, pushes its branch
+npx mushi-mushi upkeep prove 12          # finder, tests and any type check, before and after
+npx mushi-mushi upkeep give-back 12 --reason still_used
 ```
 
 If you have a Claude subscription, use this way: your own Claude Code does the job in that folder, and worker lanes run upkeep with Cursor only.

@@ -11,6 +11,7 @@
 
 import type { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -66,7 +67,7 @@ async function lanesWithNewQueue(db: Db, lanes: readonly WakeLane[], now: Date):
     .gt('created_at', new Date(now.getTime() - QUEUED_FIX_WAKE_MS).toISOString())
     .limit(50)
   if (error) {
-    flog.warn('queued fixes unreadable; no lane woken for them', { err: error.message })
+    flog.warn('queued fixes unreadable; no lane woken for them', { err: errorForLog(error) })
     return []
   }
   return [...new Set(((data ?? []) as Array<{ lane_id: string }>).map((r) => r.lane_id))]
@@ -97,7 +98,7 @@ async function lanesWithTests(db: Db, lanes: ReadonlyArray<WakeLane>, takes: rea
     .gt('started_at', new Date(now.getTime() - QUEUED_TTL_MS).toISOString())
     .limit(50)
   if (error) {
-    flog.warn('queued tests unreadable; no lane woken', { err: error.message })
+    flog.warn('queued tests unreadable; no lane woken', { err: errorForLog(error) })
     return []
   }
   const waiting = new Set(

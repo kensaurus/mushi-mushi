@@ -210,6 +210,17 @@ export function renderStackText(exception: SentryEventPayload['exception']): str
   return [`${first.type ?? 'Error'}: ${first.value ?? ''}`, ...lines].join('\n');
 }
 
+/**
+ * The title with what the error said. Sentry names an error that has no type after the function it
+ * was caught in ("wrapped"), and the first read sees only the title and this line, not the stack:
+ * 32 of 235 Sentry reports in 60 days lost their error so, and 24 of those got "cause unknown".
+ */
+function titleWithError(title: string, exception: SentryEventPayload['exception']): string {
+  const said = (exception?.values?.[0]?.value ?? '').replace(/\s+/g, ' ').trim();
+  if (!said || title.replace(/\s+/g, ' ').includes(said.slice(0, 30))) return title;
+  return `${title}: ${cutText(scrubCode(said), 500)}`;
+}
+
 const NO_USER_DESCRIPTION = '(captured by Sentry — no user description)';
 
 /**
@@ -232,11 +243,12 @@ export function buildSentryEvidence(
 } {
   const culprit = event?.culprit ?? issue?.culprit ?? null;
   const stackText = renderStackText(event?.exception);
+  const headline = titleWithError(title, event?.exception);
   const extraText = formatSentryExtra(event?.extra);
   const extraError = stackText ? null : sentryExtraError(event?.extra);
   const location = sentryLocationTags(event?.tags);
   const description = [
-    [title, culprit ? `in ${culprit}` : null, NO_USER_DESCRIPTION]
+    [headline, culprit ? `in ${culprit}` : null, NO_USER_DESCRIPTION]
       .filter(Boolean)
       .join(' '),
     location ? `Where: ${Object.entries(location).map(([k, v]) => `${k}=${v}`).join(' ')}` : null,
@@ -247,7 +259,7 @@ export function buildSentryEvidence(
   // No exception: the error the event kept in `extra` is the evidence (F9), so the bug page and a fix
   // agent's "Console errors" show it instead of nothing.
   const consoleLogs = stackText
-    ? [{ level: 'error', message: cutText(title, REPORT_LIMITS.message), stack: cutText(stackText, REPORT_LIMITS.stack), timestamp: sentryEventTimeMs(event, issue) }]
+    ? [{ level: 'error', message: cutText(headline, REPORT_LIMITS.message), stack: cutText(stackText, REPORT_LIMITS.stack), timestamp: sentryEventTimeMs(event, issue) }]
     : extraError
       ? [{ level: 'error', message: extraError, timestamp: sentryEventTimeMs(event, issue) }]
       : null;

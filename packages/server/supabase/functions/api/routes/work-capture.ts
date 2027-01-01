@@ -18,6 +18,7 @@
 
 import type { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { captureArtifactUrl, captureRepoAccess } from '../../_shared/screens-capture-github.ts'
 import { CAPTURE_RUN_COLUMNS, endCaptureRun, expireQueuedCaptures, type CaptureRunRow } from '../../_shared/screens-capture-io.ts'
 import {
@@ -157,7 +158,7 @@ export async function claimCapture(
       const made =
         deps.account && host.owner_user_id && g?.account_granted_by
           ? await deps.account(db, { project_id: lane.project_id, local_run_id: row.local_run_id, account_granted_by: g.account_granted_by, account_grant_until: g.account_grant_until }, { owner_user_id: host.owner_user_id }, now, { personaId: p.explore?.persona?.id ?? null }).catch((e) => {
-              clog.warn('test account not made; the pages are taken signed out', { runId: row.local_run_id, err: e instanceof Error ? e.message : String(e) })
+              clog.warn('test account not made; the pages are taken signed out', { runId: row.local_run_id, err: errorForLog(e) })
               return { account: null, refs: [] as string[], note: 'No test account could be made, so the pages were taken signed out.' }
             })
           : { account: null, refs: [] as string[], note: null }

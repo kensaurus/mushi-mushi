@@ -31,7 +31,7 @@ a prompt. There is nothing to download. It takes about five minutes.
 Send the message in your project's chat. It looks like this:
 
 ```text
-Add this script tag inside the <head> of index.html exactly as written, and change nothing else:
+Add this script tag to the <head> of every page of this app, exactly as written, and change nothing else:
 <script async src="https://cdn.jsdelivr.net/npm/@mushi-mushi/web@1/dist/mushi.loader.global.js" data-project="YOUR_PROJECT_ID" data-key="YOUR_SDK_KEY"></script>
 ```
 
@@ -99,7 +99,8 @@ The button also asks Mushi Mushi for its settings when a page loads, in every
 browser. That records your site's address (not the page) and the browser type.
 
 **How long it is kept.** On the free plan, reports and everything attached to
-them are deleted after 30 days. Paid plans keep them longer:
+them are deleted after 30 days. Your app's first report stays up to 90 days.
+Paid plans keep them longer:
 [the privacy policy](/legal/privacy#7-retention) has the table.
 
 **Tell your users.** You must tell them that reports can include a
@@ -111,7 +112,7 @@ This app uses Mushi Mushi to collect bug reports. When you send a report, it inc
 
 ## How to remove it
 
-1. Ask Lovable or Bolt: "Remove the Mushi Mushi script tag from index.html."
+1. Ask Lovable or Bolt: "Remove the Mushi Mushi script tag from every page."
 2. Publish your app. The report button is gone and nothing more is sent.
 3. To delete what was already collected, open **Manage apps** in the console (in the menu under **Settings**), open the **⋯** menu next to your app and choose **Delete app**. You type the app's short name to confirm, and you have 8 seconds to undo. This deletes its reports and keys.
 4. To delete your whole account, email [kensaurus@gmail.com](mailto:kensaurus@gmail.com) from the address you signed up with.
@@ -137,7 +138,7 @@ in your page, like the key of any chat or analytics tool.
 Change it on the **Connect** page of the Mushi Mushi console (in the menu under **Settings**): **Report button → Customize the report button**, then **Save config**. Your
 app picks up the corner, theme, label and colour the next time someone opens or
 reloads it, so you do not paste a new line or redeploy. You can also ask your editor's agent (MCP
-`set_widget_settings`) or run `mushi widget set`.
+`set_widget_settings`) or run `npx mushi-mushi widget set`.
 
 The line also takes settings, such as `data-position` and `data-theme`. A setting
 written there always beats the one in the console, so add one only if you want it
@@ -152,10 +153,9 @@ The full list is on the [script-tag reference](/quickstart/web#no-bundler-script
   older keys keep working.
 - **Your line says `YOUR_SDK_KEY`:** the key is not filled in yet. Make one as
   above, then copy the line again and replace the old one in your app.
-- **No button:** ask Lovable or Bolt to show you the `<head>` of
-  `index.html` and check the line is there, unchanged. Then publish again.
-- **Your project has no `index.html`** (a Next.js app, for example): ask it to
-  add the same line to the page `<head>` of the root layout instead.
+- **No button:** ask Lovable or Bolt: "Is the Mushi Mushi line in the `<head>`
+  of every page, unchanged?" It belongs in `index.html`, or in the root layout
+  if your project has no `index.html`. Then publish again.
 - **Button, but no report in the console:** check that `data-project` and
   `data-key` in your app match the line in the console exactly, with no spaces.
 - **Still stuck:** the [troubleshooting list](/quickstart#troubleshooting)

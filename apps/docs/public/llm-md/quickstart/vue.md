@@ -55,8 +55,9 @@ createApp(App)
 
 **You'll see:** a small report button in the corner of your app. Tap it, send one sentence, and the report shows in the [console](https://mushi.kensaur.us) within seconds.
 
-Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+With the code above, Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
 `analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+The setup command `npx mushi-mushi` asks you first. With `--yes` it asks nothing and leaves visits off.
 
 Starting a new Vue app? `npx mushi-mushi --template vue my-app` makes one with
 Mushi Mushi already in it ([how](/sdks/launcher#start-a-new-app-with-mushi-mushi-in-it)).

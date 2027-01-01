@@ -226,6 +226,15 @@ describe('triageRecommendedActions', () => {
     expect(recovered[0]).toMatchObject({ tool: 'dispatch_fix', args: { reportId: REPORT_ID } })
   })
 
+  it('a report over the plan limit waits for its diagnosis: no fix is suggested', () => {
+    const actions = triageRecommendedActions(
+      { ...DETAIL_ROW, status: 'new', fix_attempts: [], processing_error: 'quota_exceeded:SPEND_CAP_REACHED' },
+      REPORT_ID,
+    )
+    expect(actions[0]).toMatchObject({ action: 'wait_for_diagnosis', tool: 'get_usage' })
+    expect(actions.map((a) => a.tool)).not.toContain('dispatch_fix')
+  })
+
   it('suggests the blast radius of the inventory action for high severity', () => {
     const actions = triageRecommendedActions(DETAIL_ROW, REPORT_ID)
     expect(actions).toContainEqual(expect.objectContaining({ tool: 'get_blast_radius', args: { nodeId: 'node-1' } }))

@@ -177,7 +177,7 @@ export function SsoPage() {
           'Send people with your email domain to your identity provider',
           'Pass an enterprise security review (SAML 2.0)',
         ]}
-        helpHowToUse="SAML 2.0 is the supported flow today: add your IdP's metadata URL below, then paste the ACS URL and Entity ID we return into your IdP; they stay on its row. Prove each email domain with a DNS TXT record, then test with a non-admin user from the sign-in page (Sign in with SSO). Mushi Mushi does not offer SCIM: invite people from Team, or remove them there. OpenID Connect is only saved: Supabase support has to register it."
+        helpHowToUse="On Mushi Mushi Cloud, single sign-on is set up on request: write to us first. Then add your IdP's metadata URL below, then paste the ACS URL and Entity ID we return into your IdP; they stay on its row. Prove each email domain with a DNS TXT record, then test with a non-admin user from the sign-in page (Sign in with SSO). Mushi Mushi does not offer SCIM: invite people from Team, or remove them there. OpenID Connect is only saved: Supabase support has to register it."
       />
 
       <PanelGroup>
@@ -268,7 +268,7 @@ export function SsoPage() {
                 value={form.providerType}
                 onChange={(e) => setForm({ ...form, providerType: e.currentTarget.value })}
               >
-                <option value="saml">SAML 2.0 (self-service)</option>
+                <option value="saml">SAML 2.0</option>
                 <option value="oidc">OpenID Connect (saved only, needs Supabase support)</option>
               </SelectField>
               <Input
@@ -322,7 +322,7 @@ export function SsoPage() {
             <p className="max-w-reading text-sm text-fg-secondary">
               {form.providerType === 'saml'
                 ? 'Mushi Mushi registers the provider, then shows the ACS URL and Entity ID to paste into it.'
-                : 'Mushi Mushi cannot register OpenID Connect by itself. This saves the issuer and client ID, so you can quote them in a Supabase support ticket. To set it up on your own, use SAML 2.0.'}
+                : 'Mushi Mushi cannot register OpenID Connect by itself. This saves the issuer and client ID, so you can quote them in a Supabase support ticket. The type that works is SAML 2.0.'}
             </p>
             </div>
           </Section> : !mayManage && entitlements.canEditProject ? (

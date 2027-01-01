@@ -125,7 +125,7 @@ export function useConfirmedDispatch(input: {
         // On a phone the keyboard would cover the button, and the field is optional.
         data-autofocus={phone ? undefined : ''}
       />
-      <WordsCount text={instructions}>The agent reads it with the report. It cannot change what the agent may touch.</WordsCount>
+      <WordsCount text={instructions}>Your words cannot change what the agent may touch.</WordsCount>
       <WhoPaysField who={who} />
     </ConfirmDialog>
   ) : null

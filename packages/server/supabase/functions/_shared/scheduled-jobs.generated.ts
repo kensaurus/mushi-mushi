@@ -38,6 +38,7 @@ export const MIGRATION_JOBS: ReadonlyArray<readonly [jobname: string, schedule: 
   ['mushi-merge-queue', '1-56/5 * * * *'],
   ['mushi-mistake-clusterer-hourly', '43 * * * *'],
   ['mushi-model-registry-sync', '17 4 * * *'],
+  ['mushi-needs-you-mails', '52 * * * *'],
   ['mushi-operator-digest-hourly', '20 * * * *'],
   ['mushi-ops-sweep', '*/5 * * * *'],
   ['mushi-phone-notices', '*/5 * * * *'],

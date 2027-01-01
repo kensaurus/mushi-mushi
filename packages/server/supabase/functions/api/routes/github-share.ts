@@ -33,6 +33,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { mintInstallationToken, parseGithubRepoUrl, type GithubRepoRef } from '../../_shared/github.ts'
 import { dereferenceMaybeVault, storeSettingsSecret } from '../../_shared/settings-secrets.ts'
@@ -213,7 +214,7 @@ export function registerGithubShareRoutes(app: Hono<{ Variables: Variables }>): 
         message: probe.detail || (probe.httpStatus ? `HTTP ${probe.httpStatus}` : null),
         source: 'manual',
       })
-      if (error) slog.error('integration_health_history insert failed', { projectId, err: error.message })
+      if (error) slog.error('integration_health_history insert failed', { projectId, err: errorForLog(error) })
     }
     return c.json({ ok: true, data: { via: found.source.via, from: found.source.name, probe: { status: probe.status, detail: probe.detail } } })
   })

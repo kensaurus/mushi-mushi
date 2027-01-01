@@ -19,6 +19,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { FIX_AGENT_CHOICES, isFixAgentChoice, resolveRequestedAgent } from '../../_shared/fix-agent-choice.ts'
 import { readCursorKeyServes } from '../../_shared/fix-availability.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 
@@ -83,7 +84,7 @@ export function registerFixAgentRoutes(app: Hono<{ Variables: Variables }>, deps
         to: agent,
         via,
       })
-      .catch((err: unknown) => log.warn('fix agent audit write failed', { projectId, userId, err: err instanceof Error ? err.message : String(err) }))
+      .catch((err: unknown) => log.warn('fix agent audit write failed', { projectId, userId, err: errorForLog(err) }))
     return c.json({ ok: true, data: { agent } })
   })
 }

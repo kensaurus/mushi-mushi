@@ -14,6 +14,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { effectiveAutofixMode } from '../../_shared/autofix-mode.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { revokedKeyInUse } from '../../_shared/revoked-key.ts'
 import { SETUP_COLUMNS, SETUP_SETTINGS, setupChannels, setupValues } from '../../_shared/setup-settings.ts'
 import { loadProjectSetupSignals, type ProjectSetupSignals, type SetupRead } from '../../_shared/setup-signals.ts'
@@ -60,7 +61,7 @@ async function known<T>(what: string, read: PromiseLike<T>): Promise<T | null> {
   try {
     return await Promise.race([read, late])
   } catch (err) {
-    log.warn('ask-mushi answers without a part of the setup', { what, error: err instanceof Error ? err.message : String(err) })
+    log.warn('ask-mushi answers without a part of the setup', { what, error: errorForLog(err) })
     return null
   } finally {
     clearTimeout(timer)

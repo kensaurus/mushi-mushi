@@ -26,6 +26,7 @@
  */
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { readProjectSecret, SECRET_READ_FAILED } from './settings-secrets.ts'
+import { errorForLog } from './log-error.ts'
 
 /** Timing-safe check of GitHub's `X-Hub-Signature-256: sha256=<hex>` header. */
 export async function githubSignatureMatches(headerSig: string, body: string, secret: string): Promise<boolean> {
@@ -233,7 +234,7 @@ export function createIndexerPushForwarder(deps: {
       .from('project_repos')
       .update({ last_index_attempt_at: now(), last_index_error: message.slice(0, 500) })
       .eq('id', req.repoId)
-    if (error) deps.log.error('PAT push index failure could not be recorded', { repoId: req.repoId, error: error.message })
+    if (error) deps.log.error('PAT push index failure could not be recorded', { repoId: req.repoId, error: errorForLog(error) })
   }
 
   return async (req) => {

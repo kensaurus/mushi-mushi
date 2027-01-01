@@ -22,9 +22,11 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { fetchPullRequestFiles, parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { ciJobsForHeads } from '../../_shared/review-followup-db.ts'
 import { ciHeadStateWithChecks } from '../../_shared/review-followup.ts'
+import { reportTitle } from '../../_shared/report-display-title.ts'
 import { SETUP_GAPS_CACHE_MS } from '../../_shared/setup-gaps.ts'
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import {
@@ -156,7 +158,7 @@ export async function readReleaseBatch(db: Db, projectIds: string[], deps: Relea
   const attempts = new Map<string, BatchAttempt>(
     attemptRows.map((a) => {
       const r = a.report_id ? reports.get(a.report_id) : undefined
-      return [a.id, { id: a.id, prUrl: a.pr_url, prState: a.pr_state, headSha: a.commit_sha, checkRunConclusion: a.check_run_conclusion, title: r?.title ?? r?.summary ?? null, severity: r?.severity ?? null, source: r?.source ?? null }]
+      return [a.id, { id: a.id, prUrl: a.pr_url, prState: a.pr_state, headSha: a.commit_sha, checkRunConclusion: a.check_run_conclusion, title: reportTitle(r), severity: r?.severity ?? null, source: r?.source ?? null }]
     }),
   )
 
@@ -176,7 +178,7 @@ export async function readReleaseBatch(db: Db, projectIds: string[], deps: Relea
     }
   } catch (err) {
     partial.push('ci')
-    rlog.warn('ci jobs read failed', { err: err instanceof Error ? err.message : String(err) })
+    rlog.warn('ci jobs read failed', { err: errorForLog(err) })
   }
 
   // One batch per repo: every connected repo, plus any repo with a queue row or a train.

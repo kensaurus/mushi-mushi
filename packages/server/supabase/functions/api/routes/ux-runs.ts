@@ -35,6 +35,7 @@ import { GithubAppScopeError } from '../../_shared/github-job-scope.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { priceLlmCall } from '../../_shared/llm-cost.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { pgSafeText } from '../../_shared/pg-text.ts'
 import {
   addedShots,
@@ -518,7 +519,7 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
       // Merged on GitHub, not here: keep it on the run, so the page stops asking for this merge.
       if (pr.merged && ctx.run.pr_state !== 'merged') {
         const { error } = await getServiceClient().from('ux_runs').update({ pr_state: 'merged', pr_merged_at: mergedAt ?? new Date().toISOString() }).eq('id', ctx.run.id)
-        if (error) rlog.warn('pr_merged_not_kept', { runId: ctx.run.id, error: error.message })
+        if (error) rlog.warn('pr_merged_not_kept', { runId: ctx.run.id, error: errorForLog(error) })
       }
       return c.json({
         ok: true,

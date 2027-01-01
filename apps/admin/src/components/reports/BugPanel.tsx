@@ -14,7 +14,7 @@ import { Link } from 'react-router-dom'
 import { Badge, Btn, btnClassName, CopyButton, Skeleton, Tooltip } from '../ui'
 import { reportIsClosed } from '../../lib/bugState'
 import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
-import { reportHeadline } from '../../lib/format'
+import { reportTitle } from '../../lib/plainTitle'
 import { nextStepLine } from '../../lib/nextStepLine'
 import { usePhone } from '../../lib/phone'
 import { reportHasCodeLocation } from '../../lib/reportCodeLocation'
@@ -69,8 +69,7 @@ interface Props extends BugActionsProps {
 }
 
 export function rowTitle(row: Pick<ReportRow, 'title' | 'summary' | 'description'>): string {
-  const raw = row.title ?? row.summary ?? row.description
-  return (typeof raw === 'string' && reportHeadline(raw)) || 'Untitled report'
+  return reportTitle(row) ?? 'Untitled report'
 }
 
 export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, group, hrefOf, ...actions }: Props) {

@@ -60,7 +60,7 @@ function parseFunnelSteps(raw: string): string[] {
 
 function renderOrgFunnel(data: OrgFunnelData): string[] {
   if (data.state === 'not_set_up' || !data.definition) {
-    return ['No team funnel yet. Set one with: mushi funnel set --steps signup,first_report,fix_merged']
+    return ['No team funnel yet. Set one with: npx mushi-mushi funnel set --steps signup,first_report,fix_merged']
   }
   const d = data.definition
   const lines = [`Funnel: ${d.steps.join(' → ')}  (window ${d.window}, last ${d.lookbackDays} days)`]

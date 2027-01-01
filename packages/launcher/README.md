@@ -16,7 +16,7 @@ npx mushi-mushi
 
 One command. It signs you in through your browser, installs the report button and shows the few lines to paste. Free for 3 apps and 300 diagnoses a month, no card.
 
-**[Check your live app free](https://kensaur.us/mushi-mushi/docs/check?src=npm-readme)** (no sign-up) · **[Add it to Lovable or Bolt with one prompt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=npm-readme)** · **[See a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=npm-readme)**
+**[Add it to Lovable or Bolt with one prompt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=npm-readme)** · **[See a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=npm-readme)**
 
 Made for the solo builder who ships with Cursor, Claude Code, Lovable or Bolt. Sentry starts from the errors your code throws, and can take user feedback too. Mushi Mushi starts from what a user saw, even if nothing crashed. You don't need Sentry or an AI key.
 

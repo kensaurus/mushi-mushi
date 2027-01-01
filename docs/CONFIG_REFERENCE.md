@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_129 configuration knobs across 19 sections · last regenerated 2026-12-27._
+_129 configuration knobs across 19 sections · last regenerated 2027-01-01._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -1419,9 +1419,9 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `sso.provider_type`
 
-**Summary** — Which federation protocol the IdP speaks — `saml` (self-service) or `oidc` (audit-only — manual setup required).
+**Summary** — Which federation protocol the IdP speaks — `saml` (on Mushi Mushi Cloud on request) or `oidc` (audit-only — manual setup required).
 
-**How it works** — Decides how the config is registered. SAML is fully self-service: Mushi Mushi calls the Supabase Auth (GoTrue) Admin API to register the provider and stores the ACS URL + Entity ID it returns. Supabase Auth then handles the SAML sign-in itself; Mushi Mushi has no SSO callback of its own. OIDC is stored for audit but Mushi Mushi cannot auto-register it (GoTrue's Admin API does not yet expose an OIDC endpoint); selecting it returns HTTP 202 with `status: 'manual_required'` so you can quote the config id in a Supabase support ticket.
+**How it works** — Decides how the config is registered. On Mushi Mushi Cloud, SAML is switched on for your team on request. Then Mushi Mushi calls the Supabase Auth (GoTrue) Admin API to register the provider and stores the ACS URL + Entity ID it returns. Supabase Auth then handles the SAML sign-in itself; Mushi Mushi has no SSO callback of its own. OIDC is stored for audit but Mushi Mushi cannot auto-register it (GoTrue's Admin API does not yet expose an OIDC endpoint); selecting it returns HTTP 202 with `status: 'manual_required'` so you can quote the config id in a Supabase support ticket.
 
 **Default** — `saml`
 

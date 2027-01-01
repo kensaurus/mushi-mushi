@@ -35,6 +35,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { keepAlive } from './background.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 export const FUNNEL_STEPS = [
   'sdk_seen_localhost',
@@ -127,7 +128,7 @@ export async function emitFunnelStep(db: SupabaseClient, input: FunnelStepEmit):
       dedupKey: funnelStepDedupKey(input.step, input.projectId),
     })
   } catch (err) {
-    log.warn('funnel-steps: emit failed', { step: input.step, projectId: input.projectId, err: err instanceof Error ? err.message : String(err) })
+    log.warn('funnel-steps: emit failed', { step: input.step, projectId: input.projectId, err: errorForLog(err) })
     return false
   }
 }
@@ -161,7 +162,7 @@ export function emitFirstFixDispatched(
       funnelStepMemo.release('first_fix_dispatched', projectId)
       log.warn('first_fix_dispatched: earlier-dispatch lookup failed; step not recorded yet', {
         projectId,
-        err: jobs.error?.message ?? attempts.error?.message ?? 'no count',
+        err: errorForLog(jobs.error ?? attempts.error ?? 'no count'),
       })
       return
     }
@@ -174,6 +175,6 @@ export function emitFirstFixDispatched(
     })
   })().catch((err: unknown) => {
     funnelStepMemo.release('first_fix_dispatched', projectId)
-    log.warn('first_fix_dispatched emit failed', { projectId, err: err instanceof Error ? err.message : String(err) })
+    log.warn('first_fix_dispatched emit failed', { projectId, err: errorForLog(err) })
   }))
 }

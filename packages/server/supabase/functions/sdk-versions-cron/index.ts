@@ -29,6 +29,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { authorizeServiceRoleOrGithubOidc } from '../_shared/github-oidc.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { fetchAllLatestVersions, UPGRADEABLE_PACKAGES } from '../_shared/sdk-upgrade-plan.ts'
 import { compareSemver } from '../_shared/sdk-version-compare.ts'
 import {
@@ -130,7 +131,7 @@ app.post('/sdk-versions-cron', async (c) => {
       .upsert(acceptedRows, { onConflict: 'package,version' })
 
     if (error) {
-      log.error('sdk-versions-cron: upsert failed', { error: error.message })
+      log.error('sdk-versions-cron: upsert failed', { error: errorForLog(error) })
       return c.json({ ok: false, error: error.message }, 500)
     }
   }

@@ -638,7 +638,8 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-ext",
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/events-admin.ts"
     },
@@ -649,7 +650,8 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-ext",
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/events-admin.ts"
     },
@@ -660,7 +662,8 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-ext",
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/events-admin.ts"
     },
@@ -1532,7 +1535,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/portfolio-funnel.ts"
     },
@@ -1543,7 +1546,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/portfolio-funnel.ts"
     },
@@ -4487,6 +4490,17 @@
         "api-ext"
       ],
       "source": "packages/server/supabase/functions/api/routes/landing-visits.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/public/production-check",
+      "auth": "public",
+      "status": "no-api-key",
+      "operationId": null,
+      "servedBy": [
+        "api-repo"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/production-check.ts"
     },
     {
       "method": "POST",

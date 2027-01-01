@@ -292,7 +292,7 @@ describe('POST /v1/admin/projects/:id/autofix/toggle', () => {
     expect(res.status).toBe(200)
     expect(settingOf(db)).toBe(true)
     expect(fakeLog.warn).toHaveBeenCalledWith('autofix toggle audit write failed', expect.objectContaining({
-      projectId: PROJECT, userId: ADMIN, via: 'console', err: 'audit insert timed out',
+      projectId: PROJECT, userId: ADMIN, via: 'console', err: 'Error: audit insert timed out',
     }))
   })
 })

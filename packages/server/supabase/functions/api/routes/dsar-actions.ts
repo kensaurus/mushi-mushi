@@ -25,6 +25,7 @@ import { deleteStoredObject, exportSubjectData } from '../../_shared/report-obje
 import { canManageProjectSdkConfig } from '../helpers.ts';
 import { IDENTITY_KEPT } from '../../_shared/legal-hold.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { runSubjectErasure } from '../../_shared/run-subject-erasure.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
@@ -158,7 +159,7 @@ export async function handleDsarErase(c: Context, deps: DsarActionDeps): Promise
     .from('data_subject_requests')
     .update(waiting ? { status: 'in_progress', erased_at: now, fulfilled_by: userId } : { status: 'completed', fulfilled_at: now, fulfilled_by: userId })
     .eq('id', row.id);
-  if (statusErr) log.error('dsar_status_not_saved', { requestId: row.id, err: statusErr.message });
+  if (statusErr) log.error('dsar_status_not_saved', { requestId: row.id, err: errorForLog(statusErr) });
   return c.json(result.body, 200);
 }
 

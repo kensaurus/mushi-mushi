@@ -14,9 +14,8 @@ English and gives your AI editor instructions for the fix. Here is each step on
 real screens.
 
 The console clips use Mushi Mushi's own app, so every bug and pull request in
-them is real and public. The free check runs on glot.it, one of my own live
-apps. The report-button clip uses a made-up shop, because it shows what *your*
-users see.
+them is real and public. The report-button clip uses a made-up shop, because it
+shows what *your* users see.
 
 ## The four steps
 
@@ -31,12 +30,6 @@ Nothing changes in your app until you say yes.
 
 You don't need any other tool for this. If you already use an error tracker
 such as Sentry, you can connect it.
-
-## Before you install: check your live app free
-
-[Check your own app](/check). There is no sign-up and nothing to add to your
-app. An address is checked at most once every 24 hours; checking it again
-sooner shows that report, as in the clip.
 
 ## 1. Your user reports a bug
 
@@ -58,7 +51,7 @@ This is a real report: the app switcher in Mushi Mushi's own console said
 | A user writes "it's broken" and you don't know where to start. | Each report comes with the screen, the page and what they tapped, and a diagnosis that says why it broke. |
 | You didn't write the code line by line, so the error message means little. | You read in plain English what caused it and how to see it happen yourself. |
 | You ask the AI to fix it, and it guesses, because it has no context. | The fix prompt carries the report, the evidence and the files involved. |
-| Not everyone who hits a bug tells you. | A report button in the corner takes one sentence. You can also [check your live site free](/check) and connect [deeper checks](/what-it-does) later. |
+| Not everyone who hits a bug tells you. | A report button in the corner takes one sentence. Later you can connect [deeper checks](/what-it-does). |
 | Reports are scattered across email, chat, error tools and app reviews. | They land in one list, duplicates merged, ranked by how bad they are and how many people they hit. |
 | The person who told you never hears back. | When you mark the bug fixed, the person who reported it can be told. |
 

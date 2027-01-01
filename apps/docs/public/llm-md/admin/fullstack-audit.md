@@ -140,9 +140,9 @@ Read, and an expiry. CLI equivalent: `mushi audit`.
 ## CLI
 
 ```bash
-mushi audit
-mushi audit --json
-mushi audit --project-id <uuid>
+npx mushi-mushi audit
+npx mushi-mushi audit --json
+npx mushi-mushi audit --project-id <uuid>
 ```
 
 ---

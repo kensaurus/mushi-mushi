@@ -38,8 +38,8 @@ AI call. Then pick a screen to see its filmstrip, one shot per release, and drag
 handle on the comparison to see the before and the after.
 
 ```bash
-mushi ux login --url https://your-app.example       # once, when the pages need a sign-in
-mushi ux scorecard --url https://your-app.example --sync
+npx mushi-mushi ux login --url https://your-app.example       # once, when the pages need a sign-in
+npx mushi-mushi ux scorecard --url https://your-app.example --sync
 # then press Pin current screens on the release, or let your agent call the API:
 curl -X POST "$MUSHI_API/v1/admin/projects/$PROJECT/timeline/baselines" \
   -H "X-Mushi-Api-Key: $MUSHI_API_KEY" -d '{"version":"1.4.0"}'

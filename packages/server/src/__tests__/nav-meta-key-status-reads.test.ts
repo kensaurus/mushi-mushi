@@ -204,7 +204,7 @@ describe('the same attribution as before', () => {
   })
 
   it('reads a report description only when the report has no summary and the caller shows titles (egress, 2026-12-02)', async () => {
-    const { reportTitle } = await import('../../supabase/functions/_shared/fix-report-truth-load.ts')
+    const { reportTitle } = await import('../../supabase/functions/_shared/report-display-title.ts')
     const data = seed()
     data.reports = data.reports.map((r) => (r.id === R(P_DOGFOOD) ? { ...r, summary: '  ', description: 'Checkout button does nothing on Safari' } : r))
     const counting = postgrest(data)

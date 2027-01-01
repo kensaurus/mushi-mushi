@@ -9,6 +9,7 @@
 import type { getServiceClient } from './db.ts'
 import { deleteLangfuseTraces, LANGFUSE_DELETE_BATCH, type LangfuseDeleteResult } from './langfuse-delete.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('trace-deletions')
 
@@ -28,7 +29,7 @@ export const tracesWaitingText = (n: number): string => `${n} AI ${n === 1 ? 'tr
 /** False when the list cannot be reached: then nothing may be deleted, its trace ids would be lost. */
 export async function traceQueueReady(db: Db): Promise<boolean> {
   const { error } = await db.rpc('trace_deletions_due', { p_limit: 0 })
-  if (error) log.error('trace_queue_unreachable', { err: error.message })
+  if (error) log.error('trace_queue_unreachable', { err: errorForLog(error) })
   return !error
 }
 

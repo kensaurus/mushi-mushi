@@ -9,6 +9,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { UPKEEP_AGENT, UPKEEP_MOVED_ON, UPKEEP_NAME_COMMIT, UPKEEP_REPORT_SOURCE, UPKEEP_UNREAD_NOW } from './upkeep-link.ts'
 
 /** A database from before the upkeep tables: it holds no upkeep run. */
@@ -21,7 +22,7 @@ export async function askTwice<R extends Answer>(what: string, read: () => Promi
   const first = await read()
   if (!first.error || NOT_THERE.has(first.error.code ?? '')) return first
   const second = await read()
-  if (second.error) log.warn('read failed twice', { what, err: second.error.message })
+  if (second.error) log.warn('read failed twice', { what, err: errorForLog(second.error) })
   return second
 }
 

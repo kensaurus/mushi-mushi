@@ -6,7 +6,7 @@
  * The user id rides in the clear (it is a UUID, not a secret); the HMAC is
  * what proves the link came from us. Verification is constant-time.
  *
- * Shared by the lifecycle-emails cron (signs) and
+ * Shared by the lifecycle-emails cron and the "needs you" mails (sign) and
  * GET|POST /v1/public/email/unsubscribe (verifies). No DB access here.
  */
 
@@ -41,6 +41,14 @@ export function timingSafeEqualString(a: string, b: string): boolean {
 export function unsubscribeSecret(): string | null {
   const s = Deno.env.get('LIFECYCLE_UNSUB_SECRET')?.trim()
   return s && s.length >= 16 ? s : null
+}
+
+/** Where the links of a mail reach this server. */
+export function apiPublicUrl(): string {
+  const explicit = Deno.env.get('MUSHI_API_PUBLIC_URL')
+  if (explicit) return explicit.replace(/\/+$/, '')
+  const supabase = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '')
+  return `${supabase}/functions/v1/api`
 }
 
 export async function signUnsubscribeToken(userId: string, secret: string): Promise<string> {

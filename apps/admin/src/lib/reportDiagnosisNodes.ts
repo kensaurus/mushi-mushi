@@ -391,6 +391,9 @@ export function diagnosisNodes(report: ReportDetail, now: number = Date.now()): 
   if (view.kind === 'failed') {
     return [{ ...base, title: 'Diagnosis failed', detail: 'deep diagnosis did not finish', state: 'failed', needsLook: true, why: `${firstLine(view.message)} The Pipeline strip above has the full error and a Retry button.` }]
   }
+  if (view.kind === 'waiting') {
+    return [{ ...base, confidence: null, title: 'Not diagnosed yet', detail: 'plan limit or spend cap reached', state: 'weak', needsLook: true, why: view.message }]
+  }
   if (view.kind === 'no_model') {
     const words = (view.source && NO_MODEL_WORDS[view.source]) || NO_MODEL_GENERIC
     return [{ ...base, confidence: null, ...words, state: 'ok', needsLook: false }]

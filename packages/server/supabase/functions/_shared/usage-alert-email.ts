@@ -50,11 +50,13 @@ export function buildQuotaAlertEmail(opts: QuotaAlertInput): AlertEmail {
   // Free and annual plans stop at the limit (_shared/quota.ts) and count the
   // calendar month; a monthly paid plan goes on, each extra diagnosis charged,
   // until its spend cap, and counts its own billing period (usageWindow).
-  const stopsAtLimit = opts.isFree || opts.noOverage
+  const capIsZero = !opts.isFree && !opts.noOverage && opts.spendCapUsd === 0
+  const stopsAtLimit = opts.isFree || opts.noOverage || capIsZero
+  const restart = capIsZero ? 'your next billing period starts' : 'the next month starts'
   const status = stopsAtLimit
     ? isOver
-      ? 'New reports are still saved, but Mushi Mushi will not diagnose them until the next month starts or you change your plan.'
-      : 'There is still room, so you do not have to do anything now. When all of them are used, new reports are still saved, but not diagnosed until the next month starts.'
+      ? `New reports are still saved, but Mushi Mushi will not diagnose them until ${restart} or you change your ${capIsZero ? 'cap' : 'plan'}.`
+      : 'There is still room, so you do not have to do anything now. When all of them are used, new reports are still saved, but not diagnosed until ' + `${restart}.`
     : isOver
       ? 'Mushi Mushi keeps diagnosing new reports. From here on, each extra diagnosis is charged.'
       : 'There is still room, so you do not have to do anything now. When all of them are used, each extra diagnosis is charged.'
@@ -63,7 +65,9 @@ export function buildQuotaAlertEmail(opts: QuotaAlertInput): AlertEmail {
     ? 'Nothing is charged on the free plan.'
     : opts.noOverage
       ? 'Your plan includes a fixed number of diagnoses each month, so nothing is charged above your plan price. For more diagnoses, use Change plan in Billing.'
-      : opts.spendCapUsd
+      : opts.spendCapUsd === 0
+        ? 'Your cap for the extra cost is $0, so nothing is charged above your plan price: diagnoses pause until your next billing period starts. You can change the cap in Billing.'
+        : opts.spendCapUsd
         ? `The extra cost stops at your cap of $${opts.spendCapUsd} a month. After that, diagnoses pause until your next billing period starts. You can change the cap in Billing.`
         : 'You have not set a cap for the extra cost. You can set one in Billing.'
 

@@ -23,6 +23,7 @@ import { adminOrApiKey, apiKeyAuth, jwtAuth, requireApiKeyScope } from '../../_s
 import { readBodyCapped } from '../../_shared/read-body-capped.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { resolveProjectGithubToken, type GithubRepoRef } from '../../_shared/github.ts'
@@ -209,7 +210,7 @@ async function getProof(c: Context, deps: SecurityRouteDeps): Promise<Response> 
     return c.json({ ok: true, data: { ...proof, workflowPath: SECURITY_WORKFLOW_PATH } })
   } catch (err) {
     if (err instanceof SecurityMigrationPending) return jsonError(c, 'MIGRATION_PENDING', err.message, 409)
-    slog.warn('security proof read failed', { projectId: access.projectId, err: String(err).slice(0, 200) })
+    slog.warn('security proof read failed', { projectId: access.projectId, err: errorForLog(err) })
     return jsonError(c, 'DB_ERROR', 'The Security proof could not be read.', 500)
   }
 }
@@ -298,9 +299,8 @@ async function openWorkflowPr(c: Context, deps: SecurityRouteDeps): Promise<Resp
     await deps.logAudit(db as never, access.projectId, c.get('userId') as string, 'settings.updated', 'project_repo', `${repo.owner}/${repo.repo}`, { securityWorkflowPr: pr.url }).catch(() => null)
     return c.json({ ok: true, data: { prUrl: pr.url, prNumber: pr.number, branch: pr.branch, path: SECURITY_WORKFLOW_PATH } }, 201)
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
     const why = githubRefusalOf(err, now)
-    slog.warn('security workflow PR failed', { projectId: access.projectId, code: why?.code ?? null, err: message.slice(0, 200) })
+    slog.warn('security workflow PR failed', { projectId: access.projectId, code: why?.code ?? null, err: errorForLog(err) })
     if (why?.code === 'GITHUB_WORKFLOWS_WRITE_MISSING') {
       return githubRefusalError(c, why, 'The GitHub access Mushi Mushi uses cannot add workflow files. Give the GitHub App "Workflows: Read and write" (or a token the workflow scope), or copy the workflow and commit it yourself.')
     }

@@ -225,7 +225,7 @@ function macNotes(input: AddPlanInput): string[] {
     `  3. Register it with your own gh login: TOKEN=$(gh api -X POST repos/${input.repo}/actions/runners/registration-token --jq .token)`,
     `     ACTIONS_RUNNER_INPUT_TOKEN="$TOKEN" ./config.sh --unattended --url https://github.com/${input.repo} --name ${input.label} --labels ${input.label}`,
     '  4. ./svc.sh install && ./svc.sh start   (installs a LaunchAgent for that user)',
-    `  5. mushi runner hooks install --dir <runner folder>, then restart the agent.`,
+    `  5. npx mushi-mushi runner hooks install --dir <runner folder>, then restart the agent.`,
     ...notesForWorkflows(input.label, false, input.repo),
   ]
 }
@@ -235,7 +235,7 @@ function validate(input: AddPlanInput): string | null {
   if (!LABEL_RE.test(input.label)) return `Label "${input.label}" must be lowercase letters, digits and dashes (≤ 40).`
   if (!USER_RE.test(input.runnerUser)) return `Runner user "${input.runnerUser}" is not a valid user name.`
   if (!USER_RE.test(input.installUser)) return `Could not tell who you are ("${input.installUser}").`
-  if (input.installUser === 'root') return 'Run `mushi runner add` as yourself, not as root. It uses sudo for the steps that need it, and your own gh login.'
+  if (input.installUser === 'root') return 'Run `npx mushi-mushi runner add` as yourself, not as root. It uses sudo for the steps that need it, and your own gh login.'
   if (input.installUser === input.runnerUser) return 'The runner needs its own user, not yours.'
   if (!Number.isInteger(input.uid) || input.uid < 500 || input.uid > 60000) return 'The runner uid must be between 500 and 60000.'
   if (!MEMORY_RE.test(input.memoryMax)) return `Memory "${input.memoryMax}" must look like 8G or 6144M.`
@@ -254,7 +254,7 @@ export function buildAddPlan(input: AddPlanInput): AddPlan {
 
   if (input.platform === 'windows') {
     return refuse(
-      'Mushi sets up runners on Linux, WSL2 and macOS. On Windows, install WSL2 (`wsl --install`), open the distro and run `mushi runner add` there: the runner then lives in its own Linux user, apart from your Windows files.',
+      'Mushi sets up runners on Linux, WSL2 and macOS. On Windows, install WSL2 (`wsl --install`), open the distro and run `npx mushi-mushi runner add` there: the runner then lives in its own Linux user, apart from your Windows files.',
     )
   }
   const invalid = validate(input)
@@ -302,7 +302,7 @@ export function buildAddPlan(input: AddPlanInput): AddPlan {
         refused: null,
         steps,
         warnings,
-        notes: ['systemd is not running in this distro yet. After these steps run `wsl --shutdown` in Windows, open the distro again and run `mushi runner add` again.'],
+        notes: ['systemd is not running in this distro yet. After these steps run `wsl --shutdown` in Windows, open the distro again and run `npx mushi-mushi runner add` again.'],
       }
     }
   } else if (!input.systemdRunning) {
@@ -601,7 +601,7 @@ export function buildAddPlan(input: AddPlanInput): AddPlan {
 
   const notes = [
     ...notesForWorkflows(input.label, input.setVariable, input.repo),
-    `Check it: mushi runner status (and journalctl -u ${unit} -f on this machine).`,
+    `Check it: npx mushi-mushi runner status (and journalctl -u ${unit} -f on this machine).`,
     'Stronger isolation (a fresh container per job) is not set up by this command yet; until then keep this runner on private repos you trust.',
   ]
   if (input.platform === 'wsl2') notes.push(...wslNotes(input.wsl?.distro ?? null))

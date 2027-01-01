@@ -31,8 +31,10 @@ import { isEndUserReport } from './close-notice.ts'
 import { hookCheckNames, PERSON_WROTE_IT, waitingCause, type ReportHistory, type WaitingCause } from './stuck-causes.ts'
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
 import { isFeatureRequest } from './report-category.ts'
+import { isHeldByLimit, limitLine } from './diagnosis-limit.ts'
 import { deploysSinceMerge, unconfirmedDeployIsSettled } from './live-observation.ts'
 import { UPKEEP_AGENT, UPKEEP_CONFLICT } from './upkeep-link.ts'
+import { reportTitle } from './report-display-title.ts'
 
 export const PIPELINE_STAGES = [
   { id: 'reported', label: 'Reported' },
@@ -376,6 +378,8 @@ export interface PipelineInput {
   /** CI jobs were read (a failed read leaves CI-dependent actions offered). */
   ciReadable?: boolean
   actionFacts?: ActionFacts
+  /** Registered local worker lanes already read for this request (ADR 0048). */
+  lanes?: DispatcherInput['lanes']
 }
 
 // ── Thresholds ──────────────────────────────────────────────────────────────
@@ -472,6 +476,11 @@ export const WORKERS_SETTING = { label: 'Workers on your computer', to: '/pipeli
 
 const ACTIVE_QUEUE = new Set(['queued', 'waiting', 'resolving', 'blocked'])
 const ACTIVE_FOLLOWUP = new Set(['queued', 'dispatched', 'running'])
+
+/** A conflicts lane that can still claim: online, not paused, not draining, not past its stop date. */
+function conflictsLaneServes(lanes: PipelineInput['lanes'], projectId: string, now: Date): boolean {
+  return (lanes ?? []).some((l) => l.project_id === projectId && l.mode === 'conflicts' && l.online && !l.paused && !l.drain && !(l.stop_at && Date.parse(l.stop_at) <= now.getTime()))
+}
 
 function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
@@ -776,9 +785,7 @@ class Groups {
 const PR: [string, string] = ['PR', 'PRs']
 const REPORT: [string, string] = ['report', 'reports']
 
-function reportTitle(r: ReportRow): string {
-  return clip(r.title ?? r.summary ?? r.description, 140) ?? 'Untitled report'
-}
+const titleOf = (r: ReportRow): string => reportTitle(r, 140) ?? 'Untitled report'
 
 /**
  * One pull request can fix several reports, with one attempt per report; its review, queue place and
@@ -848,7 +855,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       id: a.id,
       projectId: a.project_id,
       reportId: a.report_id,
-      title: report ? reportTitle(report) : clip(a.summary, 140) ?? (a.pr_number ? `Fix PR #${a.pr_number}` : 'Fix'),
+      title: report ? titleOf(report) : clip(a.summary, 140) ?? (a.pr_number ? `Fix PR #${a.pr_number}` : 'Fix'),
       repo: q?.repo ?? repoOfPrUrl(a.pr_url),
       prNumber: a.pr_number,
       prUrl: a.pr_url,
@@ -955,7 +962,8 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     if (q?.state === 'resolving') {
       const since = q.agent_started_at ?? q.queued_at
       const capped = (q.conflict_agents ?? 0) >= CONFLICT_AGENT_CAP
-      const off = queueDetailKind(q.detail) === 'followups_off'
+      // Follow-ups off stops a cloud conflict agent. A conflicts lane still takes the row (ADR 0049).
+      const off = queueDetailKind(q.detail) === 'followups_off' && !conflictsLaneServes(input.lanes, a.project_id, now)
       const stuck = off || age(now, since) > CONFLICT_STUCK_MS
       const text = off
         ? 'merge conflict, and agents may not make review changes: resolve it on GitHub'
@@ -1103,6 +1111,11 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       continue
     }
     if (q.state === 'blocked') {
+      // The worker blocks a follow-ups-off conflict; a conflicts lane still claims that row.
+      if (kind === 'followups_off' && conflictsLaneServes(input.lanes, a.project_id, now)) {
+        groups.add('conflict_running', { stage: 'train', tone: 'moving', noun: PR, text: 'a conflict agent is merging the base in', actions: [] }, itemOf(a, since, { lastError: clip(q.detail) }))
+        continue
+      }
       const spec: Record<string, Omit<GroupSpec, 'stage' | 'noun'>> = {
         followups_off: { tone: 'stuck', text: 'held: merge conflict, and agents may not make review changes: resolve it on GitHub', actions: ['update_branch', 'remove'], settings: FOLLOWUPS_SETTING },
         conflict_person: { tone: 'stuck', text: 'held: merge conflict, needs a person: resolve on GitHub', actions: ['update_branch', 'remove'] },
@@ -1132,13 +1145,13 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       id: r.id,
       projectId: r.project_id,
       reportId: r.id,
-      title: reportTitle(r),
+      title: titleOf(r),
       repo: null,
       prNumber: null,
       prUrl: null,
       queueId: null,
       since: r.created_at,
-      lastError: clip(r.processing_error),
+      lastError: clip(limitLine(r.processing_error) ?? r.processing_error),
       lastEventAt: null,
       lastEventLabel: null,
       failingChecks: [],
@@ -1147,13 +1160,14 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       blocked: isEndUserReport(r) ? { expire: PERSON_WROTE_IT } : {},
     }
     if (TRIAGING_STATUSES.has(r.status ?? '')) {
-      const failed = !!r.processing_error
-      const stuck = failed || age(now, r.created_at) > TRIAGE_STUCK_MS
-      groups.add(failed ? 'triage_failed' : stuck ? 'triage_slow' : 'triage_running', {
+      const held = isHeldByLimit(r)
+      const failed = !held && !!r.processing_error
+      const stuck = held || failed || age(now, r.created_at) > TRIAGE_STUCK_MS
+      groups.add(held ? 'triage_limit' : failed ? 'triage_failed' : stuck ? 'triage_slow' : 'triage_running', {
         stage: 'reported',
         tone: stuck ? 'stuck' : 'moving',
         noun: REPORT,
-        text: failed ? 'the diagnosis failed' : stuck ? 'not diagnosed after an hour' : 'being diagnosed',
+        text: held ? 'waiting: the plan limit or spend cap is reached' : failed ? 'the diagnosis failed' : stuck ? 'not diagnosed after an hour' : 'being diagnosed',
         actions: [],
       }, item)
     } else if (WAITING_FOR_FIX_STATUSES.has(r.status ?? '') && !liveReports.has(r.id) && !inAgentGroup.has(r.id)) {
@@ -1253,7 +1267,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       id: e.id,
       projectId: e.project_id,
       reportId: e.id,
-      title: clip(e.title ?? e.summary, 140) ?? 'Untitled report',
+      title: reportTitle(e, 140) ?? 'Untitled report',
       repo: null,
       prNumber: null,
       prUrl: null,

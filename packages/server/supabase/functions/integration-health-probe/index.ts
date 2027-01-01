@@ -26,6 +26,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -264,7 +265,7 @@ async function handler(req: Request): Promise<Response> {
       .select('project_id, integration_type, config')
       .eq('is_active', true)
     if (routingErr) {
-      plog.warn('project_integrations load failed', { error: routingErr.message })
+      plog.warn('project_integrations load failed', { error: errorForLog(routingErr) })
     }
     const allRouting = (routingRows ?? []) as RoutingRow[]
 
@@ -380,7 +381,7 @@ async function handler(req: Request): Promise<Response> {
           })
           probed++
         } else {
-          plog.warn('probe threw', { error: String(r.reason) })
+          plog.warn('probe threw', { error: errorForLog(r.reason) })
         }
       }
     }
@@ -401,7 +402,7 @@ async function handler(req: Request): Promise<Response> {
         .in('project_id', supabaseProjectIds)
       // Without refs the Supabase tokens are skipped this run; the other
       // providers' probes still matter more than one failed lookup.
-      if (refErr) plog.warn('supabase_project_ref load failed; skipping Supabase token probes', { error: refErr.message })
+      if (refErr) plog.warn('supabase_project_ref load failed; skipping Supabase token probes', { error: errorForLog(refErr) })
       const refs = new Map(((refRows ?? []) as Array<{ project_id: string; supabase_project_ref: string | null }>).map((r) => [r.project_id, r.supabase_project_ref]))
       for (const r of allByokRows) if (r.provider_slug === 'supabase' && r.project_id) r.supabase_project_ref = refs.get(r.project_id) ?? null
     }

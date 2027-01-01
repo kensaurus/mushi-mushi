@@ -163,6 +163,16 @@ const events = (description: string, example: string): Schema => ({
   content: { 'text/event-stream': { schema: { type: 'string' }, example } },
 })
 
+/** Repeated blocks, named once: this file has a size limit. */
+const REPORT_KEY = { mushiApiKey: ['report:write'] }
+const READ_KEY = { mushiApiKey: ['mcp:read'] }
+const SIGNED_IN = { bearerAuth: [] }
+const EXAMPLE_TITLE = 'Save on Settings fails without a message'
+const EXAMPLE_TEXT = 'The Save button on the settings page does nothing.'
+const EXAMPLE_PUSH = 'https://fcm.googleapis.com/fcm/send/example'
+
+const BATCH_RESULT: Schema = obj({ sent: INT, failed: INT, results: list(obj({ ok: BOOL }, { reportId: UUID, error: STR, deduplicated: BOOL, retry: YES })) })
+
 /** What any route behind an API key (or a console session) can answer. */
 const KEYED: Record<string, Schema> = {
   '401': R('Unauthorized'),
@@ -233,8 +243,8 @@ const VOICE_SET_EXAMPLE = {
   ],
 }
 const VIDEO_ID: Schema = { name: 'vid', in: 'path', required: true, description: 'The video’s id.', schema: UUID }
-const VIDEO_READ: Schema[] = [{ mushiApiKey: ['mcp:read'] }, { mushiApiKey: ['videos:write'] }, { bearerAuth: [] }]
-const VIDEO_WRITE: Schema[] = [{ mushiApiKey: ['mcp:write'] }, { mushiApiKey: ['videos:write'] }, { bearerAuth: [] }]
+const VIDEO_READ: Schema[] = [READ_KEY, { mushiApiKey: ['videos:write'] }, SIGNED_IN]
+const VIDEO_WRITE: Schema[] = [{ mushiApiKey: ['mcp:write'] }, { mushiApiKey: ['videos:write'] }, SIGNED_IN]
 const SHA = '0123456789abcdef0123456789abcdef01234567'
 const TRACE = '0123456789abcdef0123456789abcdef'
 const HOST_ID = '0123456789abcdef'.repeat(4)
@@ -246,10 +256,10 @@ const ENVIRONMENT_EXAMPLE = REPORT_REQUEST_EXAMPLE.environment
 const REPORT_ROW_EXAMPLE = {
   id: REPORT,
   project_id: PROJECT,
-  description: 'The Save button on the settings page does nothing.',
+  description: EXAMPLE_TEXT,
   category: 'bug',
   severity: 'high',
-  summary: 'Save on Settings fails without a message',
+  summary: EXAMPLE_TITLE,
   status: 'classified',
   created_at: AT,
   environment: ENVIRONMENT_EXAMPLE,
@@ -310,11 +320,11 @@ const REPORTER_ERRORS: Record<string, Schema> = {
   '500': R('ServerError'),
   '503': R('AuthUnavailable'),
 }
-const SDK_KEY = [{ mushiApiKey: ['report:write'] }]
+const SDK_KEY = [REPORT_KEY]
 const FEEDBACK_SIGNAL = oneOfText('confirms', 'wrong_target', 'agent_fixed_wrong_thing', 'already_fixed', 'noise', 'not_fixed')
 const REPORTER_REPORT_EXAMPLE = {
-  id: REPORT, status: 'fixed', title: 'Save on Settings fails without a message', title_ai_generated: true,
-  summary: 'Save on Settings fails without a message', description: 'The Save button on the settings page does nothing.',
+  id: REPORT, status: 'fixed', title: EXAMPLE_TITLE, title_ai_generated: true,
+  summary: EXAMPLE_TITLE, description: EXAMPLE_TEXT,
   user_category: 'bug', page: '/settings', app_version: '1.4.0', screenshot_thumb_url: null, group_bucket: 'none', closed_reason: null,
   fixed_in_version: '1.4.1', fix_rollout: 'live', fix_url: null, awaiting_reporter: false, followed: false, created_at: AT,
   last_admin_reply_at: null, last_reporter_reply_at: null, parent_report_id: null, verified_at: null, reopened_at: null,
@@ -374,10 +384,10 @@ const TAGS: Array<{ name: string; description: string }> = [
   { name: 'auth', description: 'Refresh or check a console session.' },
 ]
 
-const MCP_READ = [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }]
-const MCP_WRITE = [{ mushiApiKey: ['mcp:write'] }, { bearerAuth: [] }]
-const VOICE_WRITE = [{ mushiApiKey: ['voice:write'] }, { bearerAuth: [] }]
-const VOICE_READ = [{ mushiApiKey: ['mcp:read'] }, { mushiApiKey: ['voice:write'] }, { bearerAuth: [] }]
+const MCP_READ = [READ_KEY, SIGNED_IN]
+const MCP_WRITE = [{ mushiApiKey: ['mcp:write'] }, SIGNED_IN]
+const VOICE_WRITE = [{ mushiApiKey: ['voice:write'] }, SIGNED_IN]
+const VOICE_READ = [READ_KEY, { mushiApiKey: ['voice:write'] }, SIGNED_IN]
 /** A console session that names its project in a header or query. */
 const PROJECT_SESSION: Record<string, Schema> = { '400': R('BadRequest'), ...SESSION, '404': R('NotFound') }
 const SLACK_ERRORS: Record<string, Schema> = {
@@ -430,12 +440,12 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       responses: {
         Unauthorized: {
           description: 'With a key: MISSING_API_KEY (no X-Mushi-Api-Key header), INVALID_API_KEY (unknown or revoked key) or KEY_NOT_MIGRATED. With a session: MISSING_AUTH or INVALID_TOKEN.',
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+          content: json(S('Error')),
         },
         ForbiddenKey: {
           description:
             'INSUFFICIENT_SCOPE (the key lacks the scope this route needs), KEY_EXPOSED_IN_BROWSER (an mcp:* key was seen in a browser), or an org-scoped account key on an ingest route.',
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+          content: json(S('Error')),
         },
         Forbidden: fail('FORBIDDEN or ROLE_REQUIRED (not your project, or your role is read-only), INSUFFICIENT_SCOPE or KEY_EXPOSED_IN_BROWSER (the key may not do this), or MFA_REQUIRED (the team requires two-step sign-in).'),
         AuthUnavailable: failLater('AUTH_UNAVAILABLE: the key or session could not be checked. Nothing was done; try again.'),
@@ -444,7 +454,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         RateLimited: {
           description: 'RATE_LIMITED. Wait for Retry-After seconds, then retry.',
           headers: { 'Retry-After': { $ref: '#/components/headers/RetryAfter' } },
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+          content: json(S('Error')),
         },
         QuotaExceeded: {
           description: 'QUOTA_EXCEEDED: the plan’s monthly report quota is used up. Retry-After says when to try again.',
@@ -453,11 +463,11 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         },
         BadRequest: {
           description: 'The id or the body is not valid; error.message says which.',
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+          content: json(S('Error')),
         },
         NotFound: {
           description: 'NOT_FOUND: no such record, or the caller cannot see it.',
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+          content: json(S('Error')),
         },
         LoadFrozen: {
           description: 'LOAD_FROZEN: the Mushi Mushi operator froze heavy work while the database is under strain. Nothing started; try again when GET /v1/health reports loadFreeze false.',
@@ -1133,17 +1143,17 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         },
       },
     },
-    security: [{ mushiApiKey: [] }, { bearerAuth: [] }],
+    security: [{ mushiApiKey: [] }, SIGNED_IN],
     paths: {
       // ── SDK-less ingest (any active project key; the SDK key is report:write) ──
       '/v1/reports': {
         post: {
           summary: 'File one bug report',
           description:
-            'The call every SDK makes. Send it yourself with one curl from a server, a script or a no-code tool. Returns 201 with the report id; the plain-English diagnosis follows in the console and over MCP within about a minute. Rate limit: 120 reports a minute per project by default (project_settings.report_ingest_max_per_minute). The same reporterToken, description and category again within 60 seconds returns 200 status=deduplicated with the first report id. Send a stable `id` to make retries safe: a repeat of an id already stored returns that report instead of filing a second one.',
+            'The call every SDK makes. It also works with one curl from a server, a script or a no-code tool. Returns 201 with the report id; the plain-English diagnosis follows in the console and over MCP within about a minute. Rate limit: 120 reports a minute per project by default. The same reporterToken, description and category within 60 seconds returns 200 status=deduplicated with the first report id. Send a stable `id` to make retries safe: a repeat returns the stored report.',
           operationId: 'createReport',
           tags: ['ingest'],
-          security: [{ mushiApiKey: ['report:write'] }],
+          security: [REPORT_KEY],
           parameters: [
             { name: 'X-Mushi-User-Token', in: 'header', description: 'Optional signed identity token for the reporter, as identifyWithToken() sends it.', schema: STR },
           ],
@@ -1159,6 +1169,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '402': R('QuotaExceeded'),
             '413': { description: 'PAYLOAD_TOO_LARGE: the body is over 8 MB.', content: json(S('IngestError')) },
             '429': R('RateLimited'),
+            '503': failLater('DB_ERROR or AUTH_UNAVAILABLE: nothing is wrong with the report, it could not be stored right now. Send the same one again, with the same `id`.'),
           },
         },
       },
@@ -1166,22 +1177,23 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         post: {
           summary: 'File up to 10 reports in one call (offline queues)',
           description:
-            'Only the first 10 entries are kept; the rest are dropped without an error. Each entry is a ReportSubmission and is checked on its own, so one bad entry does not fail the others: read `results`, which is in the order you sent them. Each entry counts against the per-minute rate limit, and a 429 or 402 refuses the whole batch.',
+            'Only the first 10 entries are kept; the rest are dropped without an error. Each entry is a ReportSubmission, checked on its own: read `results`, in the order you sent them. `retry: true` means it could not be stored right now: send that one again, with the same `id`. When none was stored, the answer is 400, or 503 if sending the batch again can help, also with `data.results`. Each entry counts against the per-minute rate limit; a 429 or 402 refuses the whole batch.',
           operationId: 'createReportBatch',
           tags: ['ingest'],
-          security: [{ mushiApiKey: ['report:write'] }],
+          security: [REPORT_KEY],
           requestBody: body(obj({ reports: list(S('ReportSubmission'), { minItems: 1 }) }), { reports: [REPORT_REQUEST_EXAMPLE] }),
           responses: {
             '201': ok(
               'Read `results` for each entry; some may have failed.',
-              obj({ sent: INT, failed: INT, results: list(obj({ ok: BOOL }, { reportId: UUID, error: STR })) }),
+              BATCH_RESULT,
               { sent: 1, failed: 0, results: [{ ok: true, reportId: REPORT }] },
             ),
-            '400': { description: 'INVALID_JSON, or VALIDATION_ERROR: a non-empty reports array is required.', content: json(S('IngestError')) },
+            '400': { description: 'INVALID_JSON, VALIDATION_ERROR (a non-empty reports array is required), or INGEST_ERROR: every entry was refused, and `data.results` says why.', content: json(S('IngestError')) },
             ...KEYED,
             '402': R('QuotaExceeded'),
             '413': { description: 'PAYLOAD_TOO_LARGE: the body is over 32 MB.', content: json(S('IngestError')) },
             '429': R('RateLimited'),
+            '503': failLater('DB_ERROR: no entry could be stored right now, and `data.results` has one line for each. AUTH_UNAVAILABLE: the key could not be checked. Send the batch again.'),
           },
         },
       },
@@ -1191,13 +1203,13 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Poll this after filing a report. An SDK key gets the status only. A private key with mcp:read also gets category, severity and summary; severity and summary stay null until the report is diagnosed, usually within a minute.',
           operationId: 'getReportStatus',
           tags: ['ingest'],
-          security: [{ mushiApiKey: ['report:write'] }],
+          security: [REPORT_KEY],
           parameters: [P('ReportId')],
           responses: {
             '200': ok(
               'Status and, once diagnosed, the summary',
               obj({ status: S('ReportStatus') }, { category: orNull(STR), severity: orNull(STR), summary: orNull(STR) }),
-              { status: 'classified', category: 'bug', severity: 'high', summary: 'Save on Settings fails without a message' },
+              { status: 'classified', category: 'bug', severity: 'high', summary: EXAMPLE_TITLE },
             ),
             ...KEYED,
             '404': R('NotFound'),
@@ -1210,7 +1222,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Send traceId or sentryTraceId (or both). Newest first, at most 25. No match is an empty list, not a 404. category, severity and summary come only with a private key that has mcp:read.',
           operationId: 'getReportsByTrace',
           tags: ['ingest'],
-          security: [{ mushiApiKey: ['report:write'] }],
+          security: [REPORT_KEY],
           parameters: [
             { name: 'traceId', in: 'query', schema: { type: 'string', pattern: '^[0-9a-fA-F]{32}$' } },
             { name: 'sentryTraceId', in: 'query', schema: { type: 'string', pattern: '^[0-9a-fA-F]{32}$' } },
@@ -1221,7 +1233,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               obj({
                 reports: list(obj({ id: UUID, status: STR, created_at: TIME }, { category: orNull(STR), severity: orNull(STR), summary: orNull(STR) }), { maxItems: 25 }),
               }),
-              { reports: [{ id: REPORT, status: 'classified', category: 'bug', severity: 'high', summary: 'Save on Settings fails without a message', created_at: AT }] },
+              { reports: [{ id: REPORT, status: 'classified', category: 'bug', severity: 'high', summary: EXAMPLE_TITLE, created_at: AT }] },
             ),
             '400': fail('MISSING_TRACE (neither id given) or INVALID_TRACE (not 32 hex characters).'),
             ...KEYED,
@@ -1482,7 +1494,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               endpoint: { type: 'string', format: 'uri', maxLength: 1024 },
               keys: obj({ p256dh: { type: 'string', maxLength: 256, pattern: '^[A-Za-z0-9_-]+={0,2}$' }, auth: { type: 'string', maxLength: 64, pattern: '^[A-Za-z0-9_-]+={0,2}$' } }),
             }),
-            { endpoint: 'https://fcm.googleapis.com/fcm/send/example', keys: { p256dh: 'ZXhhbXBsZS1wdWJsaWMta2V5', auth: 'ZXhhbXBsZS1hdXRo' } },
+            { endpoint: EXAMPLE_PUSH, keys: { p256dh: 'ZXhhbXBsZS1wdWJsaWMta2V5', auth: 'ZXhhbXBsZS1hdXRo' } },
           ),
           responses: {
             '200': ok('Subscribed', obj({ subscribed: YES }), { subscribed: true }),
@@ -1501,7 +1513,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           tags: ['reporter'],
           security: SDK_KEY,
           parameters: REPORTER,
-          requestBody: body(obj({ endpoint: URI }), { endpoint: 'https://fcm.googleapis.com/fcm/send/example' }),
+          requestBody: body(obj({ endpoint: URI }), { endpoint: EXAMPLE_PUSH }),
           responses: {
             '200': ok('Removed', obj({ removed: INT }), { removed: 1 }),
             ...REPORTER_ERRORS,
@@ -1883,7 +1895,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         post: {
           summary: 'Send product events',
           description:
-            'What people did in the app, for funnels and journeys. At most 64 KB. A property whose name looks private (email, phone, token and the like) is left out. An event named identify is not stored: it joins what this device did before to `user_id`. A project keeps at most 200 different names; more are dropped. An event more than 25 hours old or 5 minutes ahead gets the time it arrived. Limits: 600 a minute per project and 300 per address.',
+            'What people did in the app, for funnels and journeys. At most 64 KB. A property with a private-looking name (email, phone, token) is left out. An event named identify is not stored: it joins what this device did before to `user_id`. A project keeps 200 different names; more are dropped. An event over 25 hours old or 5 minutes ahead gets its arrival time. Limits: 600 a minute per project, 300 per address.',
           operationId: 'sendProductEvents',
           tags: ['ingest'],
           security: SDK_KEY,
@@ -2211,7 +2223,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             'Send { spans: [...] } with 1 to 100 spans, or one span object. A span without a valid traceId is skipped, so compare `inserted` with `total`. Attribute keys that look like secrets or personal data (password, token, authorization, cookie, email, phone, ssn) are redacted. 500 a minute per project.',
           operationId: 'ingestSpans',
           tags: ['ingest'],
-          security: [{ mushiApiKey: ['report:write'] }],
+          security: [REPORT_KEY],
           requestBody: body(
             {
               type: 'object',
@@ -2245,7 +2257,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             'Send at least one metric or one finding. Unknown top-level keys are rejected. 60 a minute per project. Needs a key only CI holds: 403 CI_KEY_REQUIRED for a key a web page or app has sent.',
           operationId: 'ingestMetrics',
           tags: ['ingest'],
-          security: [{ mushiApiKey: ['report:write'] }],
+          security: [REPORT_KEY],
           requestBody: body(
             obj(
               {},
@@ -2301,7 +2313,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             'What the SDK reads when it starts. `widget` and `capture` carry only the settings someone changed, so a missing key means the SDK keeps its own default. Cached privately for 60 seconds.',
           operationId: 'getSdkConfig',
           tags: ['ingest'],
-          security: [{ mushiApiKey: ['report:write'] }],
+          security: [REPORT_KEY],
           responses: {
             '200': ok('The project’s settings', S('SdkConfig'), {
               enabled: true,
@@ -2424,7 +2436,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Counts for the key’s project, plus its fixes and lessons. `by_status` has one key per report status; `unset` in `by_severity` counts reports not diagnosed yet.',
           operationId: 'syncStats',
           tags: ['sync'],
-          security: [{ mushiApiKey: ['mcp:read'] }],
+          security: [READ_KEY],
           responses: {
             '200': ok(
               'The counts',
@@ -2457,7 +2469,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Page with limit and offset until you have `total`. Screenshots are not linked here: open one report to get a signed link.',
           operationId: 'syncListReports',
           tags: ['sync'],
-          security: [{ mushiApiKey: ['mcp:read'] }],
+          security: [READ_KEY],
           parameters: [
             { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
             P('Offset'),
@@ -2482,7 +2494,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: '`data` is the report itself. screenshot_url is a signed link that works for an hour, or null when there is no screenshot.',
           operationId: 'syncGetReport',
           tags: ['sync'],
-          security: [{ mushiApiKey: ['mcp:read'] }],
+          security: [READ_KEY],
           parameters: [P('ReportId')],
           responses: {
             '200': ok('The report', S('SyncReportDetail'), {
@@ -2510,12 +2522,12 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Comments, fixes, test runs and what the app recorded around the bug, in one list. `lane` says which kind of entry it is.',
           operationId: 'syncReportTimeline',
           tags: ['sync'],
-          security: [{ mushiApiKey: ['mcp:read'] }],
+          security: [READ_KEY],
           parameters: [P('ReportId')],
           responses: {
             '200': ok('The timeline', obj({ report_id: UUID, timeline: list(S('TimelineEntry')) }), {
               report_id: REPORT,
-              timeline: [{ id: 'report-1', lane: 'report', at: AT, title: 'Report submitted', body: 'The Save button on the settings page does nothing.' }],
+              timeline: [{ id: 'report-1', lane: 'report', at: AT, title: 'Report submitted', body: EXAMPLE_TEXT }],
             }),
             ...KEYED,
             '404': R('NotFound'),
@@ -2554,7 +2566,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Only lessons someone approved and nobody retired, most frequent first. `data` is the list itself; the counts are in `meta`.',
           operationId: 'syncListLessons',
           tags: ['sync'],
-          security: [{ mushiApiKey: ['mcp:read'] }],
+          security: [READ_KEY],
           parameters: [
             { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 1000, default: 500 } },
             { name: 'severity', in: 'query', schema: STR, description: 'Only lessons of this severity.' },
@@ -2575,7 +2587,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'A lesson with its full summary. A lesson nobody approved yet answers 404.',
           operationId: 'syncGetLesson',
           tags: ['sync'],
-          security: [{ mushiApiKey: ['mcp:read'] }],
+          security: [READ_KEY],
           parameters: [{ name: 'id', in: 'path', required: true, description: 'The lesson’s id, from the list.', schema: STR }],
           responses: {
             '200': ok('The lesson', { allOf: [S('Lesson'), obj({ summary_paragraph: orNull(STR), promoted_at: orNull(TIME) })] }, {
@@ -2594,7 +2606,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Do your replies reach reporters? The SDK in the app shows them, so check when it last called home and how many replies are still unread.',
           operationId: 'syncTwoWayHealth',
           tags: ['sync'],
-          security: [{ mushiApiKey: ['mcp:read'] }],
+          security: [READ_KEY],
           responses: {
             '200': ok(
               'The health summary',
@@ -2612,7 +2624,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             'Ask for a fix of one diagnosed report. A signed-in person starts it at once and gets 200 with a dispatchId; follow it on /v1/admin/fixes/dispatch/{id}/stream. An API key only asks: it gets 409 APPROVAL_REQUIRED with an approval link, and the fix starts when a person approves. Send an Idempotency-Key to make retries safe.',
           operationId: 'dispatchFix',
           tags: ['fixes'],
-          security: [{ mushiApiKey: ['fixes:dispatch'] }, { bearerAuth: [] }],
+          security: [{ mushiApiKey: ['fixes:dispatch'] }, SIGNED_IN],
           parameters: [P('IdempotencyKey')],
           requestBody: body(S('DispatchRequest'), { reportId: REPORT, projectId: PROJECT }),
           responses: {
@@ -2691,7 +2703,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Cancels a job that has not ended yet. Console session only.',
           operationId: 'cancelFixDispatch',
           tags: ['fixes'],
-          security: [{ bearerAuth: [] }],
+          security: [SIGNED_IN],
           parameters: [P('DispatchId')],
           responses: {
             '200': ok('Cancelled', obj({ id: UUID, status: { type: 'string', const: 'cancelled' } }), { id: JOB, status: 'cancelled' }),
@@ -2705,7 +2717,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         get: {
           summary: 'List recent reports',
           description:
-            'Reports from every project the caller can reach, newest first unless you sort. Filters combine. A filter with a fixed list of values answers 400 for any other value; status, category, severity and the other free-text ones just match nothing. An unknown sort falls back to created_at. Rows carry more fields than are listed here.',
+            'Reports from every project the caller can reach, newest first unless you sort. Filters combine. A filter with a fixed list answers 400 for any other value; a free-text one (status, category, severity) matches nothing. An unknown sort means created_at. Rows carry more fields than listed here.',
           operationId: 'listReports',
           tags: ['reports'],
           security: MCP_READ,
@@ -2762,7 +2774,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 { additionalProperties: true },
               ),
               {
-                reports: [{ id: REPORT, project_id: PROJECT, project_name: 'Example app', status: 'classified', category: 'bug', severity: 'high', summary: 'Save on Settings fails without a message', component: 'SettingsForm', confidence: 0.9, created_at: AT }],
+                reports: [{ id: REPORT, project_id: PROJECT, project_name: 'Example app', status: 'classified', category: 'bug', severity: 'high', summary: EXAMPLE_TITLE, component: 'SettingsForm', confidence: 0.9, created_at: AT }],
                 total: 1,
               },
             ),
@@ -2800,8 +2812,8 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 { additionalProperties: true },
               ),
               {
-                id: REPORT, project_id: PROJECT, project_name: 'Example app', status: 'fixing', category: 'bug', severity: 'high', description: 'The Save button on the settings page does nothing.',
-                summary: 'Save on Settings fails without a message', created_at: AT, screenshot_url: null,
+                id: REPORT, project_id: PROJECT, project_name: 'Example app', status: 'fixing', category: 'bug', severity: 'high', description: EXAMPLE_TEXT,
+                summary: EXAMPLE_TITLE, created_at: AT, screenshot_url: null,
                 fix_attempts: [{ id: FIX, status: 'completed', agent: 'claude_code', pr_url: 'https://github.com/example/example-app/pull/1', pr_number: 1, branch: 'fix/settings-save', commit_sha: SHA }],
               },
             ),
@@ -2842,7 +2854,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 AGENT_NOTICE_FIELDS,
               ),
               {
-                report_id: REPORT, project_id: PROJECT, status: 'classified', severity: 'high', category: 'bug', component: 'SettingsPage', summary: 'Save on Settings fails without a message',
+                report_id: REPORT, project_id: PROJECT, status: 'classified', severity: 'high', category: 'bug', component: 'SettingsPage', summary: EXAMPLE_TITLE,
                 fix_prompt: '# Fix this Mushi report: …', ai_addressed_text: null, risky_command_text: null, agent_file_text: null, root_cause: 'The click handler is never bound.', suggested_fix: null,
                 reproduction_steps: ['Open Settings', 'Press Save'], bug_ontology_tags: [], inventory_action: null, relevant_files: [],
               },
@@ -3353,7 +3365,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         post: {
           summary: 'Rewrite the tests that failed',
           description:
-            'Rewrites up to five generated tests that failed in the last day and were not improved before, and answers when it is done. Each rewrite is a new test that needs the same approval as the one it replaces. It uses the app’s own AI key. A project can run it 6 times a day, and new tests count toward its daily limit for generated tests. Not for viewers.',
+            'Rewrites up to five generated tests that failed in the last day and were not improved before, and answers when done. Each rewrite is a new test that needs the same approval as the old one. It uses the app’s own AI key. 6 runs a day per project; new tests count toward its daily limit for generated tests. Not for viewers.',
           operationId: 'improveFailedTests',
           tags: ['tests'],
           security: MCP_WRITE,
@@ -3658,7 +3670,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 deploys: [
                   {
                     commit: SHA, at: AT, ok: true, version: '1.4.0', workflow: 'Deploy', runUrl: null, prNumber: 1, prUrl: 'https://github.com/example/example-app/pull/1',
-                    fixes: [{ reportId: REPORT, title: 'Save on Settings fails without a message', state: 'live', prNumber: 1, prUrl: 'https://github.com/example/example-app/pull/1', at: AT }],
+                    fixes: [{ reportId: REPORT, title: EXAMPLE_TITLE, state: 'live', prNumber: 1, prUrl: 'https://github.com/example/example-app/pull/1', at: AT }],
                     moreFixes: 0,
                   },
                 ],
@@ -3682,7 +3694,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         post: {
           summary: 'Voice intake — transcript or audio → report (+ draft-PR confirmation gate)',
           description:
-            'Send exactly one of transcript, audio_path (from /upload-url) or audio_base64 with mime (8 MB at most). Voice intake must be on for the project. Audio is transcribed with the project’s OpenAI key. The request becomes a report; if it asks for a fix, the session waits in awaiting_confirm with a one-time token that works for 10 minutes, and nothing starts until /confirm. Requests to merge, deploy or delete are refused, in English and Japanese. Note that the answer is under `session`, not `data`.',
+            'Send exactly one of transcript, audio_path (from /upload-url) or audio_base64 with mime (8 MB at most). Voice intake must be on for the project. Audio is transcribed with the project’s OpenAI key. The request becomes a report; if it asks for a fix, the session waits in awaiting_confirm with a one-time token that works for 10 minutes. Requests to merge, deploy or delete are refused. The answer is under `session`, not `data`.',
           operationId: 'voiceIntake',
           tags: ['voice'],
           security: VOICE_WRITE,
@@ -3959,7 +3971,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'The key can only send ops events. Save it now: it is not shown again. Console session only, not for viewers.',
           operationId: 'mintOpsKey',
           tags: ['ops'],
-          security: [{ bearerAuth: [] }],
+          security: [SIGNED_IN],
           parameters: [P('ProjectId')],
           responses: {
             '201': ok('The key', S('MintedKey'), { id: OTHER, key: 'YOUR_OPS_KEY', prefix: 'YOUR_OPS', scopes: ['ops:write'], label: 'ops' }),
@@ -4048,9 +4060,9 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'By endpoint. A browser has one endpoint for all accounts on it, so this says whose notices it gets.',
           operationId: 'pushDevices',
           tags: ['push'],
-          security: [{ bearerAuth: [] }],
+          security: [SIGNED_IN],
           responses: {
-            '200': answer('The devices', obj({ ok: YES, endpoints: list(URI) }), { ok: true, endpoints: ['https://fcm.googleapis.com/fcm/send/example'] }),
+            '200': answer('The devices', obj({ ok: YES, endpoints: list(URI) }), { ok: true, endpoints: [EXAMPLE_PUSH] }),
             ...SESSION,
           },
         },
@@ -4060,7 +4072,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             'Send what the browser’s PushSubscription gives you. The endpoint host must be a known push service (fcm.googleapis.com, *.push.services.mozilla.com, *.push.apple.com, *.notify.windows.com); anything else is refused. Sending the same endpoint again updates it.',
           operationId: 'pushSubscribe',
           tags: ['push'],
-          security: [{ bearerAuth: [] }],
+          security: [SIGNED_IN],
           requestBody: body(
             obj(
               {
@@ -4075,12 +4087,12 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 userAgent: { type: 'string', deprecated: true, description: 'Not read. Send user_agent.' },
               },
             ),
-            { endpoint: 'https://fcm.googleapis.com/fcm/send/example', keys: { p256dh: 'YOUR_P256DH_KEY', auth: 'YOUR_AUTH_SECRET' } },
+            { endpoint: EXAMPLE_PUSH, keys: { p256dh: 'YOUR_P256DH_KEY', auth: 'YOUR_AUTH_SECRET' } },
           ),
           responses: {
             '200': answer('Registered', obj({ ok: YES, subscription: S('PushSubscriptionRow') }), {
               ok: true,
-              subscription: { id: OTHER, endpoint: 'https://fcm.googleapis.com/fcm/send/example', created_at: AT },
+              subscription: { id: OTHER, endpoint: EXAMPLE_PUSH, created_at: AT },
             }),
             '400': fail('INVALID_JSON, or VALIDATION_ERROR: a bad key length or an unknown push service.'),
             ...SESSION,
@@ -4091,8 +4103,8 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Send `endpoint` for one device, or `all: true` for every device of yours. Safe to repeat: `removed` is 0 when nothing was registered.',
           operationId: 'pushUnsubscribe',
           tags: ['push'],
-          security: [{ bearerAuth: [] }],
-          requestBody: body(obj({}, { endpoint: URI, all: YES }), { endpoint: 'https://fcm.googleapis.com/fcm/send/example' }),
+          security: [SIGNED_IN],
+          requestBody: body(obj({}, { endpoint: URI, all: YES }), { endpoint: EXAMPLE_PUSH }),
           responses: {
             '200': answer('Unregistered', obj({ ok: YES, removed: INT }), { ok: true, removed: 1 }),
             '400': fail('INVALID_JSON or VALIDATION_ERROR.'),
@@ -4107,7 +4119,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             'Rate limited to 5 per minute per user; a 429 carries Retry-After. A subscription the push service reports as gone (404/410) is deleted rather than retried.',
           operationId: 'pushTest',
           tags: ['push'],
-          security: [{ bearerAuth: [] }],
+          security: [SIGNED_IN],
           responses: {
             '200': answer('Sent to at least one device', obj({ ok: YES, sent: INT, failed: INT }), { ok: true, sent: 1, failed: 0 }),
             ...SESSION,
@@ -4125,7 +4137,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Send `/start CODE` to the project’s bot from the chat you want to connect.',
           operationId: 'telegramBindCode',
           tags: ['telegram'],
-          security: [{ bearerAuth: [] }],
+          security: [SIGNED_IN],
           parameters: [P('ProjectHeader')],
           responses: { '200': ok('The code', obj({ code: STR, expires_at: TIME }), { code: 'ABC123', expires_at: LATER }), ...PROJECT_SESSION },
         },
@@ -4136,7 +4148,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Save the bot token in the project’s settings first.',
           operationId: 'telegramSetup',
           tags: ['telegram'],
-          security: [{ bearerAuth: [] }],
+          security: [SIGNED_IN],
           parameters: [P('ProjectHeader')],
           responses: {
             '200': ok('Registered', obj({ webhook_url: STR }), { webhook_url: 'https://example.com/functions/v1/telegram-webhook' }),
@@ -4152,7 +4164,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'Use it to see which setup step is missing. The token itself is never returned.',
           operationId: 'telegramStatus',
           tags: ['telegram'],
-          security: [{ bearerAuth: [] }],
+          security: [SIGNED_IN],
           parameters: [P('ProjectHeader')],
           responses: {
             '200': ok(
@@ -4170,7 +4182,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description: 'The chat can no longer file reports here. `removed` is 0 when it was not connected.',
           operationId: 'telegramUnbind',
           tags: ['telegram'],
-          security: [{ bearerAuth: [] }],
+          security: [SIGNED_IN],
           parameters: [{ name: 'chatId', in: 'path', required: true, description: 'chat_id from the status answer.', schema: STR }, P('ProjectHeader')],
           responses: { '200': ok('Disconnected', obj({ removed: INT }), { removed: 1 }), ...PROJECT_SESSION },
         },
@@ -4245,7 +4257,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             'Send grant_type=refresh_token with a refresh token to get a new console session, and use the new refresh token from then on. Send no grant_type, with the session token in Authorization, to check whether that session is still good. 30 a minute per address. The answers have no ok/data wrapper.',
           operationId: 'authToken',
           tags: ['auth'],
-          security: [{}, { bearerAuth: [] }],
+          security: [{}, SIGNED_IN],
           requestBody: body(obj({}, { grant_type: oneOfText('refresh_token'), refresh_token: STR }), { grant_type: 'refresh_token', refresh_token: 'YOUR_REFRESH_TOKEN' }, false),
           responses: {
             '200': answer(

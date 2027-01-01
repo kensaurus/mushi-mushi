@@ -20,6 +20,7 @@ import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { PROMISE_SERIES_PREFIX } from '../_shared/promise-series.ts'
 import { hasNewSince, splitSeries, type SeriesRow } from '../_shared/anomaly-series.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 
 // ─── Statistical helpers ──────────────────────────────────────────────────────
 
@@ -88,7 +89,7 @@ async function analyzeProject(
     .order('created_at', { ascending: false })
   // Without the earlier finds the same jump would be raised again: leave it to the next scan.
   if (foundError) {
-    console.error('[anomaly-detector] earlier finds could not be read', { projectId, error: foundError.message })
+    console.error('[anomaly-detector] earlier finds could not be read', { projectId, error: errorForLog(foundError) })
     return []
   }
 

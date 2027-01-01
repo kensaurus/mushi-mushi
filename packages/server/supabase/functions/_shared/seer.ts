@@ -14,6 +14,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('seer')
 
@@ -131,7 +132,7 @@ export async function applySeerAnalysis(
       .update({ sentry_seer_analysis: payload })
       .eq('id', m.id)
     if (error) {
-      log.warn('seer update failed', { reportId: m.id, error: error.message })
+      log.warn('seer update failed', { reportId: m.id, error: errorForLog(error) })
     } else {
       updated++
     }
