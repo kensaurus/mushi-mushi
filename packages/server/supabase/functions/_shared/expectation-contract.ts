@@ -19,9 +19,9 @@
  *                 (the ledger phase of ADR 0124 waits for 2 weeks of data).
  *
  * The time counts what a person can read: lockfiles and other generated files are left out. A
- * library update (version lines and their lockfile, nothing else) is about 10 minutes, also when it
- * is high risk or held: there are only the version lines to read. It stays high risk, because a
- * new version runs new code.
+ * library update (version lines, their lockfile, and the tests and documents beside them) is about
+ * 10 minutes unless its own lines ask for more, also when it is high risk or held. It stays high
+ * risk, because a new version runs new code.
  *
  * Two rules against rubber-stamping (automation bias; Parasuraman & Manzey
  * 2010): a high-risk change never gets "about 2 minutes", and neither does a
@@ -172,26 +172,38 @@ export function changeTypeOf(files: ReadonlyArray<{ filename: string; lines: num
 }
 
 const MANIFEST_FILE = /(^|\/)(package\.json|pnpm-workspace\.yaml)$/i
-/** One `name: version` line of a manifest; the name is captured. Anything else (a script, a setting, a git address) is not one. */
-const VERSION_LINE = /^[+-]\s*["']?([@\w./>-]+)["']?\s*:\s*["']?[\^~<>= ]*\d+\.\d[\w.+-]*["']?,?\s*$/
+/**
+ * One `name: version` line of a manifest; the name is captured. Versions and ranges only: a script, a
+ * setting, another package's name or an address is not one.
+ */
+const VERSION_LINE = /^[+-]\s*["']?([^"':\s][^"':]*)["']?\s*:\s*["']?[\^~<>=]*\s*\d+\.\d[\w.+-]*(?:\s+[\^~<>=]*\s*\d[\w.+-]*)*["']?,?\s*$/
+/** `minimatch@>=7.0.0 <11.0.10` is an override for a range; the package's name is captured. */
+const RANGE_KEY = /^(.+?)@[\^~<>=\d].*$/
 
 /**
- * Only versions changed: every file is a manifest whose changed lines move a version that was there
- * before, or a lockfile. A package the app did not have is not an update, and a manifest nobody saw
- * the diff of is not known to be one.
+ * A library update: every file is a manifest whose changed lines move versions, a lockfile, a test
+ * or a document, so nothing else of what the app runs changed. An override for a range moves a
+ * package the app already has, so a new one is an update; a new plain entry may be a new package
+ * and is not. Neither is a manifest nobody saw the diff of.
  */
 function isVersionUpdate(files: ReadonlyArray<{ filename: string; patch: string | null }>): boolean {
-  const manifests = files.filter((f) => !LOCK_FILE.test(f.filename))
-  return files.length > 0 && manifests.every((f) => {
+  const beside = (f: string) => LOCK_FILE.test(f) || kindOf(f) === 'test_only' || kindOf(f) === 'docs'
+  const manifests = files.filter((f) => !beside(f.filename))
+  if (manifests.length === 0) return files.some((f) => LOCK_FILE.test(f.filename))
+  return manifests.every((f) => {
     if (!MANIFEST_FILE.test(f.filename) || !f.patch) return false
-    const names = { '+': new Set<string>(), '-': new Set<string>() }
+    const moved = { '+': new Set<string>(), '-': new Set<string>() }
+    const added: string[] = []
     for (const line of f.patch.split('\n')) {
-      if (!/^[+-]/.test(line) || /^(\+\+\+|---)/.test(line)) continue
-      const name = VERSION_LINE.exec(line)?.[1]
-      if (!name) return false
-      names[line[0] as '+' | '-'].add(name)
+      // Not a change, a file header, an empty line or a comment.
+      if (!/^[+-]/.test(line) || /^(\+\+\+|---)/.test(line) || /^[+-]\s*(#.*)?$/.test(line)) continue
+      const key = VERSION_LINE.exec(line)?.[1]
+      if (!key) return false
+      const range = RANGE_KEY.exec(key)
+      moved[line[0] as '+' | '-'].add(range?.[1] ?? key)
+      if (line[0] === '+' && !range) added.push(key)
     }
-    return names['+'].size > 0 && [...names['+']].every((n) => names['-'].has(n))
+    return moved['+'].size > 0 && added.every((n) => moved['-'].has(n)) && [...moved['-']].every((n) => moved['+'].has(n))
   })
 }
 
