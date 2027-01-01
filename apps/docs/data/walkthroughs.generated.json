@@ -40,34 +40,34 @@
     "id": "bug-to-fix",
     "title": "From a bug report to a merged fix",
     "summary": "A real bug from Mushi Mushi’s own console: the plain-English diagnosis, the pull request that fixed it, and the fix prompt for your editor.",
-    "video": "/walkthroughs/bug-to-fix.mp4?v=e3e10d05d6",
-    "poster": "/walkthroughs/bug-to-fix.jpg?v=b06b485786",
+    "video": "/walkthroughs/bug-to-fix.mp4?v=8d7ef3a9c5",
+    "poster": "/walkthroughs/bug-to-fix.jpg?v=41edee37f2",
     "width": 1600,
     "height": 1000,
-    "duration": 42.52,
+    "duration": 43.49,
     "chapters": [
       {
-        "t": 3.06,
+        "t": 3.08,
         "title": "Read the bug in plain English",
         "detail": "One line says what is wrong: the switcher says “All apps”, the page shows only one."
       },
       {
-        "t": 7.79,
+        "t": 7.81,
         "title": "See why it broke",
         "detail": "The diagnosis names the cause. It read 5 files of the repo to get there."
       },
       {
-        "t": 13.7,
+        "t": 14.65,
         "title": "See how to fix it, and how to check",
         "detail": "A suggested fix, then the steps that show the bug."
       },
       {
-        "t": 24.58,
+        "t": 25.07,
         "title": "Let an agent open the pull request",
         "detail": "A fix agent wrote this one: 4 files, 53 lines, merged. The pull request is public."
       },
       {
-        "t": 31.89,
+        "t": 32.76,
         "title": "Or hand the fix to your own AI editor",
         "detail": "Every open bug has a fix prompt to copy. This is the public sample: try it without an account."
       }
@@ -77,29 +77,29 @@
     "id": "connect-editor",
     "title": "Connect your AI editor",
     "summary": "Pick your editor, add Mushi Mushi, then ask it to fix the latest bug.",
-    "video": "/walkthroughs/connect-editor.mp4?v=8c5ef12624",
-    "poster": "/walkthroughs/connect-editor.jpg?v=da4061c59b",
+    "video": "/walkthroughs/connect-editor.mp4?v=f89ac0c0af",
+    "poster": "/walkthroughs/connect-editor.jpg?v=04835acd9e",
     "width": 1600,
     "height": 1000,
-    "duration": 30.07,
+    "duration": 29.9,
     "chapters": [
       {
-        "t": 3.07,
+        "t": 3.09,
         "title": "Pick the editor you use",
         "detail": "Cursor, VS Code and Claude Code are first. Eight more are under Other editors."
       },
       {
-        "t": 10.35,
+        "t": 10.4,
         "title": "Add Mushi Mushi to it",
         "detail": "For Claude Code it is one terminal command. Then you sign in from Claude Code. There is no key to copy."
       },
       {
-        "t": 15.45,
+        "t": 15.55,
         "title": "Then ask your editor for the fix",
         "detail": "“Get the latest Mushi Mushi bug and fix it.” Your editor reads the diagnosis and the fix prompt for you."
       },
       {
-        "t": 19.48,
+        "t": 19.58,
         "title": "Prefer the terminal? Use the CLI",
         "detail": "Three commands to copy: install it, log in, and connect your editor."
       }
@@ -109,31 +109,31 @@
     "id": "fixes-queue",
     "title": "Every repair in one list",
     "summary": "The Fixes page shows what needs you, what is live, and the pull request behind each fix.",
-    "video": "/walkthroughs/fixes-queue.mp4?v=019f134a0e",
-    "poster": "/walkthroughs/fixes-queue.jpg?v=e53952a710",
+    "video": "/walkthroughs/fixes-queue.mp4?v=07275d498d",
+    "poster": "/walkthroughs/fixes-queue.jpg?v=476d0da2cc",
     "width": 1600,
     "height": 1000,
-    "duration": 27.38,
+    "duration": 28.54,
     "chapters": [
       {
-        "t": 3.07,
-        "title": "The note says where things stand",
-        "detail": "Read one line, and you know if anything needs you."
+        "t": 3.1,
+        "title": "One line says where your bugs are",
+        "detail": "Open, being fixed, live, confirmed. Each number opens its list."
       },
       {
-        "t": 7.78,
+        "t": 7.84,
         "title": "What needs you is on top",
         "detail": "A fix that waits for your decision shows here. Today there is none."
       },
       {
-        "t": 12.48,
+        "t": 12.6,
         "title": "Below it, the bugs a fix shipped for",
         "detail": "Each row says what was wrong and how long ago the fix went live."
       },
       {
-        "t": 17.37,
+        "t": 17.54,
         "title": "The pull request is beside the list",
-        "detail": "The line shows how far the bug got. Below it are the pull request and the day it merged."
+        "detail": "The picture shows how far the bug got. Below it are the pull request and the full report."
       }
     ]
   },
@@ -141,29 +141,29 @@
     "id": "connect-tools",
     "title": "Connect the tools you already use",
     "summary": "GitHub for fix pull requests, Slack, Discord or Teams for alerts, Sentry for errors: one Integrations page.",
-    "video": "/walkthroughs/connect-tools.mp4?v=e87f378502",
-    "poster": "/walkthroughs/connect-tools.jpg?v=5d9576c8e8",
+    "video": "/walkthroughs/connect-tools.mp4?v=fbea29441f",
+    "poster": "/walkthroughs/connect-tools.jpg?v=44ac91a467",
     "width": 1600,
     "height": 1000,
-    "duration": 28.21,
+    "duration": 28.84,
     "chapters": [
       {
-        "t": 3.07,
+        "t": 3.08,
         "title": "GitHub is the one Mushi Mushi needs",
-        "detail": "Fixes arrive as pull requests on your repo. The row says if the link works and when it was checked."
+        "detail": "Fixes arrive as pull requests on your repo. The green bars are the last checks: this link works."
       },
       {
-        "t": 7.97,
+        "t": 8.01,
         "title": "Get alerts where you already are",
         "detail": "Slack, Discord or Teams. One channel is enough."
       },
       {
-        "t": 12.28,
+        "t": 12.34,
         "title": "Bring in the errors you already catch",
         "detail": "Errors from Sentry arrive in the same list as your bugs."
       },
       {
-        "t": 17.18,
+        "t": 18.19,
         "title": "Choose which events send an alert",
         "detail": "A new bug, a fix that opened, a fix that merged. Each event that is on goes to every connected channel."
       }
@@ -201,38 +201,6 @@
       }
     ]
   },
-  "free-check": {
-    "id": "free-check",
-    "title": "Check your live app free",
-    "summary": "Type your live address on the home page and press one button. No sign-up, nothing to install.",
-    "video": "/walkthroughs/free-check.mp4?v=2ced1859d8",
-    "poster": "/walkthroughs/free-check.jpg?v=7f4f12ae35",
-    "width": 1600,
-    "height": 1000,
-    "duration": 30.03,
-    "chapters": [
-      {
-        "t": 0.01,
-        "title": "Type the address of your live app",
-        "detail": "On the Mushi Mushi home page. No sign-up, and nothing to add to your app."
-      },
-      {
-        "t": 7.03,
-        "title": "Press Check my app",
-        "detail": "It opens your public pages the way a first visitor does: dead links, missing images, code anyone can read."
-      },
-      {
-        "t": 11.47,
-        "title": "See what is wrong, most urgent first",
-        "detail": "Each problem says why it matters, in plain words."
-      },
-      {
-        "t": 18.78,
-        "title": "Paste the fix into Lovable, Bolt or your editor",
-        "detail": "Every problem comes with a short prompt. Your AI builder makes the fix."
-      }
-    ]
-  },
   "button-tap-en": {
     "id": "button-tap-en",
     "title": "A user reports a bug from a phone",
@@ -254,5 +222,37 @@
     "height": 1403,
     "duration": 14.81,
     "chapters": []
+  },
+  "home-today": {
+    "id": "home-today",
+    "title": "Your day starts on Home",
+    "summary": "The first line says what to do. Below it: where your bugs are, and whether your app is up.",
+    "video": "/walkthroughs/home-today.mp4?v=2a2c5b8388",
+    "poster": "/walkthroughs/home-today.jpg?v=226276b02c",
+    "width": 1600,
+    "height": 1000,
+    "duration": 30.18,
+    "chapters": [
+      {
+        "t": 3.09,
+        "title": "Read the first line",
+        "detail": "It says the one thing to do first, with its button. Here nothing needs you, so you are done."
+      },
+      {
+        "t": 8.23,
+        "title": "See where your bugs are",
+        "detail": "Open bugs lie in the hole. A flag is a fix that is live. A tree is one that somebody saw work."
+      },
+      {
+        "t": 13.07,
+        "title": "Press a number to open its list",
+        "detail": "Here 2 less serious bugs are open. They can wait. A fix starts when you press Fix."
+      },
+      {
+        "t": 21.6,
+        "title": "Check that your app is up",
+        "detail": "Your site, new bugs, the report button and the tests on your code."
+      }
+    ]
   }
 }
