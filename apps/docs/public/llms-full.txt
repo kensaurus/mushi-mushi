@@ -6441,7 +6441,7 @@ This runs in under 2 seconds. The same vocabulary your team already uses for tri
 - A description grounded in the report and lesson library
 - Test notes (what to verify)
 
-You merge, request changes, or close. The agent does the first pass; you keep the final decision.
+You merge, request changes, or close. The agent does the first pass. The final decision is yours, unless you turn on **Decide for me**.
 
 **Your own AI key** is used first. If it fails, Mushi Mushi's key takes over, unless AI privacy is set to **Keep nothing**.
 
@@ -30095,7 +30095,7 @@ mushi fixes refresh-ci <fixId>
 
 After CI passes (or you've reviewed manually), merge the draft PR without leaving
 Mushi Mushi. This is **user-confirmed**: Mushi Mushi merges only what you merge or queue,
-or what passes [verified merge](/admin/verified-merge) when you turned it on.
+or what passes [verified merge](/admin/verified-merge) or **Decide for me** when you turned one of them on.
 
 ### Where merge appears
 
@@ -37294,7 +37294,18 @@ them. The account that paid longest ago goes next; one that fails its check or i
 its usage cap is skipped. Only ticked accounts pay: when none of them can, the fix
 stops and asks you. You can tick an account only if you may manage its key.
 
-Nothing merges without you, in any setting. Each bug gets one pull request: a new
+**Who merges** does not depend on this setting. It depends on **Decide for me**, a switch in the merge
+queue on [Fixes](/admin/fixes). It is off for a new app, and only an owner or admin can turn it on.
+
+- **Off:** a person merges. Mushi Mushi merges only a fix that somebody merged or queued.
+- **On:** Mushi Mushi merges for you, without asking, when the AI review says merge and the checks pass.
+  It can also close a fix that does not get that far. Changes to the database, sign-in, payments,
+  dependencies, CI or deploy settings [still wait for a person](/concepts/what-mushi-does-in-your-repo#merging-is-a-persons-decision).
+
+One more switch merges without you: **Merge proven fixes automatically**, in
+[Verified merge](/admin/verified-merge#turn-on-automatic-merge). It is off until you turn it on.
+
+Each bug gets one pull request: a new
 try pushes to the same branch (`mushi/fix-` and the first 6 characters of the report
 id). A draft that changes more than 8 files or 400 lines opens no pull request; the
 fix shows a plan to split it into smaller fixes instead.
