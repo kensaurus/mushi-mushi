@@ -96,9 +96,7 @@ export function PipelineFunnel({ stages, selected, onSelect, now }: Props) {
                         <span className={`font-bold ${jam ? 'text-danger-foreground' : words.decide ? 'text-fg' : 'text-fg-secondary'}`}>{words.lead}</span>
                         {words.part ? ` · ${words.part}` : null}
                       </span>
-                    ) : (
-                      <span>flowing</span>
-                    )}
+                    ) : null}
                     {s.oldestAt ? (
                       <span className="tabular-nums" title={`Oldest since ${consoleDate(s.oldestAt, { time: true })}`}>
                         oldest {ageLabel(s.oldestAt, now)}

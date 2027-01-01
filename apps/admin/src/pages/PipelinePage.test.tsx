@@ -247,7 +247,7 @@ describe('PipelinePage', () => {
     // The line goes from the first stage to the last, empty ones too (ADR 0163).
     expect(q('pipeline-funnel')!.querySelectorAll('li').length).toBe(8)
     expect(q('pipeline-stage-train-stuck')).toBeNull()
-    expect(q('pipeline-stage-train')!.textContent).toContain('flowing')
+    expect(q('pipeline-stage-train')!.textContent).not.toContain('flowing')
   })
 
   it('lists every stuck group by default, once, biggest first, and one stage after a click', async () => {
@@ -836,6 +836,27 @@ describe('PipelinePage round-3 review (2026-11-19)', () => {
     expect(q('pipeline-openers')!.querySelector('summary')!.textContent).not.toContain(' · none')
     // r8 #5: the unit (apps) and the window (24 h) are in the line, never bare "server 0 · local 0".
     expect(q('pipeline-openers')!.querySelector('summary')!.textContent).toContain('Apps that opened a fix, last 24 hours: server ')
+  })
+
+  it('says a safety stop is why nothing opens fixes, and leads to its Reset', async () => {
+    const d = state.data as PipelineData
+    for (const s of d.stages) Object.assign(s, { groups: [], count: 0, stuck: 0 })
+    const triaged = d.stages.find((s) => s.id === 'triaged')!
+    Object.assign(triaged, { count: 3, groups: [{ id: 'no_fix', stage: 'triaged', tone: 'moving', label: '3 reports: triaged, waiting for a fix', count: 3, oldestAt: '2026-10-26T00:00:00Z', actions: [], settings: null, items: [], ages: [3, 0, 0, 0] }] })
+    const stop = { id: 's1', scope: 'project', cause: 'failure_streak', message: '', tripped_at: '2026-10-25T00:00:00Z', reset_at: null, reset_reason: null }
+    Object.assign(d, { stops: [stop] })
+    await render()
+    expect(document.body.textContent).toContain('A safety stop has paused automatic fixes, so nothing opens one.')
+    expect(q('pipeline-top-paused')!.textContent).toContain('See why and reset')
+    expect(q('pipeline-top-workers')).toBeNull()
+  })
+
+  it('does not blame a stop that leaves other workers running, or one already reset', async () => {
+    const d = state.data as PipelineData
+    const stop = { id: 's1', scope: 'cloud', cause: 'failure_streak', message: '', tripped_at: '2026-10-25T00:00:00Z', reset_at: null, reset_reason: null }
+    Object.assign(d, { stops: [stop, { ...stop, id: 's2', scope: 'project', reset_at: '2026-10-26T00:00:00Z' }] })
+    await render()
+    expect(document.body.textContent).not.toContain('A safety stop has paused')
   })
 
   it('on This app, the Workers tab count reads the same app-scoped response as the tab body', async () => {
