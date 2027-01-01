@@ -165,9 +165,17 @@ describe('a fix', () => {
     m.refuse = '/dispatch'
     await open()
     await press(foot(), 'Fix it')
+    const note = () => document.querySelector<HTMLTextAreaElement>('[data-testid="dispatch-instructions"]')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note(), 'Keep the public API')
+      note()!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
     await press(dialog(), 'Start a fix')
     expect(m.sent.map((s) => s.path)).toEqual(['/v1/admin/fixes/dispatch'])
     expect(pane.onDecided).not.toHaveBeenCalled()
+    // The note can be 8,000 characters long: it stays for another try, with the reason.
+    expect(note()?.value).toBe('Keep the public API')
+    expect(m.toasts).toEqual(['error: Fix not started'])
   })
 
   it('refused after the person went on, it says so', async () => {

@@ -230,13 +230,14 @@ describe('AgentVerdictChoices', () => {
 
   it('a refused close keeps the dialog and how it was fixed', async () => {
     state.patchError = 'The audit log did not answer.'
-    await render('already_fixed')
+    const done = await render('already_fixed')
     await click(q('fixes-queue-decide-fixed'))
     await type(q('fixed-how') as HTMLInputElement, 'Fixed by hand in #44')
     await click([...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary') && b.closest('[role="dialog"]'))!)
     expect(state.calls.some((c) => c.method === 'PATCH')).toBe(true)
     expect(state.errors.join(' ')).toContain('The audit log did not answer.')
     expect((q('fixed-how') as HTMLInputElement).value).toBe('Fixed by hand in #44')
+    expect(done).not.toHaveBeenCalled()
   })
 
   it('no answer box where an answer cannot move the fix on (already fixed, wrong repo)', async () => {

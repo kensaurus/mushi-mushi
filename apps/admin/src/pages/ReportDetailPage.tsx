@@ -639,11 +639,6 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
   // retry) goes to the repo chosen in the triage bar's Repo select.
   const repoChoice = useDispatchTargetRepo(report.project_id, report.sentry_release)
   const { dispatchTargetRepoId } = repoChoice
-  const here = useRef(true)
-  useEffect(() => {
-    here.current = true
-    return () => { here.current = false }
-  }, [])
   const dispatch = useCallback(
     async (input?: { instructions?: string; cursorKeyId?: string }) => {
       const started = await dispatchFix({
@@ -652,11 +647,11 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
         ...(input?.cursorKeyId ? { cursorKeyId: input.cursorKeyId } : {}),
       })
       if (started.ok) onDecided({ kind: 'fix', dispatchId: started.dispatchId })
-      // The page shows a refusal itself, but not to a person who is on another bug by now, and on a phone
-      // it stands far below the button that was pressed.
-      else if (!here.current || phone) toast.error('Fix not started', started.error)
+      // The page shows a refusal itself, but under the dialog, which stays open with what was typed.
+      else toast.error('Fix not started', started.error)
+      return started.ok
     },
-    [dispatchFix, dispatchTargetRepoId, onDecided, phone, toast],
+    [dispatchFix, dispatchTargetRepoId, onDecided, toast],
   )
   // One comment subscription for the page: the recommendation's count and the
   // triage thread below read the same fetch + realtime channel (REPORT C).

@@ -78,7 +78,9 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
   const proof = useVerifyItsYou()
 
   const load = useCallback(async () => {
-    setView(await loadPipelineFix(fixId))
+    // A failed read keeps what is shown, and the dialog over it.
+    const next = await loadPipelineFix(fixId)
+    if (next) setView(next)
   }, [fixId])
 
   useEffect(() => {
