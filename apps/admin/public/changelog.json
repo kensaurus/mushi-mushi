@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2027-01-01-stopped-trying-needs-you",
+      "date": "2027-01-01",
+      "title": "A bug Mushi Mushi stopped trying to fix needs you",
+      "summary": "Its pull request was closed and nothing will try again. Such a bug sat unseen under Diagnosed. Now it stands in \"Needs you\": try the fix again, or close the bug.",
+      "upgrade": {
+        "change": "A bug moves to \"Needs you\" when its last pull request was closed without merging and its automatic tries are used up, or three days have passed. A bug in the queue, or one whose fix shipped in another pull request, stays out.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off. Close the bug or start a new fix, and it leaves the list. Phone notices about it follow your switch \"A fix is stuck\"."
+      }
+    },
+    {
       "id": "2027-01-01-bugs-and-updates-apart",
       "date": "2027-01-01",
       "title": "All apps counts bugs and library updates apart",
