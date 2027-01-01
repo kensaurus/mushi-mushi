@@ -71,6 +71,23 @@ async function countAudit(
   return res.count ?? 0
 }
 
+/**
+ * True when a Sentry delivery filed a report in this app, whichever app's address it came in on
+ * (public.ts routes it with guardSentryDelivery). Reports Mushi fetched itself (`poll`, `import`)
+ * prove nothing about the webhook.
+ */
+async function sentryDeliveryFiledReport(db: SupabaseClient, projectId: string): Promise<boolean> {
+  const res = await db
+    .from('reports')
+    .select('id')
+    .eq('project_id', projectId)
+    .eq('custom_metadata->>source', 'sentry_webhook')
+    .eq('custom_metadata->>intake', 'webhook')
+    .limit(1)
+  if (res.error) throw new Error(`reports from Sentry deliveries: ${res.error.message}`)
+  return ((res.data ?? []) as unknown[]).length > 0
+}
+
 async function firstHealthRow(db: SupabaseClient, projectId: string, kind: string): Promise<string | null> {
   const res = await db
     .from('integration_health_history')
@@ -164,7 +181,8 @@ async function collectFindings(
       countAudit(db, projectId, i.source, 'accepted'),
       countAudit(db, projectId, i.source, 'rejected_signature'),
     ])
-    states.push({ source: i.source, configuredSince, accepted, rejectedSignature })
+    const filedFromDelivery = i.source === 'sentry' && accepted === 0 && (await sentryDeliveryFiledReport(db, projectId))
+    states.push({ source: i.source, configuredSince, accepted, rejectedSignature, filedFromDelivery })
   }
   findings.push(...detectWebhookNeverDelivered(states, deps.nowMs))
 
