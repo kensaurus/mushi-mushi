@@ -127,7 +127,7 @@ export function agentSaysFixed(state: Pick<BugState, 'agent_verdict' | 'close_of
 
 /**
  * A Needs-you row says what kind of decision it is, not "Needs you" again under the "Needs you"
- * heading (lead review 2026-12-06): the agent asked a question, stopped without one, thinks it is already fixed, or
+ * heading (lead review 2026-12-06): the agent asked a question, stopped without one ("Your call", as on Bugs), thinks it is already fixed, or
  * found no code bug. Other rows keep the server's state label.
  *
  * @internal `queueLook` is what the screens use; exported for its test.
@@ -141,6 +141,6 @@ export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'line' |
   if (state.sentry_quiet) return state.sentry_quiet.state === 'resolved' ? 'Resolved in Sentry' : 'Archived in Sentry'
   // The agent's notes say the default branch already has it (bug-state close_offered): a close to confirm, not a question (F10).
   if (agentSaysFixed(state)) return 'Maybe fixed'
-  if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return agentQuestion(state) ? 'Question' : 'Agent stopped'
+  if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return agentQuestion(state) ? 'Question' : 'Your call'
   return 'No code bug'
 }
