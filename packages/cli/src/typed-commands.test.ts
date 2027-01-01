@@ -21,6 +21,8 @@ const COMMANDS = new Set(sources.flatMap((s) => [...s.code.matchAll(/\bprogram\s
 /** The name of the command, not something to type: markers that are matched or stored, credits, and the shell completion of an installed `mushi`. */
 const NOT_TYPED = [
   /^agent-notes\.ts:.*mushi:start/,
+  // RULES_BEFORE_MARKERS: the old text an old file is recognised by. It never changes.
+  /^agent-notes\.ts:.*`mushi sync-lessons`/,
   /^completion\.ts:/,
   /^commands\/completion-cli\.ts:/,
   /^connect\.ts:.*added by mushi connect/,
