@@ -192,6 +192,20 @@ async function githubBehindBy(token: string, ref: GithubRepoRef, base: string, h
   return body.behind_by ?? 0
 }
 
+/** Whether `head` already contains `base`. Null when the compare call fails. */
+async function githubContainsBase(token: string, ref: GithubRepoRef, base: string, head: string): Promise<boolean | null> {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${ref.owner}/${ref.repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, {
+      headers: { ...GH_HEADERS, Authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) return null
+    const body = (await res.json()) as { behind_by?: number }
+    return typeof body.behind_by === 'number' ? body.behind_by === 0 : null
+  } catch {
+    return null
+  }
+}
+
 async function gh(token: string, method: string, path: string, body?: unknown): Promise<Response> {
   return await fetch(`https://api.github.com${path}`, {
     method,
@@ -207,6 +221,7 @@ const trainDeps: NonNullable<MergeQueueDeps['train']> = {
     if (!res.ok) return null
     return ((await res.json()) as { object?: { sha?: string } }).object?.sha ?? null
   },
+  containsBase: githubContainsBase,
   createBranch: async (token, ref, branch, sha) => (await gh(token, 'POST', `/repos/${ref.owner}/${ref.repo}/git/refs`, { ref: `refs/heads/${branch}`, sha })).status === 201,
   mergeInto: async (token, ref, branch, head, message) => {
     // GitHub's merge endpoint merges a commit into a branch server-side.

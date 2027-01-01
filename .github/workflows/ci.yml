@@ -692,6 +692,7 @@ jobs:
           MUSHI_ADMIN_BROWSER_TESTS: '1'
         run: |
           pnpm exec playwright install chromium
+          node --test scripts/page-layout/phone.test.mjs
           pnpm check:page-layout
           pnpm --filter @mushi-mushi/admin exec vitest run src/components/charts/chartAxisAlignment.browser.test.tsx src/pages/AuditPage.phone.browser.test.tsx src/components/ui/tap.phone.browser.test.tsx
 

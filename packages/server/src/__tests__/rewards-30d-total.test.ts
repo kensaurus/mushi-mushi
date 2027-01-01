@@ -372,3 +372,53 @@ describe('one app chosen: its own testers, points and events (BL-217)', () => {
     })
   })
 })
+
+describe('one app chosen: quests counted for that app (BL-217)', () => {
+  const OTHER_APP = 'b0000000-0000-4000-8000-000000000002'
+  const OTHER_ORG = 'a0000000-0000-4000-8000-000000000009'
+  const FOREIGN = 'b0000000-0000-4000-8000-000000000009'
+  const quest = (id: string, project: string | null, org = ORG, enabled = true): Row => ({
+    id, organization_id: org, project_id: project, name: id, enabled, steps: [], completion_points: 1,
+  })
+  const as = async (project?: string) => {
+    const res = await app.request('/v1/admin/rewards/stats', {
+      headers: { 'X-Mushi-Org-Id': ORG, ...(project ? { 'X-Mushi-Project-Id': project } : {}) },
+    })
+    return ((await res.json()) as { data: Record<string, any> }).data
+  }
+  const setup = () => {
+    db = makeFakeDb({
+      organizations: [{ id: ORG, name: 'Team' }, { id: OTHER_ORG, name: 'Strangers' }],
+      organization_members: [{ organization_id: ORG, user_id: USER, role: 'owner' }],
+      projects: [
+        { id: PROJECT, organization_id: ORG, name: 'App' },
+        { id: OTHER_APP, organization_id: ORG, name: 'Second' },
+        { id: FOREIGN, organization_id: OTHER_ORG, name: 'Theirs' },
+      ],
+      project_settings: [{ project_id: PROJECT, rewards_enabled: true }],
+      reward_quests: [
+        quest('q-app', PROJECT),
+        quest('q-team', null),
+        quest('q-other', OTHER_APP),
+        quest('q-off', PROJECT, ORG, false),
+        quest('q-foreign', FOREIGN, OTHER_ORG),
+      ],
+    })
+  }
+
+  it('counts the open app and team-wide quests, not another app or another team', async () => {
+    setup()
+    expect((await as(PROJECT)).enabledQuestsCount).toBe(2)
+    expect((await as(OTHER_APP)).enabledQuestsCount).toBe(2)
+  })
+
+  it('counts the whole team with no app chosen', async () => {
+    setup()
+    expect((await as()).enabledQuestsCount).toBe(3)
+  })
+
+  it("does not count another team's app", async () => {
+    setup()
+    expect(await as(FOREIGN)).toMatchObject({ countedProjectId: null, enabledQuestsCount: 3 })
+  })
+})

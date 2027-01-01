@@ -144,3 +144,17 @@ check as the members' code: the train was closed and its only member blocked.
   because `detail` is rewritten on every tick (migration 20261112110000).
 - Checks from another CI, with no Actions run in their details URL, cannot be
   re-run this way; such a train is judged as before.
+
+## Amendment 2027-01-01: a train of one that tested what had already passed
+
+A train can fail for a reason outside its members. Halving it then ended with
+one innocent pull request held as "failed alone" (BL-212).
+
+- A train of one clears its member only when the train tested the same
+  content: the pull request already contains the newest commit of the base
+  branch, and every check that failed on the train ran and passed on its own
+  commit. Green checks on its own commit are not enough, because a pull request
+  that breaks together with today's base is green there too.
+- That commit rides again after a new commit in the pull request or on the base
+  branch. Until then it stays queued, and the train's detail says why.
+- When GitHub cannot answer the comparison, the pull request is held as before.

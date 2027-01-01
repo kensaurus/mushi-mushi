@@ -2,9 +2,13 @@
 /**
  * sync-host-identity-secret.mjs
  *
- * Operator helper: mint/read identity secret status and print the env block
- * for a host edge function. Never logs the secret unless you redirect stdout
- * locally — do not run in CI logs.
+ * Operator helper: read whether an app has an identity secret, or mint a new one
+ * (--rotate) and print it with the place that app reads it from. The new secret
+ * goes to stdout, once: do not run this in CI.
+ *
+ * --rotate replaces the live secret at once. Reports signed with the old one are
+ * refused until the app has the new one, so an app that is not in APPS below is
+ * refused before the server is asked anything.
  *
  * Usage:
  *   MUSHI_ADMIN_JWT=eyJ... node scripts/sync-host-identity-secret.mjs --project 6e7e0c3a-...
@@ -18,28 +22,28 @@ const API_BASE =
   process.env.MUSHI_API_ENDPOINT ??
   'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api'
 
-const HOST_EDGE_FN = {
-  '6e7e0c3a-a777-4f1e-a699-6515993cf3bd': {
+/**
+ * Where each app reads the pair it signs with (the secret and its project id), read in the app's
+ * own code. An app belongs here once it has a function that signs; the-wanting-mind and
+ * help-her-take-photo had none on 2027-01-01.
+ */
+const APPS = new Map([
+  ['6e7e0c3a-a777-4f1e-a699-6515993cf3bd', {
     slug: 'yen-yen',
-    edgeFn: 'mushi-identity-token',
-    hostNote: 'Set Supabase edge secrets MUSHI_IDENTITY_SECRET + MUSHI_PROJECT_ID (env overrides private.mushi_identity_config).',
-  },
-  '542b34e0-019e-41fe-b900-7b637717bb86': {
+    where:
+      'one row in its database, private.mushi_identity_config. The edge secrets MUSHI_IDENTITY_SECRET and\n' +
+      'MUSHI_PROJECT_ID count only when that row is missing, so do not set them instead.',
+    block: (secret, project) =>
+      `update private.mushi_identity_config\n   set identity_secret = '${secret.replaceAll("'", "''")}', mushi_project_id = '${project}'\n where singleton;`,
+    then: 'Deploy mushi-identity-token and account-deletion again: a running copy keeps the old secret.',
+  }],
+  ['542b34e0-019e-41fe-b900-7b637717bb86', {
     slug: 'glot.it',
-    edgeFn: 'glot-mushi-identity-token',
-    hostNote: 'Deploy glot-mushi-identity-token after setting secrets.',
-  },
-  '2ac49170-e89a-4d82-a982-bcbda1d3244d': {
-    slug: 'the-wanting-mind',
-    edgeFn: 'mushi-identity-token',
-    hostNote: 'Verify edge function name in host supabase/functions/.',
-  },
-  'e4523271-f609-465f-8b27-00199b39f050': {
-    slug: 'help-her-take-photo',
-    edgeFn: 'mushi-identity-token',
-    hostNote: 'Verify edge function name in host supabase/functions/.',
-  },
-}
+    where: 'the edge secrets MUSHI_IDENTITY_SECRET and MUSHI_PROJECT_ID of its own Supabase project\n(function glot-mushi-identity-token).',
+    block: (secret, project) => `MUSHI_IDENTITY_SECRET="${secret}"\nMUSHI_PROJECT_ID="${project}"`,
+    then: 'Set both together: the token names the project and is signed with its secret.',
+  }],
+])
 
 function parseArgs(argv) {
   const out = { project: null, rotate: false }
@@ -57,19 +61,18 @@ async function main() {
     console.error('Usage: MUSHI_ADMIN_JWT=... node scripts/sync-host-identity-secret.mjs --project <uuid> [--rotate]')
     process.exit(1)
   }
+  const app = APPS.get(project)
+  if (!app) {
+    const known = [...APPS].map(([id, { slug }]) => `  ${id}  ${slug}`).join('\n')
+    console.error(`No place is known where ${project} reads its identity secret. Nothing was changed.\nKnown apps:\n${known}`)
+    process.exit(1)
+  }
   if (!jwt) {
     console.error('Missing MUSHI_ADMIN_JWT (admin session JWT, not API key).')
     process.exit(1)
   }
 
-  const meta = HOST_EDGE_FN[project]
-  if (!meta) {
-    console.warn(`Unknown project ${project} — generic instructions only.`)
-  }
-
-  const path = rotate
-    ? `/v1/admin/projects/${project}/identity-secret`
-    : `/v1/admin/projects/${project}/identity-secret`
+  const path = `/v1/admin/projects/${project}/identity-secret`
   const method = rotate ? 'POST' : 'GET'
 
   const res = await fetch(`${API_BASE}${path}`, {
@@ -89,10 +92,9 @@ async function main() {
 
   const data = body.data ?? body
   if (rotate && data.secret) {
-    console.log('\n# Copy these into your host Supabase edge function secrets:\n')
-    console.log(`MUSHI_IDENTITY_SECRET="${data.secret}"`)
-    console.log(`MUSHI_PROJECT_ID="${project}"`)
-    console.log('\n# Shown once — store in Supabase secrets, not git.\n')
+    console.log(`\n# The new secret of ${app.slug}, shown once. Keep it out of git.\n`)
+    console.log(app.block(data.secret, project))
+    console.log(`\n${app.then}`)
   } else {
     console.log(JSON.stringify({ configured: data.configured, createdAt: data.createdAt ?? null }, null, 2))
     if (!data.configured) {
@@ -100,12 +102,7 @@ async function main() {
     }
   }
 
-  if (meta) {
-    console.log(`\nHost: ${meta.slug}`)
-    console.log(`Edge function: ${meta.edgeFn}`)
-    console.log(meta.hostNote)
-    console.log(`\nDeploy: supabase functions deploy ${meta.edgeFn} --no-verify-jwt\n`)
-  }
+  console.log(`\n${app.slug} reads it from ${app.where}\n`)
 }
 
 main().catch((err) => {

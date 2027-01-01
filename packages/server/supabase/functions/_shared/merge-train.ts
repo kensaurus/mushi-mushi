@@ -52,6 +52,13 @@ export const MAX_RED_TRAINS_PER_HEAD = 5
  */
 export const RED_TRAIN_DETAIL_PREFIX = 'Members failed CI:'
 
+/**
+ * `release_trains.detail` of a train of one whose member head already
+ * contained the base and had passed the same checks. The member is not
+ * blamed; that head waits for a new commit or a new base commit.
+ */
+export const SAME_CONTENT_DETAIL_PREFIX = 'Same content already passed:'
+
 /** `release_trains.detail` of a red train that goes again without its upkeep: not counted against the fixes in it. */
 export const UPKEEP_RED_DETAIL_PREFIX = 'CI failed with upkeep in it:'
 
@@ -116,9 +123,11 @@ export interface PastTrain {
  * trains (ADR 0044 amendment 2026-10-26): it failed alone at this head, or
  * it rode MAX_RED_TRAINS_PER_HEAD red trains at it. A new commit (a
  * CI-repair push, a branch update) clears both. Trains that failed because
- * the base branch was red are not counted.
+ * the base branch was red are not counted. A train whose detail starts with
+ * SAME_CONTENT_DETAIL_PREFIX holds that head until a new commit or, when
+ * `baseSha` is given, a new base commit.
  */
-export function benchReason(history: PastTrain[], rowId: string, headSha: string | null): string | null {
+export function benchReason(history: PastTrain[], rowId: string, headSha: string | null, baseSha?: string | null): string | null {
   if (!headSha) return null
   const red = history.filter(
     (t) => (t.detail ?? '').startsWith(RED_TRAIN_DETAIL_PREFIX) && t.members.some((m) => m.rowId === rowId && m.headSha === headSha),
@@ -129,6 +138,16 @@ export function benchReason(history: PastTrain[], rowId: string, headSha: string
   }
   if (red.length >= MAX_RED_TRAINS_PER_HEAD) {
     return `It rode ${red.length} release trains that failed CI at this commit. It rides again after a new commit.`
+  }
+  const same = history.find(
+    (t) => (t.detail ?? '').startsWith(SAME_CONTENT_DETAIL_PREFIX) && t.members.some((m) => m.rowId === rowId && m.headSha === headSha),
+  )
+  if (same) {
+    // At the very end only: a check's own name may hold "(base …)" too.
+    const recorded = /\(base (\S+)\)\.$/.exec(same.detail ?? '')?.[1] ?? null
+    if (!baseSha || !recorded || recorded === baseSha) {
+      return 'The release train failed on the same content that already passed on this commit. It rides again after a new commit or a new base commit.'
+    }
   }
   return null
 }

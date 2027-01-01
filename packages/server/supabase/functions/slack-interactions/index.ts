@@ -50,6 +50,7 @@ import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { withSentry, reportMessage } from '../_shared/sentry.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { escapeMrkdwn } from '../_shared/chat-text.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { dispatchFixForReport } from '../_shared/dispatch.ts'
@@ -244,7 +245,7 @@ Deno.serve(
         return refused
       }
       const bgWork = finishPauseStory({ db, storyId, slackUser, responseUrl }).catch(
-        (err) => log.error('pause_story failed', { err: String(err) }),
+        (err) => log.error('pause_story failed', { err: errorForLog(err) }),
       )
       waitUntil(bgWork)
       await auditRow.resolve('accepted', 200, Date.now() - t0)
@@ -265,7 +266,7 @@ Deno.serve(
         return refused
       }
       const bgWork = finishImproveStory({ db, storyId, slackUser, responseUrl }).catch(
-        (err) => log.error('improve_story failed', { err: String(err) }),
+        (err) => log.error('improve_story failed', { err: errorForLog(err) }),
       )
       waitUntil(bgWork)
       await auditRow.resolve('accepted', 200, Date.now() - t0)
@@ -306,7 +307,7 @@ Deno.serve(
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ replace_original: true, text: payload.message?.text ?? 'Bug report', blocks: next, ...NO_LINK_PREVIEWS }),
-        }).then(() => undefined).catch((err) => log.error('dismiss confirm row failed', { err: String(err) })),
+        }).then(() => undefined).catch((err) => log.error('dismiss confirm row failed', { err: errorForLog(err) })),
       )
       return new Response(null, { status: 200 })
     }
@@ -339,7 +340,7 @@ Deno.serve(
         responseUrl,
         channelId: payload.channel?.id,
         originalMessage: payload.message,
-      }).catch((err) => log.error(`${actionKind} failed`, { err: String(err) }))
+      }).catch((err) => log.error(`${actionKind} failed`, { err: errorForLog(err) }))
       waitUntil(bgWork)
       await auditRow.resolve('accepted', 200, Date.now() - t0)
       return ephemeral(
@@ -378,7 +379,7 @@ Deno.serve(
         memberId: gate.userId,
         responseUrl,
         originalMessage: payload.message,
-      }).catch((err) => log.error(`${actionKind} failed`, { err: String(err) }))
+      }).catch((err) => log.error(`${actionKind} failed`, { err: errorForLog(err) }))
       waitUntil(bgWork)
       await auditRow.resolve('accepted', 200, Date.now() - t0)
       return ephemeral(
@@ -401,7 +402,7 @@ Deno.serve(
         actor: slackActorOf(payload),
         responseUrl,
         originalMessage: payload.message,
-      }).catch((err) => log.error(`${actionKind} failed`, { err: String(err) }))
+      }).catch((err) => log.error(`${actionKind} failed`, { err: errorForLog(err) }))
       waitUntil(bgWork)
       await auditRow.resolve('accepted', 200, Date.now() - t0)
       return ephemeral(':hourglass_flowing_sand: Checking…')
@@ -445,7 +446,7 @@ Deno.serve(
       channelId: payload.channel?.id,
       slackMeta: { source: 'slack', slackUserId: slackUser, mushiUserId: gate.userId, triggeredAt: new Date().toISOString() },
     }).catch((err) => {
-      log.error('Async dispatch failed', { err: String(err) })
+      log.error('Async dispatch failed', { err: errorForLog(err) })
     })
 
     waitUntil(dispatchPromise)
@@ -482,7 +483,7 @@ async function finishPauseStory(input: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ response_type: 'ephemeral', replace_original: false, text, ...NO_LINK_PREVIEWS }),
-    }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
+    }).catch((err) => log.error('response_url POST failed', { err: errorForLog(err) }))
   }
 }
 
@@ -502,7 +503,7 @@ async function finishImproveStory(input: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ response_type: 'ephemeral', replace_original: false, text, ...NO_LINK_PREVIEWS }),
-    }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
+    }).catch((err) => log.error('response_url POST failed', { err: errorForLog(err) }))
   }
 }
 
@@ -570,7 +571,7 @@ async function finishDispatch(input: {
       channel: input.channelId,
       db: getServiceClient(),
       projectId: input.projectId,
-    }).catch((err) => log.error('Threaded reply failed', { err: String(err) }))
+    }).catch((err) => log.error('Threaded reply failed', { err: errorForLog(err) }))
   }
 
   if (!input.responseUrl) return
@@ -591,7 +592,7 @@ async function finishDispatch(input: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, ...NO_LINK_PREVIEWS }),
-  }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
+  }).catch((err) => log.error('response_url POST failed', { err: errorForLog(err) }))
 }
 
 /** Swap the card's action row for an outcome line so channel state tracks
@@ -642,7 +643,7 @@ async function finishStatusTransition(input: {
           replace_original: false,
           text: ':x: That report no longer exists.',
         }),
-      }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
+      }).catch((err) => log.error('response_url POST failed', { err: errorForLog(err) }))
     }
     return
   }
@@ -700,7 +701,7 @@ async function finishStatusTransition(input: {
         text: `${verb} by ${input.slackUser}`,
         db: input.db,
         projectId: report.project_id,
-      }).catch((err) => log.error('Card update failed', { err: String(err) }))
+      }).catch((err) => log.error('Card update failed', { err: errorForLog(err) }))
     }
   }
 
@@ -713,7 +714,7 @@ async function finishStatusTransition(input: {
       channel: input.channelId,
       db: input.db,
       projectId: report.project_id,
-    }).catch((err) => log.error('Threaded reply failed', { err: String(err) }))
+    }).catch((err) => log.error('Threaded reply failed', { err: errorForLog(err) }))
   }
 
   if (!input.responseUrl) return
@@ -732,7 +733,7 @@ async function finishStatusTransition(input: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, ...NO_LINK_PREVIEWS }),
-  }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
+  }).catch((err) => log.error('response_url POST failed', { err: errorForLog(err) }))
 }
 
 function ephemeral(text: string): Response {
@@ -826,7 +827,7 @@ async function finishVoiceDecision(input: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ replace_original: true, text: outcomeText, blocks, ...NO_LINK_PREVIEWS }),
-  }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
+  }).catch((err) => log.error('response_url POST failed', { err: errorForLog(err) }))
 }
 
 function voiceReportLinkSuffix(reportId: string): string {
@@ -866,7 +867,7 @@ async function actAsMember(
     action,
     slack_user_id: actor.slackUserId,
     slack_team_id: actor.teamId,
-  }).catch((err) => log.warn('slack action audit failed', { action, err: String(err) }))
+  }).catch((err) => log.warn('slack action audit failed', { action, err: errorForLog(err) }))
   return { userId: member.userId }
 }
 
@@ -911,7 +912,7 @@ async function finishApprovalDecision(input: {
       action: `approval_${input.decision}`,
       slack_user_id: input.actor.slackUserId,
       slack_team_id: input.actor.teamId,
-    }).catch((err) => log.warn('slack approval audit failed', { err: String(err) }))
+    }).catch((err) => log.warn('slack approval audit failed', { err: errorForLog(err) }))
   }
   if (!input.responseUrl) return
   // A decided card loses its buttons; a refusal is told only to the clicker.
@@ -930,5 +931,5 @@ async function finishApprovalDecision(input: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, ...NO_LINK_PREVIEWS }),
-  }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
+  }).catch((err) => log.error('response_url POST failed', { err: errorForLog(err) }))
 }
