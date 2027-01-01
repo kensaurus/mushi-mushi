@@ -227,29 +227,29 @@
     "id": "home-today",
     "title": "Your day starts on Home",
     "summary": "The first line says what to do. Below it: where your bugs are, and whether your app is up.",
-    "video": "/walkthroughs/home-today.mp4?v=1fbbb37cb3",
-    "poster": "/walkthroughs/home-today.jpg?v=ce81e1a550",
+    "video": "/walkthroughs/home-today.mp4?v=2a2c5b8388",
+    "poster": "/walkthroughs/home-today.jpg?v=226276b02c",
     "width": 1600,
     "height": 1000,
-    "duration": 30.24,
+    "duration": 30.18,
     "chapters": [
       {
-        "t": 3.08,
+        "t": 3.09,
         "title": "Read the first line",
         "detail": "It says the one thing to do first, with its button. Here nothing needs you, so you are done."
       },
       {
-        "t": 8.21,
+        "t": 8.23,
         "title": "See where your bugs are",
         "detail": "Open bugs lie in the hole. A flag is a fix that is live. A tree is one that somebody saw work."
       },
       {
-        "t": 13.08,
+        "t": 13.07,
         "title": "Press a number to open its list",
         "detail": "Here 2 less serious bugs are open. They can wait. A fix starts when you press Fix."
       },
       {
-        "t": 21.63,
+        "t": 21.6,
         "title": "Check that your app is up",
         "detail": "Your site, new bugs, the report button and the tests on your code."
       }
