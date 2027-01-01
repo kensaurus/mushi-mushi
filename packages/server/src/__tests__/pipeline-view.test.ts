@@ -719,6 +719,13 @@ describe('the merge queue detail texts of 2026-10-26', () => {
     expect(failedChecksFromDetail('Members failed CI: gate, check.')).toEqual(['gate', 'check'])
   })
 
+  it('an old stored draft text and a new draft text give the same kind', () => {
+    const oldText = 'A draft runs no CI. Mushi Mushi marks one draft ready per tick; it rides a release train once its CI is green.'
+    const newText = 'Still a draft. Mushi Mushi marks one draft ready per round; it rides a release train once its CI is green.'
+    expect(queueDetailKind(oldText)).toBe(queueDetailKind(newText))
+    expect(queueDetailKind(newText)).toBe('draft')
+  })
+
   it('a PR waiting on a red base branch is its own group, not "their own CI is red"', () => {
     const red = new Map([['h1', [job({ conclusion: 'failure' })]]])
     const stages = run({ queue: [queue({ detail: 'main is red too (gate); it rides a release train once main passes.' })], ciJobs: red })

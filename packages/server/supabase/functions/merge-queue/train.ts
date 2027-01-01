@@ -685,13 +685,13 @@ export async function runTrainTick(
       } else if (c.draft && (!r.queued_by || isAgentAccount(r.queued_by))) {
         notes.set(r.id, { state: 'queued', detail: DRAFT_WAITS_FOR_PERSON })
       } else if (c.draft) {
-        let detail = 'A draft runs no CI. Mushi Mushi marks one draft ready per tick; it rides a release train once its CI is green.'
+        let detail = 'Still a draft. Mushi Mushi marks one draft ready per round; it rides a release train once its CI is green.'
         if (readied < DRAFTS_READIED_PER_TICK) {
           readied++
           const res = await deps.ready(args.token, ref, r.pr_number)
           detail = res.ok
-            ? 'Marked ready for review so its CI runs; it rides a release train once CI is green.'
-            : `A draft runs no CI, and Mushi Mushi could not mark it ready: ${(res.message ?? 'GitHub refused').slice(0, 200)}`
+            ? 'Marked ready for review. It rides a release train once its CI is green.'
+            : `Still a draft: Mushi Mushi could not mark it ready. ${(res.message ?? 'GitHub refused').slice(0, 200)}`
         }
         notes.set(r.id, { state: 'queued', detail })
       } else {

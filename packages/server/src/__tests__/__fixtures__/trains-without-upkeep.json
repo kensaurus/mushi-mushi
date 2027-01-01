@@ -513,7 +513,7 @@
     ],
     {
      "state": "queued",
-     "detail": "Marked ready for review so its CI runs; it rides a release train once CI is green.",
+     "detail": "Marked ready for review. It rides a release train once its CI is green.",
      "updated_at": "now",
      "claimed_until": null
     }
