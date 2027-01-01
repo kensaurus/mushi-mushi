@@ -141,7 +141,7 @@ const BACK_FOR_REVIEW: ReadonlySet<string> = new Set(['classified', 'triaged', '
 /**
  * The status a reporter sees: an automatic `verified` they have not confirmed reads `fixed`, and a
  * reopened report Mushi Mushi handed back for a new look (a new fix closed, or waiting for one)
- * still reads `reopened`, as the bug page's header says Reopened (review r3 P1-1: the header said
+ * still reads `reopened`, as the bug page's header says Came back (review r3 P1-1: the header said
  * Live, the reporter "Looking into it", the fix trail "folded into #1418").
  */
 export function reporterFacingStatus<T extends string | null>(report: { status: T; custom_metadata?: unknown; verified_at?: string | null; reopened_at?: string | null }): T | 'fixed' | 'reopened' {

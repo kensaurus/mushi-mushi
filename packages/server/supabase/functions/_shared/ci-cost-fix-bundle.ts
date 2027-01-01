@@ -58,6 +58,7 @@ import {
 } from './ci-cost-fix-runner.ts'
 import type { PrResult } from './github-pr.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { textOnly } from './outbound-text.ts'
 
 const log = rootLog.child('ci-cost-fix-bundle')
@@ -191,7 +192,7 @@ export async function runCiCostFixBundle(db: SupabaseClient, bundleId: string, d
       .eq('id', row.id)
       .eq('status', 'running')
     // A lost write leaves the row `running`; the reclaim reuses the same branch and PR.
-    if (error) log.warn('ci_cost_fix_jobs finish failed', { jobId: row.id, bundleId, err: error.message })
+    if (error) log.warn('ci_cost_fix_jobs finish failed', { jobId: row.id, bundleId, err: errorForLog(error) })
     outcomes.set(row.id, {
       jobId: row.id,
       workflowPath: row.workflow_path,
@@ -210,7 +211,7 @@ export async function runCiCostFixBundle(db: SupabaseClient, bundleId: string, d
     which: readonly CostFixJobRow[] = rows,
   ): Promise<CostFixBundleRunResult> => {
     for (const r of which) if (!outcomes.has(r.id)) await failRow(r, code, text)
-    if (detail) log.warn('ci cost fix bundle failed', { bundleId, code, detail: detail.slice(0, 300) })
+    if (detail) log.warn('ci cost fix bundle failed', { bundleId, code, detail: errorForLog(detail) })
     return { ok: false, status: 'failed', code, error: text, items: items() }
   }
 
@@ -346,7 +347,7 @@ export async function runCiCostFixBundle(db: SupabaseClient, bundleId: string, d
       .eq('status', 'running')
     if (openErr) {
       // All of them stay `running`; the reclaim applies every kind again and pushes the same branch.
-      log.warn('ci_cost_fix_jobs pr_opened update failed', { bundleId, err: openErr.message })
+      log.warn('ci_cost_fix_jobs pr_opened update failed', { bundleId, err: errorForLog(openErr) })
       return { ok: true, status: 'pr_opened', prUrl: pr.url, items: items() }
     }
     // Then each row's own summary and measurement (only rows the update above opened).
@@ -368,7 +369,7 @@ export async function runCiCostFixBundle(db: SupabaseClient, bundleId: string, d
       ]
       for (const w of writes) {
         const { error } = await w
-        if (error) log.warn('ci_cost_fix_jobs details update failed', { bundleId, err: error.message })
+        if (error) log.warn('ci_cost_fix_jobs details update failed', { bundleId, err: errorForLog(error) })
       }
     }
     return { ok: true, status: 'pr_opened', prUrl: pr.url, items: items() }

@@ -48,7 +48,7 @@ async function readSources(cwd: string): Promise<Source[]> {
   const sources: Source[] = []
   await findInSource(cwd, (content, _name, path) => {
     if (/\.(?:test|spec|stories)\.\w+$/.test(path)) return false
-    const code = content.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
+    const code = content.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, ' ').replace(/(^|\s)\/\/.*$/gm, '$1')
     sources.push({ file: relative(cwd, path).replace(/\\/g, '/'), code })
     return false
   })

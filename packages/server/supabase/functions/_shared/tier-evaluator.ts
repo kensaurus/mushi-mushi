@@ -14,6 +14,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { dispatchRewardWebhook } from './reward-webhooks.ts'
 
 const tlog = log.child('tier-evaluator')
@@ -45,7 +46,7 @@ async function loadOrgTiers(db: SupabaseClient, organizationId: string): Promise
     .order('points_threshold', { ascending: true })
 
   if (error) {
-    tlog.warn('load_tiers_failed', { organizationId, error: error.message })
+    tlog.warn('load_tiers_failed', { organizationId, error: errorForLog(error) })
     return DEFAULT_TIERS as TierRow[]
   }
 
@@ -88,7 +89,7 @@ export async function evaluateTier(
     .single()
 
   if (ptsErr || !pts) {
-    tlog.warn('points_read_failed', { endUserId, error: ptsErr?.message })
+    tlog.warn('points_read_failed', { endUserId, error: ptsErr ? errorForLog(ptsErr) : undefined })
     return { tierChanged: false, tier: null }
   }
 
@@ -117,7 +118,7 @@ export async function evaluateTier(
       .eq('end_user_id', endUserId)
 
     if (upErr) {
-      tlog.error('tier_update_failed', { endUserId, newTierId: newTier.id, error: upErr.message })
+      tlog.error('tier_update_failed', { endUserId, newTierId: newTier.id, error: errorForLog(upErr) })
       return { tierChanged: false, tier: newTier }
     }
   } else {
@@ -142,7 +143,7 @@ export async function evaluateTier(
     tier_after: { slug: newTier.slug, display_name: newTier.display_name, perks: newTier.perks },
     host_credit_payload: newTier.host_credit_payload,
     occurred_at: new Date().toISOString(),
-  }).then(undefined, (err: unknown) => tlog.error('webhook_dispatch_failed', { endUserId, error: String(err) }))
+  }).then(undefined, (err: unknown) => tlog.error('webhook_dispatch_failed', { endUserId, error: errorForLog(err) }))
 
   return { tierChanged: true, tier: newTier }
 }

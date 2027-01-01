@@ -77,6 +77,7 @@ import { sanitizeSseString, toSseEvent, sseHeartbeat } from '../../_shared/sse.t
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { childTraceparent, extractInboundTraceparent } from '../../_shared/trace.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { parsePushNotificationConfig } from '../../_shared/a2a-push-config.ts';
 import { fixDispatchResolvedBlock } from '../../_shared/fix-report-truth.ts';
 import { isRestricted, RESTRICTED_REASON } from '../../_shared/restricted-reports.ts';
@@ -267,7 +268,7 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
         .eq('project_id', projectId)
         .maybeSingle();
       if (reportErr) {
-        log.error('a2a task: report lookup failed', { reportId, err: reportErr.message });
+        log.error('a2a task: report lookup failed', { reportId, err: errorForLog(reportErr) });
         return c.json({ error: { code: 'DB_ERROR', message: 'Could not look up the report' } }, 500);
       }
       if (!report) {
@@ -292,7 +293,7 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
             .limit(1)
             .maybeSingle();
           if (attemptErr) {
-            log.error('a2a task: fix attempt lookup failed', { reportId, err: attemptErr.message });
+            log.error('a2a task: fix attempt lookup failed', { reportId, err: errorForLog(attemptErr) });
             return c.json({ error: { code: 'DB_ERROR', message: 'Could not look up fix attempts' } }, 500);
           }
           if (!attempt) {
@@ -447,7 +448,7 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
       }
 
       invokeFixWorker(job.id).catch((err) => {
-        log.warn('worker invocation failed', { scope: 'a2a-tasks', taskId: job.id, err: String(err) });
+        log.warn('worker invocation failed', { scope: 'a2a-tasks', taskId: job.id, err: errorForLog(err) });
       });
 
       return c.json(rowToA2ATask(job as FixDispatchRow), 201);

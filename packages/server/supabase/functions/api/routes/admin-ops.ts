@@ -7,6 +7,7 @@ import { jwtAuth } from '../../_shared/auth.ts';
 import { currentRegion } from '../../_shared/region.ts';
 import { getStorageAdapter, getStorageAdapterForHealthCheck, invalidateStorageCache } from '../../_shared/storage.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
 import { holdReviewDateOk } from '../../_shared/legal-hold.ts';
@@ -1043,7 +1044,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     const requests = (data ?? []) as Array<{ id: string; status: string }>;
     // The requests still show when the count cannot be read; the PATCH below then refuses to complete one.
     const waiting = await tracesPending(db, requests.filter((r) => r.status === 'in_progress').map((r) => r.id)).catch((err) => {
-      log.error('dsar_traces_pending_failed', { err: String(err).slice(0, 200) });
+      log.error('dsar_traces_pending_failed', { err: errorForLog(err) });
       return new Map<string, number>();
     });
     return c.json({ ok: true, data: { requests: requests.map((r) => (waiting.has(r.id) ? { ...r, traces_pending: waiting.get(r.id) } : r)) } });
@@ -1603,7 +1604,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     // The probe result still goes back, but a reload would show the stale
     // stored health, so the failed write must be visible.
     if (persistErr) {
-      log.error('storage health result not persisted', { projectId, code: persistErr.code, err: persistErr.message });
+      log.error('storage health result not persisted', { projectId, code: persistErr.code, err: errorForLog(persistErr) });
     }
 
     // Outer `ok` reflects the probe outcome — callers check `res.ok` to know
@@ -1881,7 +1882,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       log.error('billing.checkout_session_failed', {
         projectId: body.project_id,
         planId: plan.id,
-        err: err instanceof Error ? err.message.slice(0, 300) : String(err),
+        err: errorForLog(err),
       });
       return c.json(
         {
@@ -2182,7 +2183,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       .single();
 
     if (insertErr || !ticket) {
-      log.error('support_ticket_insert_failed', { err: insertErr?.message });
+      log.error('support_ticket_insert_failed', { err: errorForLog(insertErr) });
       return dbError(c, insertErr ?? { message: 'support_ticket_insert_failed' });
     }
 

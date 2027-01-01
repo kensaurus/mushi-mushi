@@ -13,6 +13,7 @@ import { bugsPerMark, markRule } from '../../lib/bugPile'
 import type { AppSignals } from '../../lib/appSignals'
 import { APP_LEVEL, appPlaces, appsGround, appsThatFit, columnsIn, type AppPlace } from '../../lib/groundShape'
 import { appLink, openApp } from '../../lib/openApp'
+import { UPDATES_HREF } from '../../lib/projectHome'
 import type { PageLead } from '../../lib/pageContext'
 import type { IconFor } from '../portfolio/AppIconChips'
 import { ProjectFavicon } from '../ProjectFavicon'
@@ -92,7 +93,7 @@ export function AppsGround({ lead, reading, purpose, ranked, iconFor, className 
             {apps.map((a) => {
               const { projectId, name } = a.card
               const top = a.reasons[0]
-              const inList = [`${a.openBugs.value} ${a.openBugs.value === 1 ? 'bug' : 'bugs'}`, a.updates].filter(Boolean).join(' and ')
+              const inList = `${a.openBugs.value} ${a.openBugs.value === 1 ? 'bug' : 'bugs'}`
               return (
                 <GroundNumber
                   key={projectId}
@@ -106,7 +107,7 @@ export function AppsGround({ lead, reading, purpose, ranked, iconFor, className 
                   testId={`ground-app-${projectId}`}
                 >
                   <span className="block truncate font-semibold text-on-deep" title={name}>{name}</span>
-                  {a.updates ? <span className="block text-xs leading-4 text-pretty" data-testid={`ground-updates-${projectId}`}>{a.updates}</span> : null}
+                  {a.updates ? <Link to={appLink(UPDATES_HREF, projectId)} onClick={() => openApp(projectId)} className="block text-xs leading-4 text-pretty underline underline-offset-2" data-testid={`ground-updates-${projectId}`}>{a.updates}</Link> : null}
                   {top && top.id !== 'bugs' && top.id !== 'updates' ? (
                     <Link to={appLink(top.to, projectId)} onClick={() => openApp(projectId)} className="block text-xs leading-4 text-pretty underline-offset-2 hover:underline">{top.short}</Link>
                   ) : null}

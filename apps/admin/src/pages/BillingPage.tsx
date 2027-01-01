@@ -172,21 +172,11 @@ export function BillingPage() {
     [searchParams, setSearchParams],
   )
 
-  const criticalCount = !statsRead ? 0 :
-    (stats.projectCount === 0 ? 1 : 0) +
-    stats.pastDueProjects +
-    stats.unpaidProjects +
-    (stats.overQuota ? 1 : 0) +
-    (stats.approachingQuota ? 1 : 0) +
-    (stats.hasStripeCustomer && !stats.paymentOk ? 1 : 0) +
-    (stats.cancelAtPeriodEnd ? 1 : 0)
-
   usePublishPageContext({
     route: '/billing',
     title: `${activeTabMeta.label} · Billing`,
     about: activeTabMeta.description,
     filters: { tab: activeTab, project_id: activeProjectId ?? undefined },
-    criticalCount,
   })
 
   const tabOptions = useMemo(

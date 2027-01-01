@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { homeFirst, homeLead, type HomeTasks } from './homeFirst'
+import { checksFirst, homeLead, homeTasks, type HomeTasks } from './homeFirst'
 import type { FixFirstItem, NeedsYouItem } from './projectHome'
 import { securityNeeds, type SecurityLineData } from './securityLine'
 
@@ -14,6 +14,7 @@ const cause = (key: string, fix: FixFirstItem['fix']): FixFirstItem => ({ id: ke
 const oneClick = { kind: 'one_click', label: 'Turn it on', to: '/health' } as unknown as FixFirstItem['fix']
 const guided = { kind: 'guided', label: 'How', to: '/docs', steps: ['a'] } as unknown as FixFirstItem['fix']
 const tasks = (t: Partial<HomeTasks>): HomeTasks => ({ gates: [], causes: [], items: [], ...t })
+const homeFirst = (t: HomeTasks) => homeTasks(t)[0] ?? null
 const lead = (t: Partial<HomeTasks>) => homeLead(tasks(t), 'p1', () => 'Ends soon.')
 
 describe('the first task on Home', () => {
@@ -23,6 +24,13 @@ describe('the first task on Home', () => {
     expect(homeFirst(tasks({ ...all, gates: [] }))?.id).toBe('c')
     expect(homeFirst(tasks({ causes: [cause('c', guided)], items: [need('n')] }))?.id).toBe('n')
     expect(homeFirst(tasks({}))).toBeNull()
+  })
+
+  // ADR 0176: All apps said "Start with yen-yen: 2 code checks failing" and Home put them last.
+  it('failing code checks come before all of it, and the whole order is one list', () => {
+    const everything = { gates: [need('gate_other_apps'), need('g')], causes: [cause('how', guided), cause('c', oneClick)], items: [need('n'), need('ci_red')] }
+    expect(homeTasks(tasks(everything)).map((t) => t.id)).toEqual(['ci_red', 'g', 'c', 'n', 'how', 'gate_other_apps'])
+    expect([{ id: 'broken' }, { id: 'ci' }, { id: 'bugs' }].sort(checksFirst).map((r) => r.id)).toEqual(['ci', 'broken', 'bugs'])
   })
 
   it('puts what waits in another app after everything this app needs', () => {
@@ -53,9 +61,9 @@ describe('the first task on Home', () => {
 
   it('says a security row as one sentence with its number', () => {
     const line = { open: 2, reproduced: 0, verified: 2, suspected: 0, notRated: 0, held: 0, beingFixed: 0, fixWaiting: 0, waitingForRelease: 0, notStarted: 2, notStartedHigh: 2 } satisfies SecurityLineData
-    expect(lead({ gates: securityNeeds(line, 'p1') })!.lead).toMatchObject({ headline: 'Start with the 2 high-severity security findings nobody has started.' })
-    expect(lead({ gates: securityNeeds({ ...line, notStarted: 1, notStartedHigh: 1 }, 'p1') })!.lead.headline).toBe('Start with the high-severity security finding nobody has started.')
+    expect(lead({ gates: securityNeeds(line, 'p1') })!.lead).toMatchObject({ headline: 'Start with the 2 high-severity security problems nobody has started.' })
+    expect(lead({ gates: securityNeeds({ ...line, notStarted: 1, notStartedHigh: 1 }, 'p1') })!.lead.headline).toBe('Start with the high-severity security problem nobody has started.')
     // Severities mixed: he says how many of the first kind, never that they are all.
-    expect(lead({ gates: securityNeeds({ ...line, open: 3, notStarted: 3, notStartedCritical: 1 }, 'p1') })!.lead).toMatchObject({ headline: 'Start with the critical security finding nobody has started.', facts: '1 other thing waits below.' })
+    expect(lead({ gates: securityNeeds({ ...line, open: 3, notStarted: 3, notStartedCritical: 1 }, 'p1') })!.lead).toMatchObject({ headline: 'Start with the critical security problem nobody has started.', facts: '1 other thing waits below.' })
   })
 })

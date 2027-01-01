@@ -2,6 +2,17 @@
  "route": "/fixes",
  "scenario": "owner shot 2026-12-10",
  "responses": {
+  "GET /v1/admin/projects/:project/autofix": {
+   "ok": true,
+   "data": {
+    "autofix_enabled": false,
+    "autofix_mode": "on_request",
+    "can_toggle": true,
+    "auto_decide": false,
+    "certified_kinds": [],
+    "certified_min_apps": 3
+   }
+  },
   "GET /v1/admin/fixes/queue": {
    "ok": true,
    "data": {
@@ -389,6 +400,13 @@
       "updatedAt": null
      }
     }
+   }
+  },
+  "GET /v1/admin/projects/:project/autofix": {
+   "ok": true,
+   "data": {
+    "autofix_mode": "off",
+    "can_toggle": true
    }
   }
  }

@@ -22,6 +22,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { DEPLOY_INFO } from '../_shared/deploy-info.ts'
 
 const ALLOWED_ORIGINS = ['*'] // health endpoint is public; no CORS restriction needed
@@ -66,11 +67,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const db = getServiceClient()
       const { error } = await db.rpc('get_db_epoch_ms').single()
       if (error) {
-        log.warn('healthz DB probe failed', { err: error.message })
+        log.warn('healthz DB probe failed', { err: errorForLog(error) })
         dbStatus = 'error'
       }
     } catch (dbErr) {
-      log.warn('healthz DB probe threw', { err: String(dbErr) })
+      log.warn('healthz DB probe threw', { err: errorForLog(dbErr) })
       dbStatus = 'error'
     }
 
@@ -82,7 +83,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     return new Response(body, { status: 200, headers })
   } catch (err) {
-    log.error('healthz unhandled error', { err: String(err) })
+    log.error('healthz unhandled error', { err: errorForLog(err) })
     return new Response(
       JSON.stringify({ status: 'error', db: 'unknown', version: VERSION }),
       { status: 503, headers },

@@ -122,6 +122,16 @@ describe('the default tools lead from "fix the worst bug" to the fix context', (
     expect(all.map((s) => s.args?.reportId)).toEqual([undefined, id(2), id(3), id(4), id(6)])
   })
 
+  it('a closed bug is never "blocked", and an open one whose automatic fix was refused is still listed', async () => {
+    const refused = { processing_error: 'autofix_blocked: no repo' }
+    const { c } = await connect([row(1, { ...refused, status: 'fixed' }), row(2, { ...refused, status: 'dismissed' })])
+    expect(await steps(c)).toEqual([])
+    const { c: open } = await connect([row(1, { ...refused, status: 'fixed' }), row(3, { ...refused, severity: 'high' })])
+    const all = await steps(open)
+    expect(all.map((s) => s.action)).toEqual(['Unblock auto-fix (1 report blocked)', expect.stringContaining('Fix [high]')])
+    expect(all[1]!.args.reportId).toBe(id(3))
+  })
+
   it('finds a serious open bug older than the newest reports, and a reopened one', async () => {
     const { c } = await connect(
       [row(1, { status: 'fixed' }), row(2, { severity: 'low' })],

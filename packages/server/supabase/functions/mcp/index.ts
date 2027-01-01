@@ -154,6 +154,7 @@ import {
   reportListResult,
   reportListSamples,
   followableStep,
+  isFixBlocked,
   isOpenReport,
   isPutOff,
   withWorstOpen,
@@ -174,7 +175,7 @@ import {
 } from './feature-groups.ts'
 import { chatDescription, chatStep } from './chat-descriptions.ts'
 import { agentJson, cleanerForAnswer, storageOriginOverride, structuredUntrusted, wrapUntrustedJson } from './wrap-untrusted.ts'
-import { pinnedProjectRefusal } from './pinned-project.ts'
+import { pinnedProjectRefusal, unreachableProjectRefusal } from './pinned-project.ts'
 import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
 import { consolePageUrl } from '../_shared/console-page-url.ts'
@@ -1667,15 +1668,17 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       const pid = (args.projectId as string | undefined) ?? ctx.projectIdHint
       if (!pid) throw new McpError(ERR_INVALID_PARAMS, 'projectId is required')
       const headers = projectHeaders(ctx, pid)
-      const [dashboard, reports] = await Promise.allSettled([
+      const [dashboard, reports, worstOpen] = await Promise.allSettled([
         apiCall<Record<string, unknown>>('/v1/admin/dashboard', { headers }),
         apiCall<{ reports?: Array<Record<string, unknown>> }>('/v1/admin/reports?limit=100', { headers }),
+        apiCall<{ reports?: Array<Record<string, unknown>> }>(WORST_OPEN_REPORTS_PATH, { headers }),
       ])
       if (dashboard.status === 'rejected' && reports.status === 'rejected') throw reports.reason
       // Same shaping as stdio (report-shapes.ts appHealthOf).
       return appHealthOf({
         dashboard: dashboard.status === 'fulfilled' ? dashboard.value : null,
         reports: reports.status === 'fulfilled' ? (reports.value.reports ?? []) : [],
+        worstOpen: worstOpen.status === 'fulfilled' ? (worstOpen.value.reports ?? []) : [],
         projectId: pid,
       })
     },
@@ -1854,8 +1857,6 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       const reports = samples.samplesShown ? [] : withWorstOpen(data.reports ?? [], worstOpen.reports ?? [])
       const isCron = (r: Record<string, unknown>) =>
         typeof r.reporter_token_hash === 'string' && r.reporter_token_hash.startsWith('cron:')
-      const isBlocked = (r: Record<string, unknown>) =>
-        typeof r.processing_error === 'string' && r.processing_error.startsWith('autofix_blocked:')
       const label = (r: Record<string, unknown>) =>
         String(r.title ?? r.summary ?? r.description ?? '').slice(0, 90)
 
@@ -1868,12 +1869,12 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       }> = []
       let priority = 1
 
-      const blocked = reports.filter(isBlocked)
+      const blocked = reports.filter(isFixBlocked)
       if (blocked.length > 0) {
         steps.push({
           priority: priority++,
           action: `Unblock auto-fix (${blocked.length} report${blocked.length === 1 ? '' : 's'} blocked)`,
-          reason: String(blocked[0].processing_error).slice(0, 200),
+          reason: String(blocked[0].processing_error).replace('autofix_blocked:', 'The last automatic fix was refused:').slice(0, 220),
           tool: 'diagnose_setup',
           args: { mode: 'dispatch' },
         })
@@ -1914,7 +1915,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
 
       const rank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }
       const openUserReports = reports
-        .filter((r) => isOpenReport(r) && !isCron(r) && !isBlocked(r))
+        .filter((r) => isOpenReport(r) && !isCron(r))
         .sort((a, b) => (rank[String(a.severity)] ?? 4) - (rank[String(b.severity)] ?? 4))
       // At least one, however many steps come before: the worst open bug is never left out.
       for (const r of openUserReports.slice(0, Math.max(1, 4 - steps.length))) {
@@ -1927,7 +1928,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         })
       }
 
-      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isBlocked(r) && !isPutOff(r))
+      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isFixBlocked(r) && !isPutOff(r))
       if (chores.length > 0 && steps.length < 5) {
         steps.push({
           priority: priority++,
@@ -2750,6 +2751,12 @@ async function invokeToolAsResult(
   const def = TOOLS[name]
   if (!def) throw new McpError(ERR_METHOD_NOT_FOUND, `tool not found: ${name}`)
   try {
+    const unreachable = ctx.pinnedProjectId ? null : await unreachableProjectRefusal(args, {
+      ownProjectId: ctx.projectIdHint,
+      givenProjectIds: ctx.onlyProjectIds,
+      reaches: (id) => projectReachable(ctx.authHeaders, id, ctx.apiKeyId ? `key:${ctx.apiKeyId}` : `user:${ctx.ownerUserId}`).catch(() => null),
+    })
+    if (unreachable) throw new McpError(ERR_INVALID_PARAMS, unreachable, { code: 'PROJECT_NOT_FOUND' })
     // A connection pinned with ?project= is about that project: another projectId is refused.
     const pinned = pinnedProjectRefusal(args, ctx.pinnedProjectId)
     if (pinned) throw new McpError(ERR_INVALID_PARAMS, pinned)
@@ -3164,15 +3171,21 @@ async function assertPinnedProjectReachable(
   projectId: string,
   principal: string,
 ): Promise<void> {
-  const cacheKey = `${principal}:${projectId}`
-  const until = pinChecks.get(cacheKey)
-  if (until && until > Date.now()) return
-  const data = await apiCall<{ projects?: Array<{ id: string }> }>('/v1/admin/mcp/projects', { headers })
-  if (!(data.projects ?? []).some((p) => p.id === projectId)) {
+  if (!(await projectReachable(headers, projectId, principal))) {
     throw new ConnectionConfigError(403, '?project= names a project this connection cannot reach')
   }
+}
+
+/** Whether `principal` reaches the project; a yes is kept for PIN_CHECK_TTL_MS. Throws when it cannot be read. */
+async function projectReachable(headers: Record<string, string>, projectId: string, principal: string): Promise<boolean> {
+  const cacheKey = `${principal}:${projectId}`
+  const until = pinChecks.get(cacheKey)
+  if (until && until > Date.now()) return true
+  const data = await apiCall<{ projects?: Array<{ id: string }> }>('/v1/admin/mcp/projects', { headers })
+  if (!(data.projects ?? []).some((p) => p.id === projectId)) return false
   if (pinChecks.size > 5000) pinChecks.clear()
   pinChecks.set(cacheKey, Date.now() + PIN_CHECK_TTL_MS)
+  return true
 }
 
 /**

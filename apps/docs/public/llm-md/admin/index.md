@@ -46,7 +46,7 @@ On **Fixes**, the first words of a row under **Needs you** say what it wants:
 | **Ready to review** | An agent wrote a fix. Open its pull request (the proposed change on GitHub), read it, and merge it if it is right |
 | **Question** | The agent asked you something. Press **Answer and retry**, type your answer, then press **Retry with my answer** |
 | **Fix failed** | Read why in the same row, then press its button, often **Try again** |
-| **Agent stopped** | It gave up without a question. Press **Retry**, and add what you know if it helps |
+| **Your call** | The agent gave up without a question. Press **Retry**, and add what you know if it helps |
 | **Maybe fixed** | Check your app. If the bug is gone, press **It is fixed: close** |
 | **No code bug** | If you agree, press **Not a code bug** |
 | **Serious bug** or **Fix closed** | Nobody is working on it. Open the bug and copy its fix prompt, or close it |

@@ -33,7 +33,7 @@
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useOrgCanManage } from '../lib/useOrgCanManage'
 import { useLocation, useSearchParams } from 'react-router-dom'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { PanelErrorBoundary } from '../components/PanelErrorBoundary'
@@ -70,6 +70,7 @@ import { HighlightProvider } from '../components/signal/linkedHighlight'
 import { WorstApps } from '../components/portfolio/WorstApps'
 import { AppSignalGrid } from '../components/portfolio/AppSignalGrid'
 import { appsLead, appsNeedingYou, lastCheckIns, rankApps } from '../lib/appSignals'
+import { publishAppsCount } from '../lib/needsYouStore'
 import { usePublishPageContext } from '../lib/pageContext'
 import { usePagePurpose } from '../lib/pageNotes'
 import { AppsGround } from '../components/ground/AppsGround'
@@ -222,6 +223,12 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
   // The picture names the app to start with (ADR 0168), once the check-ins that rank it are in too.
   const lead = useMemo(() => (tab === 'apps' && portfolio && (setup.data || setup.error) ? appsLead(ranked, { complete: !setup.error && portfolio.readErrors.length === 0, inGroup: group !== null }) : null), [tab, portfolio, setup.data, setup.error, ranked, group])
   const saidAbove = lead !== null
+  // The menu says it beside "All apps": only the whole team's answer, with nothing unread.
+  const wholeTeam = group === null && !!portfolio && !!setup.data && portfolio.readErrors.length === 0 && cards.length > 0
+  const needing = appsNeedingYou(ranked).length
+  useEffect(() => {
+    if (wholeTeam) publishAppsCount(orgId, { needing, total: cards.length }, now)
+  }, [orgId, wholeTeam, needing, cards.length, now])
   const purpose = usePagePurpose() ?? 'All your apps side by side, and what needs you in each.'
   usePublishPageContext({ route: '/portfolio', title: 'All apps', questions: ['Which app should I fix first?', 'What is open in more than one app?'] })
   const [view, setViewState] = useState<PortfolioView>(readView)

@@ -9,7 +9,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: {} })) }))
-vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
+const says = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('../../lib/toast', () => ({ useToast: () => says }))
 
 import { WaitingOnOwnerControl, waitingOnOwnerOf } from './WaitingOnOwnerControl'
 import { apiFetch } from '../../lib/supabase'
@@ -54,6 +55,23 @@ describe('WaitingOnOwnerControl', () => {
     expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1', expect.objectContaining({ method: 'PATCH' }))
     expect(sent()).toEqual({ waiting_on_owner: { reason: 'Only the owner can do the account step' } })
     expect(onChanged).toHaveBeenCalled()
+  })
+
+  it('a refused hold keeps the dialog and the typed reason', async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({ ok: false, error: { code: 'FORBIDDEN', message: 'Your role can read this bug but not change it.' } })
+    const onChanged = vi.fn()
+    act(() => root.render(createElement(WaitingOnOwnerControl, { reportId: 'r1', customMetadata: {}, onChanged })))
+    act(() => q('waiting-on-owner-set')!.click())
+    act(() => {
+      const box = q('waiting-on-owner-reason') as HTMLTextAreaElement
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'The store account')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[data-primary]')!.click())
+    expect(onChanged).not.toHaveBeenCalled()
+    expect((q('waiting-on-owner-reason') as HTMLTextAreaElement).value).toBe('The store account')
+    // The server's reason, not "Could not load this page."
+    expect(says.error).toHaveBeenCalledWith('Not saved', 'Your role can read this bug but not change it.')
   })
 
   it('a held bug says so and clears with one press', async () => {

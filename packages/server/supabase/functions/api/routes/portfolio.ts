@@ -19,6 +19,7 @@ import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import {
   cardProblems,
   groupRepeatedFindings,
@@ -61,7 +62,7 @@ import type { Variables } from '../types.ts'
 import { composeRecipe, type ComposeDeps } from './recipe-compose.ts'
 import { loadLatestRunsByApp, newestPerApp, startRecipePageReads, type AppGateRun } from './recipe-page-reads.ts'
 import { defaultRecipeDeps } from './recipe.ts'
-import { isLibraryUpdate, openBugsQuery } from '../../_shared/open-bugs.ts'
+import { isLibraryUpdate, openBugsAndUpdatesQuery } from '../../_shared/open-bugs.ts'
 import { isLiveObservation } from '../../_shared/live-observation.ts'
 import { cappedSeverity, evidenceTier } from '../../_shared/finding-evidence.ts'
 
@@ -165,7 +166,7 @@ const CARD_PARTS: readonly PortfolioReadPart[] = ['gate_runs', 'findings', 'repo
 type ReadErrors = PortfolioReadError[]
 
 function noteFailed(errs: ReadErrors, part: PortfolioReadPart, message: string, detail: string): void {
-  plog.warn('portfolio read failed', { part, err: detail })
+  plog.warn('portfolio read failed', { part, err: errorForLog(detail) })
   errs.push({ part, kind: 'failed', message })
 }
 
@@ -387,9 +388,9 @@ async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): 
   type ReportRow = { project_id: string; source: string | null; severity: string | null }
   const read = await readAllPages<ReportRow>(
     // THE open bugs (open-bugs.ts), the rows Home and the Bugs badge count:
-    // not machine guesses, test reports or the sample bug.
+    // not machine guesses, test reports or the sample bug. The updates come with them, counted apart.
     (from, to, count) =>
-      openBugsQuery<{ order: (c: string, o: { ascending: boolean }) => { range: (f: number, t: number) => PromiseLike<{ data: ReportRow[] | null; error: { message: string } | null; count?: number | null }> } }>(
+      openBugsAndUpdatesQuery<{ order: (c: string, o: { ascending: boolean }) => { range: (f: number, t: number) => PromiseLike<{ data: ReportRow[] | null; error: { message: string } | null; count?: number | null }> } }>(
         db as never,
         projectIds,
         { columns: 'id, project_id, source, severity', rowCount: count },
@@ -640,7 +641,7 @@ export async function buildPortfolio(
       for (const k of RECIPE_ELEMENT_KEYS) elements[k] = response.elements[k].state
       return { ...base, worst: response.worst, elements, error: null, needsLook: cardProblems(response.elements, RECIPE_ELEMENT_KEYS) }
     }
-    plog.warn('portfolio card failed', { projectId: p.id, err: c.error })
+    plog.warn('portfolio card failed', { projectId: p.id, err: errorForLog(c.error) })
     return { ...base, worst: 'error', elements: {}, error: 'The recipe for this project could not be composed. Open the page "What it is built from" for detail.', needsLook: [] }
   })
 
@@ -721,7 +722,7 @@ export function registerPortfolioRoutes(app: Hono<{ Variables: Variables }>, dep
       c.header('Timing-Allow-Origin', '*')
       return c.json({ ok: true, data })
     } catch (err) {
-      plog.error('portfolio failed', { orgId: access.orgId, err: (err as Error)?.message ?? String(err) })
+      plog.error('portfolio failed', { orgId: access.orgId, err: errorForLog(err) })
       return jsonError(c, 'PORTFOLIO_FAILED', 'The portfolio could not be read. Try again in a minute.', 500)
     }
   })
@@ -736,7 +737,7 @@ export function registerPortfolioRoutes(app: Hono<{ Variables: Variables }>, dep
       const data = await buildPortfolioFindings(db, deps, access.orgId, scoped)
       return c.json({ ok: true, data })
     } catch (err) {
-      plog.error('portfolio findings failed', { orgId: access.orgId, err: (err as Error)?.message ?? String(err) })
+      plog.error('portfolio findings failed', { orgId: access.orgId, err: errorForLog(err) })
       return jsonError(c, 'PORTFOLIO_FAILED', 'The portfolio findings could not be read. Try again in a minute.', 500)
     }
   })

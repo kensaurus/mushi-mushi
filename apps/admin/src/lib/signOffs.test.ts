@@ -12,7 +12,6 @@ import {
   signOffLookFor,
   signOffReadTime,
   signOffWhy,
-  signOffBadgeCount,
   signOffDetail,
   signOffHeadline,
   signOffOrder,
@@ -64,26 +63,17 @@ describe('signOffProgress', () => {
 
   it('names unknown risk when some fixes had no file list (one count, never said two ways)', () => {
     expect(signOffProgress(counts({ riskUnknown: 5, riskUnknownUnreviewed: 5 })).line).toBe('0 of 17 high or unknown risk read')
-    expect(signOffHeadline(counts({ riskUnknown: 5, riskUnknownUnreviewed: 5 }))).toBe('12 high-risk fixes and 5 fixes of unknown risk went live without an OK, and nobody has read the change since')
+    expect(signOffHeadline(counts({ riskUnknown: 5, riskUnknownUnreviewed: 5 }))).toBe('12 high-risk changes and 5 changes of unknown risk went live without your OK, and nobody has read them')
   })
 })
 
 describe("Home's Changes to read line", () => {
 
   it('says how many, how long, and what else waits', () => {
-    expect(signOffHeadline(counts())).toBe('17 high-risk fixes went live without an OK, and nobody has read the change since')
-    expect(signOffHeadline(counts({ highUnreviewed: 1 }))).toBe('1 high-risk fix went live without an OK, and nobody has read the change since')
+    expect(signOffHeadline(counts())).toBe('17 high-risk changes went live without your OK, and nobody has read them')
+    expect(signOffHeadline(counts({ highUnreviewed: 1 }))).toBe('1 high-risk change went live without your OK, and nobody has read it')
     // Plain words, the same time as Sign-offs (review 2026-12-16: "≥2.5 h · +44" was count × 10, in marks).
     expect(signOffDetail(counts())).toBe('at least 8½ hours to read these 17 · 44 more held fixes to read later')
-  })
-})
-
-describe('the sidebar count', () => {
-  it('is the held fixes nobody read since they shipped, only once known', () => {
-    expect(signOffBadgeCount({ kind: 'ready', counts: counts() })).toBe(61)
-    expect(signOffBadgeCount({ kind: 'ready', counts: counts({ unreviewed: 0, highUnreviewed: 0 }) })).toBeNull()
-    expect(signOffBadgeCount({ kind: 'pending' })).toBeNull()
-    expect(signOffBadgeCount({ kind: 'failed' })).toBeNull()
   })
 })
 
@@ -171,7 +161,7 @@ describe('reading time from the rows, and the lead count', () => {
   it('Home leads with tiers 1–2 and unknown risk; a check\'s own baseline never leads', () => {
     expect(leadCount({ highUnreviewed: 17, leadUnreviewed: 16 })).toBe(16)
     expect(leadCount({ highUnreviewed: 17 })).toBe(17)
-    expect(signOffHeadline({ highUnreviewed: 17, riskUnknownUnreviewed: 0, leadUnreviewed: 16 })).toBe('16 high-risk fixes went live without an OK, and nobody has read the change since')
+    expect(signOffHeadline({ highUnreviewed: 17, riskUnknownUnreviewed: 0, leadUnreviewed: 16 })).toBe('16 high-risk changes went live without your OK, and nobody has read them')
     // The headline's 16 and the time's 17 add up on screen (live walk 2026-12-16).
     expect(signOffDetail(counts({ leadUnreviewed: 16 }))).toBe("at least 8½ hours to read these 16 and 1 more that only changes a check's own baseline · 44 more held fixes to read later")
   })

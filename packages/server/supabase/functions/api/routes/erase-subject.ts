@@ -28,6 +28,7 @@ import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log as rootLog } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { loadIdentitySecret, verifyHs256 } from '../../_shared/end-user-identity.ts';
 import { deleteStoredObject, exportSubjectData } from '../../_shared/report-objects.ts';
 import { type EraseDeps, type EraseSubjectResult, fail, runSubjectErasure } from '../../_shared/run-subject-erasure.ts';
@@ -94,7 +95,7 @@ export async function exportSubject(
     const data = await (deps.exportSubject ?? exportSubjectData)(deps.db, auth.projectId, auth.sub);
     return { status: 200, body: { ok: true, data } };
   } catch (err) {
-    log.error('export_subject_failed', { projectId: auth.projectId, err: String(err).slice(0, 200) });
+    log.error('export_subject_failed', { projectId: auth.projectId, err: errorForLog(err) });
     return fail(500, 'EXPORT_FAILED', 'Export failed. Retry shortly.');
   }
 }
@@ -129,7 +130,7 @@ async function verifySubjectToken(
     if ((rateErr.message ?? '').includes('rate_limit_exceeded')) {
       return fail(429, 'RATE_LIMITED', `Too many ${use.word} requests. Retry in 60 seconds.`);
     }
-    log.error('erase_rate_limit_failed', { projectId, error: rateErr.message });
+    log.error('erase_rate_limit_failed', { projectId, error: errorForLog(rateErr) });
     return fail(500, 'ERASE_FAILED', `Could not check the ${use.word} rate limit. Retry shortly.`);
   }
 

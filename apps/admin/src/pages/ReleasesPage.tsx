@@ -205,7 +205,6 @@ function ReleasesList({
     if (hideEmpty) return null
     return (
       <NextStep
-        variant="inline"
         requires={['project']}
         emptyTitle={status === 'draft' ? 'No draft releases' : 'No published releases'}
         emptyDescription={
@@ -496,7 +495,6 @@ function ReleaseNotesView() {
         : stats.publishedCount > 0
           ? `${stats.publishedCount} release note${stats.publishedCount === 1 ? '' : 's'} published`
           : 'No release notes written yet',
-    criticalCount: stats.draftCount,
   })
 
   if ((statsLoading && !statsData) || (deploys.loading && !deploys.data && !deploys.error)) {

@@ -405,6 +405,7 @@ describe('TDD MCP tools', () => {
     it('uses project_id on an account connection', async () => {
       const other = '2000000b-0000-4000-8000-000000000000'
       const accountFetch = createStubFetch()
+      accountFetch.pushOk({ projects: [{ id: other, name: 'Other' }], total: 1 })
       accountFetch.pushOk({ runs: [{ id: 'run-9', status: 'failed', error_message: 'missing' }] })
       const server = createMushiServer({
         version: '0.0.0-test',

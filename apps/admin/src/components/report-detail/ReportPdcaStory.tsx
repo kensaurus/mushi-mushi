@@ -61,6 +61,8 @@ interface StoryNode {
   setup?: DispatchSetupSteps
   /** The raw error behind a plain headline, shown only under "Technical details". */
   technical?: string | null
+  /** The fix was cancelled: an idle step that is not waiting for anything. */
+  stopped?: boolean
   /** The judge's grade of the triage: shown with the diagnosis it grades, never as a fix check. */
   grade?: { agreed: boolean; score: number | null; reason: string | null; at: string | null }
 }
@@ -165,8 +167,8 @@ function StoryRow({ node, isLast }: { node: StoryNode; isLast: boolean }) {
         <span className={`text-xs font-semibold ${isIdle ? 'text-fg-muted' : 'text-fg'}`}>{STEP_NAME[node.id] ?? meta.label}</span>
         {/* The circle shows the state; "✓ Done" / "○ Not yet" beside it said
             it again (round-3 sweep 2026-11-19). Screen readers still hear it. */}
-        <span className="sr-only">Status: {v.label}</span>
-        {isIdle && !node.setup && <InfoHint content={node.headline} />}
+        <span className="sr-only">Status: {node.stopped ? 'Cancelled' : v.label}</span>
+        {isIdle && !node.setup && !(node.stopped && node.id === 'do') && <InfoHint content={node.headline} />}
         {node.at && (
           <span className="text-2xs text-fg-faint ml-auto">
             <RelativeTime value={node.at} />
@@ -174,7 +176,7 @@ function StoryRow({ node, isLast }: { node: StoryNode; isLast: boolean }) {
         )}
       </div>
       {/* A step that has not started says why behind its ⓘ, not in a grey sentence. */}
-      {!isIdle && <InlineProof className="mt-0.5">{node.headline}</InlineProof>}
+      {(!isIdle || (node.stopped && node.id === 'do')) && <InlineProof className="mt-0.5">{node.headline}</InlineProof>}
       {node.grade && <GradeLine grade={node.grade} />}
       {node.technical && (
         <details className="group mt-1" data-testid={`story-technical-${node.id}`}>
@@ -315,7 +317,9 @@ export function buildStoryNodes(
     status === 'fixing'
   // An outside pull request merged without this fix (server: _shared/outside-fix-proof.ts): the reason is the news.
   const notInMerge = liveStatus === 'idle' && !inFlight ? notInMergeReason(fix, status) : null
-  const dispatched = !notInMerge && (Boolean(fix) || liveStatus !== 'idle' || status === 'fixed')
+  // A cancelled fix is not on its way: nothing is written, checked or live until someone starts a new one.
+  const cancelled = fixStatus === 'cancelled' && !fix?.pr_url && liveStatus === 'idle' && !inFlight && status !== 'fixed'
+  const dispatched = !notInMerge && !cancelled && (Boolean(fix) || liveStatus !== 'idle' || status === 'fixed')
   let doState: StoryState = 'idle'
   if (fix?.pr_url || (fix?.files_changed?.length ?? 0) > 0 || liveStatus === 'completed') {
     doState = 'done'
@@ -339,6 +343,7 @@ export function buildStoryNodes(
       return human && human.known !== false ? human.title : 'The last fix attempt stopped without a pull request.'
     }
     if (notInMerge) return notInMerge
+    if (cancelled) return 'The fix was cancelled. Press "Start a fix" to begin again'
     if (dispatched) return 'Fix attempt recorded'
     if (!reportHasCodeLocation(report)) return 'No fix started yet: no stack trace or file for an agent to change'
     return setup
@@ -364,6 +369,7 @@ export function buildStoryNodes(
       fix?.lines_changed != null ? `${fix.lines_changed} loc` : null,
     ],
     link: doLink,
+    stopped: cancelled,
     ...(doSetup ? { setup: doSetup } : {}),
     technical: doState === 'failed' ? capTechnical(fix?.error) : null,
   }
@@ -378,6 +384,7 @@ export function buildStoryNodes(
     if (ciConclusion) return `Fix CI: ${ciConclusion.replace(/_/g, ' ')}`
     if (fix?.pr_url) return 'CI is running on the PR'
     if (fixStatus === 'failed') return 'Nothing to check: the last attempt opened no pull request.'
+    if (cancelled) return 'Nothing to check: the fix was cancelled.'
     return showInternals
       ? 'No CI signal yet — runs once a fix opens a pull request'
       : 'Not checked yet. The checks run once a fix starts.'
@@ -390,6 +397,7 @@ export function buildStoryNodes(
     at: ciConclusion ? fix?.check_run_updated_at ?? null : null,
     details: [ciConclusion ? `CI ${ciConclusion.replace(/_/g, ' ')}` : null],
     thumbnail: report.screenshot_url ?? null,
+    stopped: cancelled,
   }
 
   // ACT — merge + close. A closed PR, red CI or an agent review flag blocks
@@ -408,6 +416,7 @@ export function buildStoryNodes(
     if (blocker) return ACT_BLOCKER_COPY[blocker]
     if (actState === 'pending') return 'Awaiting merge: press Merge at the top of this page'
     if (fixStatus === 'failed' && !fix?.pr_url) return 'Not yet: no pull request was opened, so nothing can go live'
+    if (cancelled) return 'Nothing is on its way: the fix was cancelled'
     return 'Not yet: the fix has to be written and checked first'
   })()
   const actLink = fix?.pr_url && actState !== 'done'
@@ -422,6 +431,7 @@ export function buildStoryNodes(
     // When it landed, not when the last (perhaps failed) attempt ended.
     at: status === 'fixed' ? fix?.shipped_at ?? fix?.merged_at ?? report.fixed_at ?? null : null,
     link: actLink,
+    stopped: cancelled,
   }
 
   return { plan, do: doNode, check, act }

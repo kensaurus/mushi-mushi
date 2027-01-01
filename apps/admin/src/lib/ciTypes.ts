@@ -118,6 +118,8 @@ export interface CiJob {
   repeats?: true
   /** It tested a pull request or ran for the update bot, not the code people have: All apps leaves it out. */
   notLive?: true
+  /** It fails on the app's default branch now: the checks Home and the menu count. */
+  failsNow?: true
 }
 
 export interface CiAdvice {

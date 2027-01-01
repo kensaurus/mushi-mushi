@@ -5840,5 +5840,132 @@
     }
    ]
   }
+ },
+ "GET /v1/admin/projects/:project/home?view=needs": {
+  "ok": true,
+  "data": {
+   "view": "needs",
+   "generatedAt": "2026-11-30T10:00:00.000Z",
+   "projectId": "00000000-0000-4000-8000-000000000011",
+   "fixFirst": {
+    "status": "ok",
+    "data": [],
+    "connect": null,
+    "error": null
+   },
+   "needsYou": {
+    "status": "ok",
+    "data": [
+     {
+      "id": "ci_red",
+      "impact": 120,
+      "count": 2,
+      "text": "2 code checks fail on your main branch.",
+      "action": {
+       "label": "See what failed",
+       "to": "/ci"
+      }
+     },
+     {
+      "id": "fixes_need_you",
+      "impact": 75,
+      "count": 1,
+      "text": "1 bug needs your decision.",
+      "action": {
+       "label": "Open Fixes",
+       "to": "/fixes"
+      }
+     },
+     {
+      "id": "lessons_waiting",
+      "impact": 30,
+      "count": 2,
+      "text": "2 new rules wait for your OK.",
+      "action": {
+       "label": "Read them",
+       "to": "/lessons"
+      }
+     }
+    ],
+    "connect": null,
+    "error": null
+   },
+   "ownerGates": [],
+   "partial": [],
+   "bugs": {
+    "waiting": {
+     "counts": {
+      "critical": 1,
+      "high": 4,
+      "medium": 9,
+      "low": 2,
+      "unrated": 0
+     },
+     "total": 16,
+     "updates": {
+      "critical": 0,
+      "high": 0,
+      "medium": 4,
+      "low": 0,
+      "unrated": 0
+     }
+    },
+    "fixing": 3,
+    "shipped": {
+     "windowDays": 30,
+     "detail": {
+      "confirmed": 5,
+      "shipped": 22,
+      "came_back": 1,
+      "not_seen": 4,
+      "no_chance": 12,
+      "asked": 2
+     }
+    }
+   }
+  }
+ },
+ "GET /v1/admin/projects/:project/security-line": {
+  "ok": true,
+  "data": {
+   "open": 8,
+   "reproduced": 0,
+   "verified": 8,
+   "suspected": 0,
+   "notRated": 0,
+   "held": 0,
+   "beingFixed": 0,
+   "fixWaiting": 0,
+   "waitingForRelease": 0,
+   "notStarted": 8,
+   "notStartedCritical": 0,
+   "notStartedHigh": 0,
+   "unsorted": 0
+  }
+ },
+ "GET /v1/admin/projects/:project/held-fixes?view=counts": {
+  "ok": true,
+  "data": {
+   "projectId": "00000000-0000-4000-8000-000000000011",
+   "days": 30,
+   "rows": [],
+   "counts": {
+    "shipped": 10,
+    "unreviewed": 10,
+    "high": 7,
+    "highUnreviewed": 7,
+    "riskUnknown": 0,
+    "riskUnknownUnreviewed": 0,
+    "leadUnreviewed": 7,
+    "acknowledged": 0,
+    "highUnreadLeastMinutes": 210,
+    "agedOutUnread": 2,
+    "agedOutHigh": 1,
+    "agedOutLeastMinutes": 30,
+    "acceptedUnread": 0,
+    "acceptedSample": 0,
+    "reverted": 0
+   }
+  }
  }
 }

@@ -11,6 +11,7 @@ import { z } from 'npm:zod@3'
 
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { sha256Hex } from '../../_shared/code-indexer.ts'
 import { codeIsRead, keepReadable, loadCodeReading, type CodeReading } from '../../_shared/code-index-use.ts'
 import { runInBackground } from '../../_shared/background.ts'
@@ -185,7 +186,7 @@ async function graphOrNull(projectId: string, opts: Parameters<typeof loadExplor
   try {
     return await loadExploreGraph(getServiceClient(), projectId, opts)
   } catch (err) {
-    routeLog.warn('code graph not read', { projectId, err: err instanceof Error ? err.message : String(err) })
+    routeLog.warn('code graph not read', { projectId, err: errorForLog(err) })
     return null
   }
 }
@@ -236,7 +237,7 @@ async function claimCodebaseChatRateLimit(userId: string): Promise<Response | nu
       { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '3600' } },
     )
   }
-  routeLog.warn('codebase chat rate limit RPC failed', { error: rateErr.message })
+  routeLog.warn('codebase chat rate limit RPC failed', { error: errorForLog(rateErr) })
   return null
 }
 
@@ -1087,7 +1088,7 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
       if (err instanceof LlmFailoverError) {
         return c.json({ ok: false, error: { code: 'NO_LLM_KEY', message: err.message } }, 503)
       }
-      routeLog.warn('domain extraction failed', { err: String(err) })
+      routeLog.warn('domain extraction failed', { err: errorForLog(err) })
     }
 
     if (domains.length === 0) {

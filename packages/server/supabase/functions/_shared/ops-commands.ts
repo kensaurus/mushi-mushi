@@ -14,6 +14,7 @@
 
 import { escapeMrkdwn } from './chat-text.ts'
 import { AUTOMATED_REPORT_SOURCES } from './report-sources.ts'
+import { LIBRARY_UPDATE_SOURCES, openBugsAndUpdatesQuery, openBugsQuery, type OpenBugRows } from './open-bugs.ts'
 import {
   formatMoney,
   isRefundKind,
@@ -45,10 +46,6 @@ export interface OpsApp {
   slug: string | null
 }
 
-/** Report statuses still waiting on a decision (mirrors api/shared.ts OPEN_REPORT_STATUSES). */
-const OPEN_REPORT_STATUSES = ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'reopened']
-/** PostgREST `in` list of Mushi's own report sources (ADR 0063: bugs from people are counted apart). */
-const AUTOMATED_IN = `(${AUTOMATED_REPORT_SOURCES.join(',')})`
 const DAY_MS = 86_400_000
 
 export function eph(text: string, blocks?: unknown[]): SlashReply {
@@ -115,10 +112,12 @@ export interface StatusRow {
   lastRelease: { title: string; at: string } | null
   openAlerts: number
   urgentAlerts: number
-  /** Open reports from people and production (ADR 0063). */
+  /** THE open bugs (open-bugs.ts), the number Home and the Bugs page show. */
   openBugs: number
-  /** Open reports Mushi's own checks filed (code audit, site audit…); optional for older callers. */
+  /** Of them: filed by Mushi's own checks (code audit, site audit…), never read as bugs people hit (ADR 0063). */
   openAutomated?: number
+  /** Library updates to make, counted beside the bugs. */
+  libraryUpdates?: number
   ciFailuresToday: number
   mutedUntil: string | null
 }
@@ -134,7 +133,7 @@ export function answerStatus(rows: StatusRow[], now: Date, consoleBase: string |
     const parts = [
       r.lastRelease ? `🚀 ${escapeMrkdwn(r.lastRelease.title.slice(0, 40))} · ${ago(r.lastRelease.at, now)}` : '🚀 no release seen',
       r.openAlerts ? `⚠️ ${r.openAlerts} open alert${r.openAlerts === 1 ? '' : 's'}` : '✓ no open alerts',
-      `🐞 ${r.openBugs} open bug${r.openBugs === 1 ? '' : 's'}${r.openAutomated ? ` (+${r.openAutomated} automated)` : ''}`,
+      `🐞 ${r.openBugs} open bug${r.openBugs === 1 ? '' : 's'}${r.openAutomated ? ` (${r.openAutomated} automated)` : ''}${r.libraryUpdates ? `, ${r.libraryUpdates} library update${r.libraryUpdates === 1 ? '' : 's'}` : ''}`,
       r.ciFailuresToday ? `✕ ${r.ciFailuresToday} CI failure${r.ciFailuresToday === 1 ? '' : 's'} today` : '✓ CI clean today',
     ]
     if (r.mutedUntil) parts.push(`🔕 muted until ${shortUtc(r.mutedUntil)}`)
@@ -379,17 +378,19 @@ async function loadCiToday(db: Db, projectIds: string[], now: Date): Promise<CiD
   return ((data as Array<CiDayRow & { id: string }> | null) ?? []).filter((j) => !again.has(j.id))
 }
 
-async function loadOpenBugCounts(db: Db, projectIds: string[]): Promise<Map<string, { people: number; automated: number }>> {
-  const out = new Map<string, { people: number; automated: number }>()
+async function loadOpenBugCounts(db: Db, projectIds: string[]): Promise<Map<string, { bugs: number; automated: number; updates: number }>> {
+  const out = new Map<string, { bugs: number; automated: number; updates: number }>()
+  type Count = PromiseLike<{ count: number | null; error: { message: string } | null }>
+  type Counted = Count & { in: (col: string, values: readonly string[]) => Count }
   await Promise.all(
     projectIds.map(async (pid) => {
-      const [people, automated] = await Promise.all([
-        db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', pid).in('status', OPEN_REPORT_STATUSES).not('source', 'in', AUTOMATED_IN),
-        db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', pid).in('status', OPEN_REPORT_STATUSES).in('source', [...AUTOMATED_REPORT_SOURCES]),
+      const [bugs, automated, updates] = await Promise.all([
+        openBugsQuery<Count>(db as never, [pid], { count: true }),
+        openBugsQuery<Counted>(db as never, [pid], { count: true }).in('source', AUTOMATED_REPORT_SOURCES),
+        openBugsAndUpdatesQuery<Counted>(db as never, [pid], { count: true }).in('source', LIBRARY_UPDATE_SOURCES),
       ])
-      throwIf(people.error, 'reports')
-      throwIf(automated.error, 'reports')
-      out.set(pid, { people: people.count ?? 0, automated: automated.count ?? 0 })
+      for (const r of [bugs, automated, updates]) throwIf(r.error, 'reports')
+      out.set(pid, { bugs: bugs.count ?? 0, automated: automated.count ?? 0, updates: updates.count ?? 0 })
     }),
   )
   return out
@@ -432,8 +433,9 @@ export async function runOpsCommand(db: Db, cmd: OpsCommand, ctx: CommandContext
           lastRelease: last ? { title: last.title, at: last.occurred_at } : null,
           openAlerts: mine.length,
           urgentAlerts: mine.filter((a) => a.severity === 'urgent').length,
-          openBugs: bugs.get(app.id)?.people ?? 0,
+          openBugs: bugs.get(app.id)?.bugs ?? 0,
           openAutomated: bugs.get(app.id)?.automated ?? 0,
+          libraryUpdates: bugs.get(app.id)?.updates ?? 0,
           ciFailuresToday: ci.filter((j) => j.project_id === app.id && j.ci_kind === 'code_failure').length,
           mutedUntil: mute?.until ?? null,
         }
@@ -466,15 +468,13 @@ export async function runOpsCommand(db: Db, cmd: OpsCommand, ctx: CommandContext
     case 'bugs': {
       const apps = await loadApps(db, ctx.orgId)
       if (apps.length === 0) return eph('This team has no apps yet.')
-      const { data, error } = await db
-        .from('reports')
-        .select('id, project_id, title, summary, severity, created_at')
-        .in('project_id', apps.map((a) => a.id))
-        .in('status', OPEN_REPORT_STATUSES)
+      const { data, error } = await openBugsQuery<OpenBugRows<BugRow>>(
+        db as never, apps.map((a) => a.id), { columns: 'id, project_id, title, summary, severity, created_at' },
+      )
         .order('created_at', { ascending: false })
         .limit(60)
       throwIf(error, 'reports')
-      return answerBugs((data as BugRow[] | null) ?? [], apps, now, ctx.consoleBase)
+      return answerBugs(data ?? [], apps, now, ctx.consoleBase)
     }
     case 'ci': {
       const apps = await loadApps(db, ctx.orgId)

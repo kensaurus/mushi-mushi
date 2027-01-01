@@ -355,7 +355,7 @@ Add to `.cursor/mcp.json` in your repo root:
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.43"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.44"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -392,7 +392,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.43"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.44"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -7551,7 +7551,7 @@ flowchart TB
 Mushi Mushi ships BOTH MCP transports so you can pick the one that matches
 your client:
 
-- **stdio** — `npx -y @mushi-mushi/mcp@^0.43`. Default for editor
+- **stdio** — `npx -y @mushi-mushi/mcp@^0.44`. Default for editor
   integrations (Cursor / Claude Desktop / Claude Code / Continue /
   Cline / Zed / Windsurf). Your client launches the server as a
   subprocess and pipes JSON-RPC over stdio.
@@ -8543,12 +8543,12 @@ Mushi Mushi's npm packages ship on independent semver tracks (see [npm](https://
 | @mushi-mushi/core, @mushi-mushi/web | 1.52.x |
 | @mushi-mushi/react | 1.41.x |
 | @mushi-mushi/react-native | 0.30.x |
-| @mushi-mushi/cli | 0.56.x |
-| @mushi-mushi/mcp | 0.43.x |
+| @mushi-mushi/cli | 0.57.x |
+| @mushi-mushi/mcp | 0.44.x |
 | @mushi-mushi/capacitor | 1.3.x |
 | @mushi-mushi/node | 1.3.x |
 | @mushi-mushi/angular, @mushi-mushi/vue, @mushi-mushi/svelte | 1.0.x |
-| mushi-mushi (launcher) | 1.51.x |
+| mushi-mushi (launcher) | 1.52.x |
 
 See [Project ID & API keys](/concepts/credentials) for credential formats (project UUID, and the one `mushi_…` key format every SDK and the MCP server share).
 
@@ -11618,7 +11618,7 @@ entry.
 
 ## Two transports
 
-- **stdio (local)**: `npx -y @mushi-mushi/mcp@^0.43`. This is what
+- **stdio (local)**: `npx -y @mushi-mushi/mcp@^0.44`. This is what
   `mushi setup --stdio` writes, and what `setup` always writes for Continue and
   Zed. Use it for any client that only runs local servers. Your client launches
   the server as a subprocess and pipes JSON-RPC over stdio.
@@ -26729,7 +26729,7 @@ On **Fixes**, the first words of a row under **Needs you** say what it wants:
 | **Ready to review** | An agent wrote a fix. Open its pull request (the proposed change on GitHub), read it, and merge it if it is right |
 | **Question** | The agent asked you something. Press **Answer and retry**, type your answer, then press **Retry with my answer** |
 | **Fix failed** | Read why in the same row, then press its button, often **Try again** |
-| **Agent stopped** | It gave up without a question. Press **Retry**, and add what you know if it helps |
+| **Your call** | The agent gave up without a question. Press **Retry**, and add what you know if it helps |
 | **Maybe fixed** | Check your app. If the bug is gone, press **It is fixed: close** |
 | **No code bug** | If you agree, press **Not a code bug** |
 | **Serious bug** or **Fix closed** | Nobody is working on it. Open the bug and copy its fix prompt, or close it |
@@ -28726,9 +28726,9 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 
 A new app shows its setup steps instead of 3 to 5.
 
-## Security findings
+## Possible security problems
 
-When security findings are open on the app, Home's first line says how many, how sure they are,
+When possible security problems are open on the app, Home says how many, how sure they are,
 and what is being done: held, fix written and waiting for a merge, being fixed, waiting for a
 release, or not started. Until a finding is rated it reads "not rated yet" and is never red. "Read
 against the code by a second model" is as far as a check goes; only "reproduced" means someone made
@@ -28766,17 +28766,18 @@ The lights sit under Needs you: they are the app's live status.
 
 ## Needs you
 
-At most five things, most costly first, each one sentence and one button: a broken
-live site, open critical bugs, CI failing on main, an app that stopped
+Each thing is one sentence and one button. Failing checks on your main branch come first, because
+no fix can be trusted until they pass. Then the most costly: a broken
+live site, open critical bugs, an app that stopped
 sending, a local worker that stopped, a setting that blocks every fix (no Claude key
 for reviews, no coding agent, a red base branch), lessons waiting for your approval
 before agents can use them (owners and admins only; see [Rules for your agent](/admin/lessons)),
 and an SDK update. Bugs take one
-row, "N bugs need you", with the same number as the **Needs you** section of
-[Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, a
+row, "N bugs need your decision", with the same number as the **Needs you** section of
+[Fixes](/admin/fixes): a fix to review, a fix that failed, a
 decision, a bug Mushi Mushi has stopped trying to fix, or a serious bug nobody has
 decided about. A machine guess and a less serious bug that nobody has tried to fix yet
-are not in it. Needs you is the first thing on Home. When nothing needs you, it is
+are not in it. Needs you is the first thing on Home, and the menu shows its first things at the top of every page. When nothing needs you, it is
 one line, "Nothing needs you right now", above the health lights.
 
 Under the title, a short line says what changed since you last looked on this
@@ -29849,7 +29850,7 @@ your answer to the agent with its question, as your decision for this fix. It
 never widens what the agent may touch. Only a console session can answer: a key
 can ask for a fix, but cannot answer for a person.
 
-When the agent stopped without a question, the row reads **Agent stopped**. It
+When the agent stopped without a question, the row reads **Your call**. It
 then offers **Retry**, and what you add is optional.
 
 When a fix opened a pull request that is close but not right, press **Details** on its
@@ -29878,7 +29879,7 @@ comment Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
 too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.
 
-The **Needs you** count is the same number Home and the sidebar badge show. Machine
+The **Needs you** count is the same number that Home and **Needs you** at the top of the menu show. Machine
 guesses wait on **Trouble nobody reported** (`/signals`) and are not in Needs you. A bug
 whose PR was closed without merging goes back to waiting for a fix. It joins Needs you, as
 **Fix closed**, when Mushi Mushi has stopped trying: its two automatic tries are used up, or
@@ -30960,8 +30961,8 @@ now in the **Needs you** section of [Fixes](/admin/fixes):
 - a bug Mushi Mushi has stopped trying to fix,
 - a serious bug that nobody has decided about.
 
-Home shows the same number in its **Needs you** card, and the sidebar shows it on
-**Fixes**. Setup steps stay on Home. Problems with Mushi Mushi's own jobs are for
+Home shows the same number in its **Needs you** card, and so does **Needs you** at the top
+of the menu on every other page. Setup steps stay on Home. Problems with Mushi Mushi's own jobs are for
 the operator and are not counted here.
 
 ---
@@ -32270,7 +32271,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
   "mcpServers": {
     "mushi-myproject": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.43"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.44"],
       "env": {
         "MUSHI_API_ENDPOINT": "https://<your-ref>.supabase.co/functions/v1/api",
         "MUSHI_PROJECT_ID": "<your-project-id>",
@@ -34737,7 +34738,7 @@ From a terminal, `mushi releases deploys` prints the same answer.
 ## Release notes
 
 Below the deploys are your release notes. Their status line counts drafts and published notes;
-**Bugs closed, all time** counts the same bugs as the Live chip on Bugs: closed as fixed, not
+**Bugs marked live, all time** counts the same bugs as the Live chip on Bugs: closed as fixed, not
 necessarily confirmed.
 
 The tabs are **Drafts**, **Published**, **Draft** (generate a new one), **Next to ship** and

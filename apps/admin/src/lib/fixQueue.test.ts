@@ -11,13 +11,13 @@ import { agentSaysFixed, fixQueueHeadline, queueLook, queueRowsShown, queueRowLa
 describe('fixQueueHeadline', () => {
   it('names each count once, in the order the page reads', () => {
     expect(fixQueueHeadline({ needs_you: 2, working: 1, done: 6 })).toBe(
-      '2 bugs need you. 1 fix is being written. 6 bugs with a Mushi Mushi fix merged or live in the last 30 days.',
+      '2 bugs need your decision. 1 fix is being written. 6 bugs with a Mushi Mushi fix merged or live in the last 30 days.',
     )
   })
 
   it('says nothing needs you, and leaves out empty parts', () => {
     expect(fixQueueHeadline({ needs_you: 0, working: 0, done: 1 })).toBe('Nothing needs you. 1 bug with a Mushi Mushi fix merged or live in the last 30 days.')
-    expect(fixQueueHeadline({ needs_you: 1, working: 0, done: 0 })).toBe('1 bug needs you.')
+    expect(fixQueueHeadline({ needs_you: 1, working: 0, done: 0 })).toBe('1 bug needs your decision.')
   })
 })
 
@@ -56,8 +56,8 @@ describe('queueRowLabel', () => {
   // Report 818d37be: a row said "Question" above findings that asked for nothing.
   it('an agent that asked for nothing leaves no question', () => {
     const notes = { line: 'The coding agent asked you for nothing. Read its notes, then try again or close the bug.', agent_reason: 'The list stays empty.' }
-    expect(queueRowLabel({ ...needs('needs_human'), ...notes })).toBe('Agent stopped')
-    expect(queueRowLabel({ ...needs('not_actionable'), ...notes })).toBe('Agent stopped')
+    expect(queueRowLabel({ ...needs('needs_human'), ...notes })).toBe('Your call')
+    expect(queueRowLabel({ ...needs('not_actionable'), ...notes })).toBe('Your call')
   })
   it('a bug that is here only because it is serious says so', () => {
     expect(queueRowLabel({ state: 'diagnosed', label: 'Diagnosed', line: '' })).toBe('Serious bug')
@@ -78,7 +78,7 @@ describe('a bug the agent says is already fixed (F10/F17, owner walk 2026-12-09)
     expect(queueRowLabel(needs('already_fixed'))).toBe('Maybe fixed')
     expect(queueRowLabel(needs('needs_human', true))).toBe('Maybe fixed')
     expect(queueRowLabel(needs('not_actionable', true))).toBe('Maybe fixed')
-    expect(queueRowLabel(needs('needs_human'))).toBe('Agent stopped')
+    expect(queueRowLabel(needs('needs_human'))).toBe('Your call')
   })
 
   it('leads its row with the close', () => {
@@ -138,7 +138,7 @@ describe("the console says what the server's queue holds", () => {
       ['Serious bug', 2, null],
       ['ready_to_review', null, '3 fixes in this PR'],
     ])
-    expect(fixQueueHeadline(queue.counts)).toBe('2 bugs need you.')
+    expect(fixQueueHeadline(queue.counts)).toBe('2 bugs need your decision.')
   })
 
   it('only the server moves a serious bug here: a less severe one, a finding of a machine and an unknown cause stay on Bugs', async () => {

@@ -1,5 +1,14 @@
 # mushi-mushi
 
+## 1.52.2
+
+### Patch Changes
+
+- Updated dependencies [17daae7]
+- Updated dependencies [17daae7]
+- Updated dependencies [17daae7]
+  - @mushi-mushi/cli@0.57.0
+
 ## 1.51.0
 
 ### Patch Changes

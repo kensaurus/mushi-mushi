@@ -309,11 +309,6 @@ export function OrganizationSettingsPage() {
     title: 'Team members',
     about: 'Who is on the team and what they can do, the invites, the team rules and its shared AI keys.',
     filters: { org_id: activeOrgId ?? undefined },
-    criticalCount:
-      (teamsEnabled ? 0 : 1) +
-      (stats.atSeatCap ? 1 : 0) +
-      stats.expiringSoonInvites +
-      (stats.inactiveCount >= 3 ? 1 : 0),
   })
 
   // "Show only inactive members" filter for paid-seat hygiene work.

@@ -175,7 +175,8 @@ export function PhoneBar({ onMenu, fallbackTitle, menuTeamSlot }: { onMenu: () =
     }
   }, [moreOpen])
 
-  const team = <OrgSwitcher />
+  // On the menu's green it is the thin line over the app; in the app list, a chip on white.
+  const team = <OrgSwitcher menu={menuTeamSlot ? 'wide' : undefined} />
   const at = menuTeamSlot ?? teamSlot ?? parked
   return (
     <header ref={line} data-phone-bar="" data-report-in-frame={isMushiSelfEnabled() ? '' : undefined} data-away={away || undefined} className={`step-bar no-print pt-[var(--safe-top)] border-b border-edge/60 ${appChromeHeaderClass}`}>

@@ -34,6 +34,7 @@ import { z } from 'npm:zod@3'
 
 import { getServiceClient } from '../../_shared/db.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { apiKeyAuth, jwtAuth } from '../../_shared/auth.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
 import { priceLlmCall } from '../../_shared/llm-cost.ts'
@@ -103,7 +104,7 @@ async function claimRateLimit(db: SupabaseClient, projectId: string): Promise<'o
   })
   if (!error) return 'ok'
   if ((error.message ?? '').includes('rate_limit_exceeded')) return 'limited'
-  log.warn('rate_limit_rpc_failed', { error: error.message })
+  log.warn('rate_limit_rpc_failed', { error: errorForLog(error) })
   return 'unavailable'
 }
 
@@ -194,7 +195,7 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
       content: message,
       route,
       meta: { externalUserId: verified?.externalUserId ?? null },
-    }).then(({ error }) => { if (error) log.warn('user_turn_insert_failed', { error: error.message }) })
+    }).then(({ error }) => { if (error) log.warn('user_turn_insert_failed', { error: errorForLog(error) }) })
 
     let usedModel = ASSIST_MODEL
     let fallbackUsed = false
@@ -287,7 +288,7 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
         langfuse_trace_id: trace.id,
         // EU AI Act Art. 50(2): the stored reply is marked as AI output.
         meta: { kind: reply.kind, ai_generated: true },
-      }).then(({ error }) => { if (error) log.warn('assistant_turn_insert_failed', { error: error.message }) })
+      }).then(({ error }) => { if (error) log.warn('assistant_turn_insert_failed', { error: errorForLog(error) }) })
 
       // The answer is model-written (EU AI Act Art. 50(2)): a header and the
       // ai_generated field (plus the model) mark it; the SDK sets

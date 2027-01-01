@@ -57,6 +57,8 @@ The web widget reads them from `@mushi-mushi/core` inside Shadow DOM CSS.
   What moves in the console's frame, and why:
   - **The ground enters once per page and tab** (`GroundBand`, `data-entering`, 2.2 s): bugs walk to their place,
     flags and trees rise. It shows which way a bug goes. A new count later changes in place, without an entrance.
+  - **The dot on the menu's line walks one step** (`menu-walker`, 2.4 s, once) when a bug moved on since the last look in
+    this tab (ADR 0176). Never on a plain load.
   - **Nothing in the frame loops.** An unread dot stands still: a pulse asks for attention all day.
   - **A place is kept before its content comes.** The top bar stands as it last stood on that page
     (`useHeadLines`), a note's "Right now" line and the numbers under the ground have their room from the start, and what

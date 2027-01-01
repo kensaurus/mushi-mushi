@@ -18,7 +18,7 @@ import { reportShippedIn } from '../../lib/shippedIn'
 import { apiFetch } from '../../lib/supabase'
 import { useMayChangeReport } from '../../lib/reportWrite'
 import { useToast } from '../../lib/toast'
-import { humanizeApiError } from '../../lib/humanizeApiError'
+import { describeApiError } from '../../lib/humanizeApiError'
 import type { ReportFixAttempt } from './types'
 import { HelpNote } from '../ui/HelpNote'
 
@@ -60,7 +60,7 @@ export function ReportShippedIn({
     const res = await apiFetch(`/v1/admin/reports/${reportId}`, { method: 'PATCH', body: JSON.stringify({ status: 'classified' }) })
     setBusy(false)
     if (!res.ok) {
-      toast.error('Not saved', humanizeApiError(res.error?.message ?? 'Request failed', res.error?.code)?.title ?? 'Try again in a moment.')
+      toast.error('Not saved', describeApiError(res.error, 'Not saved').hint)
       return
     }
     onLinked()

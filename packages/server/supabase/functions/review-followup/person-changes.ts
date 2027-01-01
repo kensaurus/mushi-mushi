@@ -18,6 +18,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { NO_AGENT_UNREADABLE, noAgentReason } from '../_shared/ai-scan/no-agent.ts'
 import { followupNotice, followupReport } from '../_shared/followup-report.ts'
 import { sanitizeForLLM } from '../_shared/sanitize.ts'
@@ -124,7 +125,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
       .eq('id', row.id)
       .eq('run_id', runId)
       .select('id')
-    if (error) log.warn('ask not saved', { askId: row.id, err: error.message })
+    if (error) log.warn('ask not saved', { askId: row.id, err: errorForLog(error) })
     return !error && !!data?.length
   }
   const event = async (status: 'ok' | 'fail' | 'pending', label: string, detail: string, step: string) => {
@@ -133,7 +134,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
       fix_attempt_id: row.fix_attempt_id, project_id: row.project_id, kind: 'followup', status, label,
       detail: clipAtBoundary(detail, 500), at: nowIso, dedupe_key: `ask-${step}:${row.id}`, payload: { askId: row.id },
     })
-    if (error && error.code !== '23505') log.warn('ask event not saved', { askId: row.id, err: error.message })
+    if (error && error.code !== '23505') log.warn('ask event not saved', { askId: row.id, err: errorForLog(error) })
   }
   const wait = async (reason: string): Promise<AskOutcome> => {
     await save({ reason: reason.slice(0, 1000) })
@@ -157,7 +158,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
       await d.cancelRun(key.apiKey, row.cursor_agent_id, row.cursor_run_id)
       return true
     } catch (err) {
-      log.warn('ask run not cancelled', { askId: row.id, err: text(err) })
+      log.warn('ask run not cancelled', { askId: row.id, err: errorForLog(err) })
       return false
     }
   }
@@ -196,7 +197,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
       cursorRunId ??= (await d.getAgent(key.apiKey, row.cursor_agent_id!)).latestRunId ?? null
       if (cursorRunId) run = await d.getRun(key.apiKey, row.cursor_agent_id!, cursorRunId)
     } catch (err) {
-      log.warn('ask run not read', { askId: row.id, err: text(err) })
+      log.warn('ask run not read', { askId: row.id, err: errorForLog(err) })
     }
     const status = run?.status ? String(run.status).toUpperCase() : null
     const ended = status === 'FINISHED' || status === 'ERROR' || status === 'CANCELLED' || status === 'EXPIRED'
@@ -221,11 +222,11 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
       try {
         if (pr && token) await d.commentPr(token, { owner: pr.owner, repo: pr.repo }, pr.number, also ? `${head.slice(0, 7)} has changes a person asked for in the Mushi Mushi console. ${also}` : `Cursor (${model(row.model)}) pushed ${head.slice(0, 7)} with the changes a person asked for in the Mushi Mushi console.`)
       } catch (err) {
-        log.warn('ask comment not posted', { askId: row.id, err: text(err) })
+        log.warn('ask comment not posted', { askId: row.id, err: errorForLog(err) })
       }
       // A person asked for these changes: past the automatic round cap, and on the head just pushed (P2-14).
       const res = await d.enqueueReview(db, { fixAttemptId: fixId, projectId: row.project_id, reportId: row.report_id, prUrl: row.pr_url }, { force: true, now, person: true, headSha: head })
-      if (!res.queued) log.warn('re-review not queued after an ask', { askId: row.id, err: res.error ?? null })
+      if (!res.queued) log.warn('re-review not queued after an ask', { askId: row.id, err: res.error == null ? null : errorForLog(res.error) })
       return 'pushed'
     }
     if (next === 'retry') {
@@ -293,7 +294,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     const done = await needsPerson(`A commit arrived after ${model(row.failed_model)} failed, so no other model was tried. Check whether it has your changes.`, { finished_at: failedAt })
     if (done === 'needs_person') {
       const res = await d.enqueueReview(db, { fixAttemptId: fixId, projectId: row.project_id, reportId: row.report_id, prUrl: row.pr_url }, { force: true, now, person: true, headSha: live.headSha })
-      if (!res.queued) log.warn('late push not queued for review', { askId: row.id, err: res.error ?? null })
+      if (!res.queued) log.warn('late push not queued for review', { askId: row.id, err: res.error == null ? null : errorForLog(res.error) })
     }
     return done
   }
@@ -400,7 +401,7 @@ export async function runPersonChanges<A extends Attempt>(db: SupabaseClient, h:
     .order('updated_at', { ascending: true })
     .limit(BATCH)
   if (error) {
-    if (!asksTableMissing(error)) log.warn('asks not read (next tick)', { err: error.message })
+    if (!asksTableMissing(error)) log.warn('asks not read (next tick)', { err: errorForLog(error) })
     return []
   }
   const out: Array<{ askId: string; outcome: AskOutcome }> = []
@@ -409,7 +410,7 @@ export async function runPersonChanges<A extends Attempt>(db: SupabaseClient, h:
       out.push({ askId: row.id, outcome: await stepAsk(db, row, h) })
     } catch (err) {
       // The claim expires after 15 minutes and the ask is tried again.
-      log.warn('ask failed unexpectedly', { askId: row.id, err: text(err) })
+      log.warn('ask failed unexpectedly', { askId: row.id, err: errorForLog(err) })
     }
   }
   if (out.length) log.info('person-changes.done', { asks: out })

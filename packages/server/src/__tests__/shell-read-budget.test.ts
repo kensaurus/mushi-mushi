@@ -193,17 +193,14 @@ describe('console shell: reads per call (MB-089 budget)', () => {
     expect(setup.raw).toBeGreaterThanOrEqual(SHELL_READS.setup + 7)
   })
 
-  it('one hard navigation: shell batch + sidebar counts + activity, then Home', async () => {
+  it('one hard navigation: shell batch + activity, then Home', async () => {
     const batch = await warmReadsFor(SHELL_URL)
-    const nav = await warmReadsFor(NAV_META_URL)
     const activity = await warmReadsFor(ACTIVITY_URL)
-    expect([batch.status, nav.status, activity.status]).toEqual([200, 200, 200])
-    // The counts must really have been read: a slice that failed would make them look cheap.
-    expect((JSON.parse(nav.text) as { data: { failedSlices: unknown[] } }).data.failedSlices).toEqual([])
-    const measured = { batch: batch.coalesced, navMeta: nav.coalesced, activity: activity.raw }
-    const shell = measured.batch + measured.navMeta + measured.activity
+    expect([batch.status, activity.status]).toEqual([200, 200])
+    const measured = { batch: batch.coalesced, activity: activity.raw }
+    const shell = measured.batch + measured.activity
     const withHome = shell + HOME_READS
-    // Within 60 s the console reuses the shell batch and the sidebar counts across page loads
+    // Within 60 s the console reuses the shell batch across page loads
     // (apps/admin lib/supabase.ts SHELL_READ_TTL_MS; apiFetchShellAcrossLoads.test.ts): a second
     // navigation re-reads only the activity feed and its page.
     const secondWithin60s = measured.activity + HOME_READS
@@ -373,6 +370,12 @@ describe('GET /v1/admin/workspace/shell', () => {
     const lines = linesOf(await (await boom.request(shellUrl(['/v1/org', '/v1/admin/projects']), { headers: HEADERS })).text())
     expect(lines.find((l) => l.path === '/v1/org')).toMatchObject({ status: 200, body: { ok: true } })
     expect(lines.find((l) => l.path === '/v1/admin/projects')).toMatchObject({ status: 500 })
+  })
+
+  it('takes what "Needs you" in the menu reads of one app, and nothing else of that app (ADR 0176)', async () => {
+    const app = `/v1/admin/projects/${P1}`
+    for (const path of [`${app}/home?view=needs`, `${app}/security-line`, `${app}/held-fixes?view=counts`]) expect((await readsFor(shellUrl([path]))).status, path).toBe(200)
+    for (const path of [`${app}/home`, `${app}/home?view=needs&x=1`, `${app}/held-fixes`, `${app}/members`, '/v1/admin/projects/x/security-line', `/x${app}/security-line`]) expect((await readsFor(shellUrl([path]))).status, path).toBe(400)
   })
 
   it('refuses anything that is not a shell read', async () => {

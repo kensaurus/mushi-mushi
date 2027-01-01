@@ -471,9 +471,6 @@ export function AuditPage() {
 
   const failCount = stats.failCount24h
 
-  const criticalCount =
-    (stats.auditLogEntitlement ? 0 : 1) + stats.failCount24h + (stats.totalEvents === 0 && stats.auditLogEntitlement ? 0 : 0)
-
   usePublishPageContext({
     route: '/audit',
     title: `${activeTabMeta.label} · Audit log`,
@@ -492,7 +489,6 @@ export function AuditPage() {
       search: q || undefined,
       project_id: activeProjectId ?? undefined,
     },
-    criticalCount,
   })
 
   const tabOptions = useMemo(

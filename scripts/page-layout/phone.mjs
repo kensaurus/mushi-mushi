@@ -8,7 +8,7 @@
  */
 
 /**
- * @returns {{ top: number, views: boolean, left: number | null, right: number | null, topWho: string | null, leftWho: string | null, rightWho: string | null, boxes: string[], short: string[], deep: string[], atInset: boolean } | null}
+ * @returns {{ top: number, views: boolean, line: number, left: number | null, right: number | null, topWho: string | null, leftWho: string | null, rightWho: string | null, boxes: string[], short: string[], deep: string[], atInset: boolean } | null}
  * @internal Exported for its test.
  */
 export function phoneFrame() {
@@ -141,7 +141,9 @@ export function phoneFrame() {
   })
   const round = (v) => (v === null || v === undefined ? null : Math.round(v))
   if (first) topWho = name(first)
-  return { top: round(first?.getBoundingClientRect().top ?? top), views: Boolean(views), left: round(left), right: round(right), topWho, leftWho, rightWho, boxes, short, deep, atInset }
+  // The way of a bug over the page (ADR 0176): navigation like the views, so its height is counted apart.
+  const line = Math.ceil(document.querySelector('[data-testid="step-line-band"]')?.getBoundingClientRect().height ?? 0)
+  return { top: round(first?.getBoundingClientRect().top ?? top), views: Boolean(views), line, left: round(left), right: round(right), topWho, leftWho, rightWho, boxes, short, deep, atInset }
 }
 
 /** Widths of the phone page, so a later read can see whether layout has stopped changing. */
@@ -206,6 +208,8 @@ export function phoneViewsHidden() {
 
 /** Room above the first section: the line (48 + its rule), its views (44 + a rule), and one 8 px band. */
 const PHONE_TOP = { plain: 58, views: 102 }
+/** The way of a bug (ADR 0176) may take two rows of 32 px with their room, never a third. */
+const PHONE_LINE = 76
 /** Words start and end this far from the edge. */
 const PHONE_INSET = 16
 
@@ -213,7 +217,8 @@ const PHONE_INSET = 16
 export function phoneFrameProblems(frame) {
   if (!frame) return ['the page has no main part']
   const out = []
-  const most = frame.views ? PHONE_TOP.views : PHONE_TOP.plain
+  if (frame.line > PHONE_LINE) out.push(`the line with the way of a bug is ${frame.line} px high (at most ${PHONE_LINE}, two rows)`)
+  const most = (frame.views ? PHONE_TOP.views : PHONE_TOP.plain) + Math.min(frame.line, PHONE_LINE)
   const named = (who) => (who ? `: ${who}` : '')
   if (frame.top !== null && frame.top > most) out.push(`the content starts ${frame.top} px down (at most ${most}${frame.views ? ' with views' : ''})${named(frame.topWho)}`)
   // Words may stand behind a mark: then the mark is at the 16 px.
@@ -233,6 +238,10 @@ const LINE = (button, style = '') => `<section class="panel" style="display:flex
 const FRAME_CASES = [
   [SECTION, null],
   [`<div style="height:20px"></div>${SECTION}`, 'px down'],
+  // The way of a bug: two rows are allowed for, a third is not, and nothing else gets its room.
+  [`<div data-testid="step-line-band" style="height:74px"></div>${SECTION}`, null],
+  [`<div data-testid="step-line-band" style="height:107px"></div>${SECTION}`, '107 px high'],
+  [`<div data-testid="step-line-band" style="height:74px"></div><div style="height:20px"></div>${SECTION}`, 'px down'],
   [`<div style="padding:0 8px">${SECTION}</div>`, 'words start 24 px'],
   [SECTION.replace('class="panel"', 'class="panel" style="padding-right:40px"').replace('Words that', '<p style="margin:0">Words that').replace('phone.', 'phone.</p>'), 'left on the right'],
   // Words and a button on one line: the button's end counts. Without it, or with room after it, the room is empty.

@@ -146,8 +146,8 @@ A fix that shipped before the report's last reopen (`reports.reopened_at`), or w
 recorded (`fix_attempts.regressed_at`), is history, not the bug's fix. Live, Confirmed, the dispatch
 guard, E4's live time and the reporter's status read this from the timestamps, never from
 `status = 'reopened'` alone, because the status moves on when a new fix starts
-(`_shared/fix-report-truth.ts` `isFixUndone`). A reopened bug reads Reopened, with a new fix under
-way or none; the earlier fix shows as "Shipped in #N on <day>, then reopened", and the reporter sees
+(`_shared/fix-report-truth.ts` `isFixUndone`). A reopened bug reads Came back (Reopened until ADR 0176), with a
+new fix under way or none; the earlier fix shows as "Shipped in #N on <day>, then reopened", and the reporter sees
 "Looking into it again". A fold note describes only the PR it names (`from_pr_number`).
 
 ## Addendum 2026-12-23: only a person sets `verified` by hand

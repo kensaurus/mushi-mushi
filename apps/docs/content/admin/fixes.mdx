@@ -32,7 +32,7 @@ your answer to the agent with its question, as your decision for this fix. It
 never widens what the agent may touch. Only a console session can answer: a key
 can ask for a fix, but cannot answer for a person.
 
-When the agent stopped without a question, the row reads **Agent stopped**. It
+When the agent stopped without a question, the row reads **Your call**. It
 then offers **Retry**, and what you add is optional.
 
 When a fix opened a pull request that is close but not right, press **Details** on its
@@ -61,7 +61,7 @@ comment Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
 too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.
 
-The **Needs you** count is the same number Home and the sidebar badge show. Machine
+The **Needs you** count is the same number that Home and **Needs you** at the top of the menu show. Machine
 guesses wait on **Trouble nobody reported** (`/signals`) and are not in Needs you. A bug
 whose PR was closed without merging goes back to waiting for a fix. It joins Needs you, as
 **Fix closed**, when Mushi Mushi has stopped trying: its two automatic tries are used up, or

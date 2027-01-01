@@ -46,6 +46,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -417,7 +418,7 @@ async function renderUnverifiedPages(
   try {
     key = await opts.getKey()
   } catch (err) {
-    rlog.warn('crawler: Firecrawl key lookup failed; pages stay unverified', { err: String(err) })
+    rlog.warn('crawler: Firecrawl key lookup failed; pages stay unverified', { err: errorForLog(err) })
   }
   if (!key) return { results, rendered: 0 }
   const apiKey = key.key
@@ -448,7 +449,7 @@ async function renderUnverifiedPages(
       } catch (err) {
         rlog.warn('crawler: Firecrawl render failed; page stays unverified', {
           path: r.path,
-          err: err instanceof Error ? err.message : String(err),
+          err: errorForLog(err),
         })
       }
     },
@@ -590,7 +591,7 @@ async function crawlAndPersist(
   })
   if (rendered > 0 && keyId) {
     await markKeyUsed(db, projectId, 'firecrawl', keyId).catch((err) => {
-      rlog.warn('crawler: Firecrawl usage bookkeeping failed (non-fatal)', { err: String(err) })
+      rlog.warn('crawler: Firecrawl usage bookkeeping failed (non-fatal)', { err: errorForLog(err) })
     })
   }
 
@@ -747,7 +748,7 @@ async function handler(req: Request): Promise<Response> {
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     )
   } catch (err) {
-    rlog.error('crawl failed', { project_id: body.project_id, err: String(err) })
+    rlog.error('crawl failed', { project_id: body.project_id, err: errorForLog(err) })
     return safeErrorResponse({ code: 'CRAWL_FAILED', status: 500 })
   }
 }

@@ -69,7 +69,7 @@ describe('Status chips (item 229)', () => {
     expect(values).toContain('reopened')
     expect(statusFilterLabel('open')).toBe('Open (needs a decision)')
     expect(statusFilterLabel('active')).toBe('Not dismissed')
-    expect(statusFilterLabel('reopened')).toBe('Reopened')
+    expect(statusFilterLabel('reopened')).toBe('Came back')
   })
 })
 
@@ -303,11 +303,20 @@ describe('the line under the Bugs title', () => {
 describe('openChipNote', () => {
   it('says what Open adds up to and what it leaves out', () => {
     expect(openChipNote({ openCount: 13, byStatus: { classified: 12, reopened: 1, fixing: 5, fixed: 315 } })).toBe(
-      'Open 13: 12 sorted and 1 reopened. 5 bugs have a fix under way, so they are under Fixing, not Open.',
+      'Open 13: 12 sorted and 1 came back. 5 bugs have a fix under way, so they are under Fixing, not Open.',
     )
     // Scorecard 2026-12-02: "Open 53 = Classified 53." restated the chip as an equation.
     expect(openChipNote({ openCount: 53, byStatus: { classified: 53, fixing: 1 } })).toBe('1 bug has a fix under way, so it is under Fixing, not Open.')
     expect(openChipNote({ openCount: 4, byStatus: { classified: 4 } })).toBeNull()
     expect(openChipNote(null)).toBeNull()
+  })
+
+  it('says where the library updates are, which Open leaves out, and only where the counts know them', () => {
+    const facets = { openCount: 3, byStatus: { classified: 3 }, bySourceKind: { user: 3, update: 8 } }
+    expect(openChipNote(facets)).toBe('8 library updates are not counted: pick Library updates under From.')
+    expect(openChipNote({ ...facets, bySourceKind: { update: 1 } })).toBe('1 library update is not counted: pick Library updates under From.')
+    // On another tab, and with a source picked, the counts by source are of other rows.
+    expect(openChipNote(facets, 'fixed')).toBeNull()
+    expect(openChipNote(facets, 'open', 'update')).toBeNull()
   })
 })

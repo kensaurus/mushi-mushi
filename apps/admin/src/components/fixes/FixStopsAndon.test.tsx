@@ -224,6 +224,24 @@ describe('FixStopsAndon', () => {
     expect(document.body.textContent).toContain('Reset 1 of 2 stops')
     expect(document.body.textContent).toContain('The audit log did not answer. 1 more is still on.')
     expect(document.body.textContent).not.toContain('Not saved')
+    // The dialog stays with the reason, for the one stop that is still on.
+    expect((document.body.querySelector('[role="dialog"] input') as HTMLInputElement).value).toBe('The CI runner is fixed now')
+    state.apiFetchMutate.mockClear()
+    state.apiFetchMutate.mockResolvedValue({ ok: true, data: {} })
+    await submitDialog()
+    expect(state.apiFetchMutate.mock.calls.map((c) => c[0])).toEqual([`/v1/admin/projects/${PID}/safety/stops/s2/reset`])
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  // Found by pressing every button with each save refused, 2027-01-01: the dialog closed and the reason was gone.
+  it('a refused reset says why and keeps the dialog with the typed reason', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
+    state.apiFetchMutate.mockResolvedValue({ ok: false, error: { message: 'The audit log did not answer.' } })
+    await render({ stops: STOPS, projectId: PID })
+    act(() => q('fix-stops-andon-reset-regressions')!.click())
+    await submitDialog('The CI runner is fixed now')
+    expect(document.body.textContent).toContain('The audit log did not answer.')
+    expect((document.body.querySelector('[role="dialog"] input') as HTMLInputElement).value).toBe('The CI runner is fixed now')
   })
 
   it('shows one pause control per switch when several causes share it', async () => {
@@ -297,6 +315,18 @@ describe('the line when nothing is stopped or held', () => {
     await show(over)
     expect(line()).toContain(words)
     expect(line()).not.toContain('not paused')
+  })
+
+  // While something is paused, pressing Fix starts nothing.
+  it('says what starts a fix only while nothing is paused', async () => {
+    const answers = (over: object) => state.apiFetch.mockImplementation(async (path: string) => (path.endsWith('/autofix') ? { ok: true, data: { autofix_mode: 'on_request', can_toggle: true } } : read(over)))
+    answers({})
+    await render({ stops: null, quiet: true, projectId: PID })
+    expect(line()).toContain('Fixes are not paused' + 'A fix starts when you press Fix. Change')
+    answers({ switches: { project: { ...OFF, dispatch: true, fix: true, merge: true }, platform: OFF } })
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(line()).toContain('All fixes are paused')
+    expect(line()).not.toContain('press Fix')
   })
 
   // Newcomer test, 2026-12-28: a member read "Fixes are not paused" and looked for the switch.

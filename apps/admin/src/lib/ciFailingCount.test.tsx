@@ -6,8 +6,7 @@
  * FILE: apps/admin/src/lib/ciFailingCount.test.tsx
  * PURPOSE: ADR 0131 N4, one number from one source: every place that shows
  *          "fix PRs failing CI" shows lib/ciFailingCount.ts's value for the
- *          same input — the Repo status line, its tile, the Repo banner, the
- *          sidebar badge and the Fixing section rollup.
+ *          same input — the Repo status line, its tile and the Repo banner.
  * REGRESSION: the Repo tile counted every listed PR (6) beside a sentence that
  *          counted fix PRs (2); the Fixes guide's CI stage said "3 failing" for
  *          PRs whose CI was still running (open minus passing); the client
@@ -21,7 +20,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { ciFailingCount, ciFailingFromRows } from './ciFailingCount'
 import { failingCiTitle } from './countDefinitions'
-import { EMPTY_NAV_STAT_SLICES, doSectionAttention, repoStatsNavBadge } from './extendedNavMeta'
 import { fixesStageOverlay } from './guideLiveOverlay'
 import { EMPTY_REPO_STATS, type RepoStats } from '../components/repo/RepoStatsTypes'
 import { RepoSnapshotStrip, failingTile, repoSentence } from '../components/repo/RepoSnapshotStrip'
@@ -58,12 +56,10 @@ describe('ciFailingCount: one number, one source (ADR 0131 N4)', () => {
     expect(ciFailingCount({ ciFailed: Number.NaN })).toBe(0)
   })
 
-  it('every Repo surface and the sidebar show the selector value for the same stats', () => {
+  it('every Repo surface shows the selector value for the same stats', () => {
     const n = ciFailingCount(STATS)
     expect(failingTile(STATS).value).toBe(n)
     expect(repoSentence(STATS)).toContain(failingCiTitle(n))
-    expect(repoStatsNavBadge(STATS)).toMatchObject({ count: n, label: failingCiTitle(n) })
-    expect(doSectionAttention({ ...EMPTY_NAV_STAT_SLICES, repo: STATS })?.count).toBe(n)
 
     const banner = renderText(createElement(RepoStatusBanner, { stats: STATS }))
     expect(banner).toContain(failingCiTitle(n))

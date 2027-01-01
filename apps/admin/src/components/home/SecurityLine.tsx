@@ -76,7 +76,7 @@ export function SecurityLine({ read, projectId }: { read: Pick<PageDataState<Sec
   )
 }
 
-const LABEL = 'Security findings'
+const LABEL = 'Possible security problems'
 
 const EVIDENCE_PARTS = [
   { key: 'reproduced', label: 'reproduced', barClass: 'bg-part-red-1', textClass: 'text-part-red-1', glyph: '▲' },

@@ -232,6 +232,12 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
       stats: Record<string, unknown>
     }>('/v1/sync/whoami', { apiKey, endpoint, projectId })
 
+    // This route answers keys for one app only; it refuses a working account key by this name.
+    if (!verifyResult.ok && verifyResult.error?.code === 'ORG_KEY_NOT_ALLOWED') {
+      printLine('  ✓ Account key: it opens every app it was made for.')
+      printLine(`  ✓ Endpoint: ${endpoint}`)
+      return
+    }
     if (!verifyResult.ok) {
       printErrLine(`  ⚠  Key saved, but verification failed: ${verifyResult.error?.message ?? 'unknown error'}`)
       printErrLine(`     Check your key at: ${cliSetupDeepLink(consoleBase)}`)

@@ -57,7 +57,8 @@ interface RoutingIntegration {
 
 interface ReportTriageBarProps {
   report: ReportDetail
-  onTriage: (updates: Record<string, string>) => Promise<void>
+  /** Resolves to false when the server refused it. */
+  onTriage: (updates: Record<string, string>) => Promise<unknown>
   saving: boolean
   savedAt: number | null
   dispatchState: DispatchState
@@ -275,7 +276,15 @@ export function ReportTriageBar({
           </div>
           <Btn kind="send"
             size="sm"
-            onClick={() => {
+            onClick={async () => {
+              const done = await onTriage({
+                status: 'dismissed',
+                ...(closeReason ? { closed_reason: closeReason } : {}),
+                ...(closeReason === 'duplicate' && sameAsId ? { duplicate_of: sameAsId } : {}),
+                ...closeNoteField(closeNote),
+              })
+              // Refused: the form stays with what was typed.
+              if (done === false) return
               setClosing(false)
               trackAdHoc('report_closed', {
                 report_id: report.id,
@@ -283,12 +292,6 @@ export function ReportTriageBar({
                 // Whether a note went with it; never its words.
                 has_note: Boolean(closeNote.trim()),
                 sentry_linked: report.sentry_links?.some((l) => !l.resolved_at) ?? false,
-              })
-              void onTriage({
-                status: 'dismissed',
-                ...(closeReason ? { closed_reason: closeReason } : {}),
-                ...(closeReason === 'duplicate' && sameAsId ? { duplicate_of: sameAsId } : {}),
-                ...closeNoteField(closeNote),
               })
             }}
             disabled={saving || duplicateBlocked}

@@ -20,6 +20,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { emailProviderConfigured, sendTransactionalEmail } from './email.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import {
   emailBlockReason,
   loadProjectReporterSettings,
@@ -76,7 +77,7 @@ async function setRows(
 ): Promise<void> {
   if (ids.length === 0) return
   const { error } = await db.from('notification_deliveries').update(patch).in('id', ids)
-  if (error) digestLog.error('digest_row_update_failed', { count: ids.length, error: error.message })
+  if (error) digestLog.error('digest_row_update_failed', { count: ids.length, error: errorForLog(error) })
 }
 
 /** Send every reporter their digest. Never throws; the result counts what happened. */
@@ -99,7 +100,7 @@ export async function sendReporterDigests(db: SupabaseClient, now: Date = new Da
     .eq('status', 'pending')
     .lt('digest_claimed_at', new Date(now.getTime() - STALE_CLAIM_MS).toISOString())
     .select('id')
-  if (recoverErr) digestLog.error('digest_recover_failed', { error: recoverErr.message })
+  if (recoverErr) digestLog.error('digest_recover_failed', { error: errorForLog(recoverErr) })
   result.rows_recovered = ((recovered ?? []) as unknown[]).length
 
   if (!emailProviderConfigured()) {
@@ -115,7 +116,7 @@ export async function sendReporterDigests(db: SupabaseClient, now: Date = new Da
     .order('created_at', { ascending: true })
     .limit(DIGEST_BATCH)
   if (error) {
-    digestLog.error('digest_load_failed', { error: error.message })
+    digestLog.error('digest_load_failed', { error: errorForLog(error) })
     return result
   }
 
@@ -137,7 +138,7 @@ export async function sendReporterDigests(db: SupabaseClient, now: Date = new Da
       .eq('status', 'deferred')
       .select('id')
     if (claimErr) {
-      digestLog.error('digest_claim_failed', { projectId, error: claimErr.message })
+      digestLog.error('digest_claim_failed', { projectId, error: errorForLog(claimErr) })
       continue
     }
     const claimedIds = new Set(((claimed ?? []) as Array<{ id: string }>).map((r) => r.id))
@@ -181,7 +182,7 @@ export async function sendReporterDigests(db: SupabaseClient, now: Date = new Da
     const reportIds = [...new Set(mine.map((r) => r.report_id))]
     const follows = await ownReportOfFollowed(db, projectId, tokenHash, reportIds)
     if (follows.error) {
-      digestLog.error('digest_follows_failed', { projectId, error: follows.error })
+      digestLog.error('digest_follows_failed', { projectId, error: errorForLog(follows.error) })
       await setRows(db, mine.map((r) => r.id), { status: 'deferred', digest_run_id: null, digest_claimed_at: null })
       result.rows_retry += mine.length
       continue

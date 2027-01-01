@@ -32,8 +32,8 @@ import { requireAudit } from '../../_shared/audit-required.ts';
 import { storedNotUndone, undoCannotReverse } from '../../_shared/report-bulk-undo.ts';
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
 import { TEST_REPORT_SOURCES } from '../../_shared/first-report.ts';
-import { REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts';
-import { listFacets, showTestFallback, type ListFacetRow, type ListFacets } from '../../_shared/report-list-facets.ts';
+import { LIBRARY_UPDATE_SOURCES, NOT_LIBRARY_UPDATE, REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts';
+import { LIBRARY_UPDATE_FILTER, isOpenPart, listFacets, showTestFallback, type ListFacetRow, type ListFacets } from '../../_shared/report-list-facets.ts';
 import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts';
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts';
 import { promptSourceOf } from '../../_shared/prompt-source.ts';
@@ -270,6 +270,7 @@ async function loadListFacets(
   page: (range: [number, number]) => PromiseLike<{ data: unknown[] | null; count: number | null; error: unknown }>,
   statusFilter: string,
   includeNonReal: boolean,
+  updatesApart: boolean,
 ): Promise<ListFacets | null> {
   try {
     const first = await page([0, FACET_PAGE - 1]);
@@ -284,7 +285,7 @@ async function loadListFacets(
       rows.push(...((r.data ?? []) as ListFacetRow[]));
     }
     if (rows.length < total) return null;
-    return listFacets(rows, statusFilter, includeNonReal);
+    return listFacets(rows, statusFilter, includeNonReal, updatesApart);
   } catch (err) {
     log.warn('reports list: facets failed', { err: errorForLog(err) });
     return null;
@@ -646,12 +647,12 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         400,
       );
     }
-    // `source=user|sentry|alarm|task|test|check`: where the report came from
+    // `source=user|sentry|alarm|task|test|check|backlog|update`: where the report came from
     // (owner's walkthrough 2026-11-17: alarms read as user bugs).
     const sourceKindParam = c.req.query('source')?.trim() ?? '';
-    if (sourceKindParam && !isReportSourceKind(sourceKindParam)) {
+    if (sourceKindParam && sourceKindParam !== LIBRARY_UPDATE_FILTER && !isReportSourceKind(sourceKindParam)) {
       return c.json(
-        { ok: false, error: { code: 'VALIDATION_ERROR', message: `source must be one of: ${REPORT_SOURCE_KINDS.join(', ')}` } },
+        { ok: false, error: { code: 'VALIDATION_ERROR', message: `source must be one of: ${[...REPORT_SOURCE_KINDS, LIBRARY_UPDATE_FILTER].join(', ')}` } },
         400,
       );
     }
@@ -735,6 +736,13 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     const breakdownBy = parseBreakdownByFilter(c.req.query('breakdown_by'));
     if (!breakdownBy.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: breakdownBy.message } }, 400);
 
+    // Open bugs are counted without the library updates (open-bugs.ts): those have a source of their own. The
+    // security findings keep them: an advisory is one of those (security-findings.ts). `updates=apart` (the Bugs
+    // page) leaves them out of New, Sorted and Reopened too, the parts of Open; without it `status=new` and
+    // `status=classified` list them, as the CLI and the agents read those.
+    const updatesApart = sourceKindParam !== LIBRARY_UPDATE_FILTER && !riskKind.security;
+    const bugsOnly = updatesApart && (sourceKindParam === 'check' || status === 'open' || (c.req.query('updates') === 'apart' && isOpenPart(status)));
+
     // Every filter but the page, in one place: the list and its chip counts
     // (`facets=1`) read the same rows. `skip` lifts the filters a chip sets.
     // deno-lint-ignore no-explicit-any
@@ -795,6 +803,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (includeNonReal) {
         // "Test reports": the console test report, the marketing seed and the new-project sample.
         query = query.in('custom_metadata->>source', [...TEST_REPORT_SOURCES]);
+      } else if (sourceKindParam === LIBRARY_UPDATE_FILTER) {
+        query = query.in('source', [...LIBRARY_UPDATE_SOURCES]);
       } else if (sourceKindParam && isReportSourceKind(sourceKindParam)) {
         const sourceFilter = reportSourceKindFilter(sourceKindParam);
         if (sourceFilter.kind === 'in') query = query.in('source', [...sourceFilter.values]);
@@ -802,6 +812,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         else orGroups.push(...sourceFilter.groups);
       }
       if (!includeNonReal && !skip.nonReal) orGroups.push(REAL_REPORT_OR_FILTER);
+      if (bugsOnly && (sourceKindParam === 'check' || !skip.status)) orGroups.push(NOT_LIBRARY_UPDATE);
       const orFilter = combineOrGroups(orGroups);
       if (orFilter) query = query.or(orFilter);
       if (tagParam) {
@@ -880,7 +891,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
               .eq('lane', laneForKind(kindParam))
               .order('id', { ascending: true }),
             { status: true, severity: true, nonReal: true },
-          ).range(range[0], range[1]), status ?? '', includeNonReal)
+          ).range(range[0], range[1]), status ?? '', includeNonReal, updatesApart)
         : Promise.resolve(null),
       wantFacets ? breakdownsShown(db, projectIds, laneForKind(kindParam)) : null,
     ]);

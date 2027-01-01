@@ -18,7 +18,6 @@ const mockState = vi.hoisted(() => ({ tracked: 0, events: [] as unknown[], devic
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ has: () => false, isSuperAdmin: false, canEditProject: true }) }))
 vi.mock('../lib/realtime', () => ({ useRealtime: () => undefined }))
-vi.mock('../lib/useNavCounts', () => ({ refreshNavCounts: () => undefined }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     const base = { reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null }

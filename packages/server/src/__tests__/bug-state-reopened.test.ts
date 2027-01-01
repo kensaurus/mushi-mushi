@@ -111,26 +111,26 @@ describe('report 156e1414: one state, not three', () => {
     expect(truth.state).not.toBe('resolved')
     expect(truth.fixed).toBe(false)
     expect(state.state).not.toBe('live')
-    expect(state.label).toBe('Reopened')
+    expect(state.label).toBe('Came back')
     expect(state.live_since).toBeUndefined()
     expect(state.line).not.toMatch(/running in production|Not confirmed yet/)
     expect(state.reopened).toEqual({ pr_number: 1418, shipped_at: '2026-12-07T05:39:21Z', reopened_at: REOPENED_AT, line: 'Shipped in PR #1418, then reopened.' })
   })
 
-  it('reopened with a new fix running: "Reopened — a new fix is under way"', () => {
+  it('reopened with a new fix running: "Came back — a new fix is under way"', () => {
     const running: TruthAttempt = { ...CLOSED_1457, status: 'running', pr_url: null, pr_number: null, pr_state: null }
     const { state } = stateOf(reportRow('fixing'), [running, SHIPPED_1414])
     expect(state.state).toBe('drafting')
-    expect(state.label).toBe('Reopened')
+    expect(state.label).toBe('Came back')
     expect(state.line).toMatch(/^A new fix is under way\./)
     expect(state.reopened?.pr_number).toBe(1418)
   })
 
-  it('reopened with the new fix PR open: its review, labelled Reopened', () => {
+  it('reopened with the new fix PR open: its review, labelled Came back', () => {
     const open: TruthAttempt = { ...CLOSED_1457, pr_state: 'open' }
     const { state } = stateOf(reportRow('fixing'), [open, SHIPPED_1414])
     expect(state.state).toBe('ready_to_review')
-    expect(state.label).toBe('Reopened')
+    expect(state.label).toBe('Came back')
     expect(state.line).toMatch(/PR #1457/)
   })
 

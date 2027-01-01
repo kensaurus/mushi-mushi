@@ -31,7 +31,7 @@ import { Btn, Badge, ErrorAlert, Input, DetailRows, SecretInput, Section, Select
 import { NumbersUnread } from '../components/ui/numbers-unread'
 import { StatusPill, type RunStatus } from '../components/signal/StatusMark'
 import { relativeTime } from '../lib/setupGuideSteps'
-import { currentHealth, isStaleCheck, plainStorageError, sortStorageCards, storageFieldsFor, storageHealthCounts, storageProblems } from '../lib/storageView'
+import { currentHealth, isStaleCheck, plainStorageError, sortStorageCards, storageFieldsFor, storageProblems } from '../lib/storageView'
 import { SettingDefaultActions } from '../components/settings/SettingDefaultActions'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -289,7 +289,6 @@ export function StoragePage() {
   // One source for "failing": the saved rows themselves, drawn as rows at the top.
   const problems = useMemo(() => storageProblems(settings, nameOf), [settings, nameOf])
   const worst = problems[0]
-  const teamCounts = useMemo(() => storageHealthCounts(settings), [settings])
 
   const draftFor = (projectId: string): StorageDraft => drafts[projectId] ?? {}
   const merged = (s: StorageSetting): StorageSetting & StorageSecretDraft => ({ ...s, ...draftFor(s.project_id) })
@@ -344,14 +343,11 @@ export function StoragePage() {
   }
 
   // Failing buckets by currentHealth (an old failed check is not counted; walk r9 #36).
-  const criticalCount = (settings.length ? teamCounts.failing : stats.failingCount) + (stats.neverProbedCount > 0 && stats.activeProjectConfigured ? 1 : 0)
-
   usePublishPageContext({
     route: '/storage',
     title: 'Storage',
     summary: 'Where each app keeps its screenshots, how many it has and whether its bucket answers.',
     filters: { app: openAppId ?? undefined, project_id: activeProjectId ?? undefined },
-    criticalCount,
   })
 
   /** Failing buckets lead the page, worst first: check it again, or open its settings. */

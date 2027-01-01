@@ -41,6 +41,7 @@
 
 import { escapeMrkdwn } from './chat-text.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import {
   buildOpsMessage,
   buildReleaseRollup,
@@ -241,7 +242,7 @@ function isMissingColumnError(err: { code?: string; message?: string } | null | 
  */
 async function patchIncident(db: Db, id: string, patch: Record<string, unknown>): Promise<void> {
   const { error } = await db.from('ops_events').update(patch).eq('id', id)
-  if (error && !isMissingColumnError(error)) log.warn('ops incident state not saved', { id, err: String(error.message ?? '') })
+  if (error && !isMissingColumnError(error)) log.warn('ops incident state not saved', { id, err: errorForLog(error) })
 }
 
 /** Fold an event into its incident's root: count it, and move resolved_at with it. */
@@ -373,7 +374,7 @@ export function messageContext(project: ProjectLook | null, settings: Pick<OpsSe
 
 async function setSlackState(db: Db, id: string, patch: Partial<Pick<OpsEventRow, 'slack_channel' | 'slack_ts' | 'slack_thread_ts' | 'slack_error'>>): Promise<void> {
   const { error } = await db.from('ops_events').update(patch).eq('id', id)
-  if (error) log.warn('ops event slack state not saved', { id, err: String(error.message ?? '') })
+  if (error) log.warn('ops event slack state not saved', { id, err: errorForLog(error) })
 }
 
 /**
@@ -444,7 +445,7 @@ async function settleEscalation(token: string, root: Pick<OpsEventRow, 'id' | 't
   const edit = await slackApi(token, 'chat.update', { ...at, text: `${state}: ${escapeMrkdwn(stripLeadingMark(root.title))}` }, deps)
   if (edit.ok || edit.error === 'message_not_found') return
   const del = edit.error === 'cant_update_message' || edit.error === 'edit_window_closed' ? await slackApi(token, 'chat.delete', at, deps) : edit
-  if (!del.ok) log.warn('ops escalation reply not updated', { id: root.id, err: del.error })
+  if (!del.ok) log.warn('ops escalation reply not updated', { id: root.id, err: errorForLog(del.error) })
 }
 
 /** Mark an event as not posted on its own (held for the digest, or folded into its incident's message). */
@@ -571,7 +572,7 @@ function isSupersededReleaseRow(e: { slack_error?: string | null }): boolean {
 export async function deliverOpsEvent(db: Db, event: OpsEventRow, deps: OpsDeps = {}): Promise<DeliverResult> {
   const result = await deliverCore(db, event, deps)
   if (event.category === 'releases' && event.kind === 'deploy.succeeded') {
-    await resolveFailedDeploys(db, event, deps).catch((err) => log.warn('ops deploy auto-resolve failed', { id: event.id, err: String(err).slice(0, 200) }))
+    await resolveFailedDeploys(db, event, deps).catch((err) => log.warn('ops deploy auto-resolve failed', { id: event.id, err: errorForLog(err) }))
   }
   return result
 }
@@ -634,7 +635,7 @@ async function deliverCore(db: Db, event: OpsEventRow, deps: OpsDeps = {}): Prom
       if (plan.updateParent && parent?.slack_ts && parent.slack_channel) {
         const edit = buildResolvedParent(parent, event, messageContext(await projectLook(db, parent.project_id), settings, opsConsoleUrl(adminBase(deps), parent)))
         const updated = await slackApi(token, 'chat.update', { channel: parent.slack_channel, ts: parent.slack_ts, text: edit.text, blocks: edit.blocks }, deps)
-        if (!updated.ok) log.warn('ops parent edit failed', { id: parent.id, err: updated.error })
+        if (!updated.ok) log.warn('ops parent edit failed', { id: parent.id, err: errorForLog(updated.error) })
         await settleEscalation(token, parent, '✅ Resolved', deps)
       }
       if (event.category === 'releases') await supersedeGithubRelease(db, event, token, deps, now)
@@ -720,10 +721,10 @@ export async function emitOpsEvent(db: Db, args: EmitArgs, deps: OpsDeps = {}): 
     if (args.requireOpenThread && (!args.input.threadKey || !(await threadIsOpen(db, orgId, args.projectId, args.input.threadKey, args.input.category)))) return 'skipped'
     const recorded = await recordOpsEvent(db, { organizationId: orgId, projectId: args.projectId, input: redactEventPii(args.input) }, deps)
     if (recorded.status === 'created') await deliverOpsEvent(db, recorded.event, deps)
-    if (recorded.status === 'error') log.warn('ops source event not stored', { projectId: args.projectId, kind: args.input.kind, err: recorded.error })
+    if (recorded.status === 'error') log.warn('ops source event not stored', { projectId: args.projectId, kind: args.input.kind, err: errorForLog(recorded.error) })
     return recorded.status
   } catch (err) {
-    log.warn('ops source event threw', { projectId: args.projectId, kind: args.input.kind, err: String(err).slice(0, 200) })
+    log.warn('ops source event threw', { projectId: args.projectId, kind: args.input.kind, err: errorForLog(err) })
     return 'skipped'
   }
 }
@@ -764,11 +765,11 @@ export async function ackOpsEvent(db: Db, event: OpsEventRow, actor: AckActor, d
       const react = await slackApi(token, 'reactions.add', { channel: event.slack_channel, timestamp: event.slack_ts, name: 'white_check_mark' }, deps)
       if (!react.ok && react.error !== 'already_reacted') log.warn('ops ack reaction failed', { id: event.id, err: react.error })
       const reply = await slackApi(token, 'chat.postMessage', { channel: event.slack_channel, thread_ts: event.slack_thread_ts ?? event.slack_ts, text: `Seen by ${actor.mention}` }, deps)
-      if (!reply.ok) log.warn('ops ack reply failed', { id: event.id, err: reply.error })
+      if (!reply.ok) log.warn('ops ack reply failed', { id: event.id, err: errorForLog(reply.error) })
       if (event.category === 'alerts' && !event.parent_id && !event.resolved_at) {
         const msg = buildOpsMessage({ ...event, acked_at: now.toISOString(), acked_by: actor.id }, messageContext(await projectLook(db, event.project_id), slack, opsConsoleUrl(adminBase(deps), event)))
         const edit = await slackApi(token, 'chat.update', { channel: event.slack_channel, ts: event.slack_ts, text: msg.text, blocks: msg.blocks }, deps)
-        if (!edit.ok) log.warn('ops ack edit failed', { id: event.id, err: edit.error })
+        if (!edit.ok) log.warn('ops ack edit failed', { id: event.id, err: errorForLog(edit.error) })
         await settleEscalation(token, event, `👀 Seen by ${actor.mention}`, deps)
       }
     }

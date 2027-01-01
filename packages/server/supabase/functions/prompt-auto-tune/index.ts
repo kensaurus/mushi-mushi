@@ -31,6 +31,7 @@ import { z } from 'npm:zod@3'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { reportsForModel } from '../_shared/report-for-model.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { LlmFailoverError, withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
 import { LlmBudgetExceededError } from '../_shared/llm-budget.ts'
@@ -121,7 +122,7 @@ async function loadFailures(
     .limit(MAX_FAILURES_TO_SAMPLE)
 
   if (error) {
-    log.warn('failure-load failed', { projectId, promptVersion, error: error.message })
+    log.warn('failure-load failed', { projectId, promptVersion, error: errorForLog(error) })
     return []
   }
 
@@ -212,7 +213,7 @@ async function loadMergeOutcomeFailures(
     .limit(cap * 2) // over-fetch so we can dedupe and still hit `cap`
 
   if (error) {
-    log.warn('merge-outcome failure load failed', { projectId, error: error.message })
+    log.warn('merge-outcome failure load failed', { projectId, error: errorForLog(error) })
     return []
   }
 
@@ -385,7 +386,7 @@ Propose a revised prompt that fixes the dominant failure modes.`
       log.info('skipping — no AI key', { projectId, stage })
       return null
     }
-    log.warn('LLM proposal failed', { projectId, stage, error: String(e) })
+    log.warn('LLM proposal failed', { projectId, stage, error: errorForLog(e) })
     return null
   }
 }

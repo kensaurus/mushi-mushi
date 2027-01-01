@@ -39,12 +39,12 @@ Mushi Mushi's npm packages ship on independent semver tracks (see [npm](https://
 | @mushi-mushi/core, @mushi-mushi/web | 1.52.x |
 | @mushi-mushi/react | 1.41.x |
 | @mushi-mushi/react-native | 0.30.x |
-| @mushi-mushi/cli | 0.56.x |
-| @mushi-mushi/mcp | 0.43.x |
+| @mushi-mushi/cli | 0.57.x |
+| @mushi-mushi/mcp | 0.44.x |
 | @mushi-mushi/capacitor | 1.3.x |
 | @mushi-mushi/node | 1.3.x |
 | @mushi-mushi/angular, @mushi-mushi/vue, @mushi-mushi/svelte | 1.0.x |
-| mushi-mushi (launcher) | 1.51.x |
+| mushi-mushi (launcher) | 1.52.x |
 
 See [Project ID & API keys](/concepts/credentials) for credential formats (project UUID, and the one `mushi_…` key format every SDK and the MCP server share).
 

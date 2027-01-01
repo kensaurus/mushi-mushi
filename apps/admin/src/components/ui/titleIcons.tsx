@@ -113,7 +113,7 @@ const PANELS: Record<string, Icon> = {
   'mcp tools waiting for approval': IconTerminal, 'when the score is too high': IconAlertTriangle,
   // Bugs, fixes and grading
   'to fix': IconDiff, 'worth a look': IconEye, closed: IconCheck, 'fix once': IconDiff, 'fixes that broke something': IconAlertTriangle,
-  'stuck reports': IconAlertTriangle, 'open reports': IconReports, 'set for later': IconClock, 'shared between apps': IconProjects,
+  'stuck reports': IconAlertTriangle, 'open bugs': IconReports, 'set for later': IconClock, 'shared between apps': IconProjects,
   'how often the grader agrees': IconJudge, 'score distribution': IconGraph, 'prompt versions by step': IconChat,
   // Apps, stores and reporters
   'store review': IconMobile, 'versions in the stores': IconMobile, 'listing details': IconMobile, 'reporter inbox': IconInbox, 'how reporters hear back': IconBell,

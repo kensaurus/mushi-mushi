@@ -23,7 +23,6 @@ import { listRows } from '../lib/listRows'
 import { useToast } from '../lib/toast'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useSetupStatus } from '../lib/useSetupStatus'
-import { refreshNavCounts } from '../lib/useNavCounts'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageCopy } from '../lib/copy'
 import { resolveLessonsLandingTab } from '../lib/lessonsView'
@@ -724,7 +723,6 @@ export function LessonsPage() {
   // badge is refreshed here instead of waiting for a full reload.
   const onLessonsChanged = useCallback(() => {
     reloadStats()
-    refreshNavCounts()
   }, [reloadStats])
   const stats = { ...EMPTY_LESSONS_STATS, ...statsData }
   // The server said this team has no app: the no-app banner is the page. The tabs' empty states
@@ -770,7 +768,6 @@ export function LessonsPage() {
       : stats.activeLessons === 0 && stats.candidateClusters === 0
         ? 'No lessons or recurring patterns yet'
         : lessonsNow(stats),
-    criticalCount: stats.criticalLessons,
     questions: stats.activeLessons > 0
       ? [
           'Which lessons would fire on my latest PR diff?',

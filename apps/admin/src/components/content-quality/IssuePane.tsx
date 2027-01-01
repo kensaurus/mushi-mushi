@@ -25,7 +25,6 @@ import { apiErrorText } from '../../lib/apiErrorText'
 import { apiFetch } from '../../lib/supabase'
 import { ReadOnlyNote } from '../ReadOnlyLine'
 import { useToast } from '../../lib/toast'
-import { refreshNavCounts } from '../../lib/useNavCounts'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { StatusPill } from '../signal/StatusMark'
 import { Btn, RelativeTime } from '../ui'
@@ -114,8 +113,6 @@ export function IssuePane({ issue, gone, locked, onChanged, onSettled }: {
       }
       setConfirming(false)
       toast.success(status === 'open' ? 'Reopened' : status === 'resolved' ? 'Resolved' : 'Dismissed')
-      // The sidebar's badge counts open flags; it has no live feed.
-      refreshNavCounts()
       onSettled(issue.id)
     } catch {
       toast.error('Not changed', 'Check your connection and try again.')

@@ -25,6 +25,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { notifyOperator, type NotifyArgs } from '../../_shared/operator-notify.ts'
 import { putOffUntil } from '../../_shared/security-check/later.ts'
 import { isEndUserReport, reporterInputOf } from '../../_shared/close-notice.ts'
@@ -124,7 +125,7 @@ export async function escalateOpen(db: Db, settings: OpsSettingsRow, rules: OpsR
     .gte('created_at', new Date(now.getTime() - 7 * 24 * 60 * 60_000).toISOString())
     .limit(100)
   if (error) {
-    log.warn('escalation read failed', { org: settings.organization_id, err: String(error.message ?? '') })
+    log.warn('escalation read failed', { org: settings.organization_id, err: errorForLog(error) })
     return 0
   }
   let sent = 0
@@ -146,7 +147,7 @@ export async function escalateOpen(db: Db, settings: OpsSettingsRow, rules: OpsR
     const text = `${escalationMention(rules.escalateTo)} 🔺 ${why} and nobody has acknowledged it: ${escapeMrkdwn(stripLeadingMark(root.title))}.${link}`
     const reply = await slackApi<{ ts?: string }>(token, 'chat.postMessage', { channel: root.slack_channel, thread_ts: root.slack_ts, reply_broadcast: true, text, unfurl_links: false }, deps)
     if (!reply.ok) {
-      log.warn('escalation reply failed', { id: root.id, err: reply.error })
+      log.warn('escalation reply failed', { id: root.id, err: errorForLog(reply.error) })
       await db.from('ops_events').update({ escalated_at: null }).eq('id', root.id)
       continue
     }
@@ -154,7 +155,7 @@ export async function escalateOpen(db: Db, settings: OpsSettingsRow, rules: OpsR
     if (typeof reply.ts === 'string') await db.from('ops_events').update({ escalation_ts: reply.ts }).eq('id', root.id)
     const edit = buildOpsMessage({ ...root, escalated_at: stamp }, ctx)
     const updated = await slackApi(token, 'chat.update', { channel: root.slack_channel, ts: root.slack_ts, text: edit.text, blocks: edit.blocks }, deps)
-    if (!updated.ok) log.warn('escalation status edit failed', { id: root.id, err: updated.error })
+    if (!updated.ok) log.warn('escalation status edit failed', { id: root.id, err: errorForLog(updated.error) })
     sent++
   }
   return sent
@@ -230,7 +231,7 @@ export async function sendDigest(db: Db, settings: OpsSettingsRow, rules: OpsRul
   q = which === 'quiet' ? q.eq('held_for', 'quiet') : q.in('held_for', ['digest', 'quiet'])
   const { data, error } = await q.order('occurred_at', { ascending: true }).limit(500)
   if (error) {
-    log.warn('digest read failed', { org: settings.organization_id, err: String(error.message ?? '') })
+    log.warn('digest read failed', { org: settings.organization_id, err: errorForLog(error) })
     return 0
   }
   const held = (data as OpsEventRow[] | null) ?? []
@@ -253,7 +254,7 @@ export async function sendDigest(db: Db, settings: OpsSettingsRow, rules: OpsRul
   const msg = buildOpsDigest(lines, { heading, consoleUrl: base ? `${base}/ops` : null })
   const posted = await slackApi(token, 'chat.postMessage', { channel: settings.channel_alerts, text: msg.text, blocks: msg.blocks, unfurl_links: false, unfurl_media: false }, deps)
   if (!posted.ok) {
-    log.warn('digest post failed', { org: settings.organization_id, err: posted.error })
+    log.warn('digest post failed', { org: settings.organization_id, err: errorForLog(posted.error) })
     return 0
   }
   const stamp = now.toISOString()
@@ -635,7 +636,7 @@ export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepRe
   }
   const { data, error } = await db.from('ops_slack_settings').select('*').eq('enabled', true).limit(500)
   if (error) {
-    log.warn('sweep settings read failed', { err: String(error.message ?? '') })
+    log.warn('sweep settings read failed', { err: errorForLog(error) })
     return out
   }
   for (const row of (data as OpsSettingsRow[] | null) ?? []) {
@@ -662,7 +663,7 @@ export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepRe
         out.digested += await sendDigest(db, row, rules, token, deps, now, 'quiet')
       }
     } catch (err) {
-      log.warn('sweep failed for an org', { org: row.organization_id, err: String(err).slice(0, 200) })
+      log.warn('sweep failed for an org', { org: row.organization_id, err: errorForLog(err) })
     }
   }
   return out

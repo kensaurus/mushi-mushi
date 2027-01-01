@@ -50,6 +50,7 @@ import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { buildV0WebhookSecret, verifyV0WebhookSignature } from '../_shared/cursor-cloud.ts'
 import { applyCloudAgentOutcome, type FixAttemptRow } from '../_shared/agent-adapters.ts'
@@ -117,7 +118,7 @@ const TRY_AGAIN_REASONS: ReadonlySet<string> = new Set(['update_failed', 'pr_unr
 async function rememberDelivery(db: SupabaseClient, attemptId: string, webhookId: string, status: string): Promise<void> {
   const { data, error } = await db.from('fix_attempts').select('external_agent_ref').eq('id', attemptId).maybeSingle()
   if (error || !data) {
-    log.warn('Cursor delivery id not kept', { attemptId, error: error?.message ?? 'attempt not found' })
+    log.warn('Cursor delivery id not kept', { attemptId, error: error ? errorForLog(error) : 'attempt not found' })
     return
   }
   const ref = ((data as { external_agent_ref?: unknown }).external_agent_ref ?? {}) as Record<string, unknown>
@@ -132,7 +133,7 @@ async function rememberDelivery(db: SupabaseClient, attemptId: string, webhookId
       },
     })
     .eq('id', attemptId)
-  if (writeErr) log.warn('Cursor delivery id not kept', { attemptId, error: writeErr.message })
+  if (writeErr) log.warn('Cursor delivery id not kept', { attemptId, error: errorForLog(writeErr) })
 }
 
 function webhookIdsOf(ref: Record<string, unknown>): string[] {
@@ -161,7 +162,7 @@ export async function handleCursorWebhook(req: Request, deps: Partial<CursorWebh
   try {
     secret = deps.secretFor ? await deps.secretFor(projectId) : await buildV0WebhookSecret(projectId)
   } catch (err) {
-    log.error('Cannot derive Cursor webhook secret', { projectId, err: String(err) })
+    log.error('Cannot derive Cursor webhook secret', { projectId, err: errorForLog(err) })
     return json({ ok: false, error: { code: 'SERVER_MISCONFIGURED', message: 'webhook secret unavailable' } }, 500)
   }
 
@@ -202,7 +203,7 @@ export async function handleCursorWebhook(req: Request, deps: Partial<CursorWebh
     .limit(1)
     .maybeSingle()
   if (attemptErr) {
-    log.error('fix_attempts lookup failed', { projectId, agentId: payload.id, error: attemptErr.message })
+    log.error('fix_attempts lookup failed', { projectId, agentId: payload.id, error: errorForLog(attemptErr) })
     return json({ ok: false, error: { code: 'LOOKUP_FAILED', message: 'The attempt could not be read. Send it again.' } }, 500)
   }
   if (!attemptRow) {

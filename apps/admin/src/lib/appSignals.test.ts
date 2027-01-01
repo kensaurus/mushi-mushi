@@ -102,6 +102,7 @@ describe('bugs and library updates', () => {
     expect(s.openBugs.value).toBe(2)
     expect(s.updates).toBe('9 library updates')
     expect(s.reasons.map((r) => r.short)).toEqual(['2 open bugs', '9 library updates'])
+    expect(s.reasons.map((r) => r.to)).toEqual(['/reports', '/reports?status=open&source=update'])
     expect(rankApps([noisy, urgent], NONE, NOW).map((r) => r.card.name)).toEqual(['urgent', 'noisy'])
     expect(appSignals(urgent, NONE, NOW).reasons[0]!.short).toBe('2 open bugs (2 urgent)')
   })

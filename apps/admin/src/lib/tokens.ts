@@ -1,5 +1,5 @@
 import { CHIP_TONE } from './chipTone'
-import { DONE_STATUS_WORDS } from './doneWords'
+import { CAME_BACK_WORD, DONE_STATUS_WORDS } from './doneWords'
 
 export const SEVERITY: Record<string, string> = {
   critical: CHIP_TONE.danger,
@@ -93,7 +93,7 @@ export const STATUS_LABELS: Record<string, string> = {
   // ADR 0139: a done bug is Live below E4 and Confirmed at E4, never "Fixed".
   fixed:      DONE_STATUS_WORDS.fixed,
   verified:   DONE_STATUS_WORDS.verified,
-  reopened:   'Reopened',
+  reopened:   CAME_BACK_WORD,
   dismissed:  'Dismissed',
   submitted:  'New',
   pending:    'New',

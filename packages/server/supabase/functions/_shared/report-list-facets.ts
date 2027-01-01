@@ -20,7 +20,7 @@
  */
 
 import { TEST_REPORT_SOURCES } from './first-report.ts'
-import { OPEN_REPORT_STATUSES } from './open-bugs.ts'
+import { isLibraryUpdate, OPEN_REPORT_STATUSES } from './open-bugs.ts'
 import { NEW_BUCKET_STATUSES } from './report-list-filters.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { UPKEEP_REPORT_SOURCE } from './upkeep-link.ts'
@@ -63,6 +63,12 @@ export function statusFilterMatches(filter: string, stored: string | null | unde
   return s === filter
 }
 
+/** `source=update` on GET /v1/admin/reports: the library updates (open-bugs.ts). */
+export const LIBRARY_UPDATE_FILTER = 'update'
+
+/** A status filter that lists a part of Open: new, classified, reopened. */
+export const isOpenPart = (filter: string | null | undefined): boolean => OPEN.has(filter ?? '')
+
 export interface ListFacetRow {
   status: string | null
   severity: string | null
@@ -77,7 +83,7 @@ export interface ListFacets {
   total: number
   /** Rows under the Open chip. */
   openCount: number
-  /** Canonical status buckets (legacy spellings folded). */
+  /** Canonical status buckets (legacy spellings folded); the open ones add up to openCount. */
   byStatus: Record<string, number>
   /** Every status, by severity. */
   bySeverity: Record<string, number>
@@ -89,7 +95,8 @@ export interface ListFacets {
    * Rows under the active status filter, by where they came from
    * (reportSourceKindOf): the line under the Bugs title, "0 from people ·
    * 4 from Sentry · 11 from checks and backlog" (re-check 2026-12-01 night:
-   * the title said "Bugs your users ran into" over 10 backlog items).
+   * the title said "Bugs your users ran into" over 10 backlog items). `update`: library updates, which
+   * Open and "checks" leave out.
    */
   bySourceKind: Record<string, number>
 }
@@ -97,9 +104,9 @@ export interface ListFacets {
 /**
  * Count the facets from the filtered rows (status and severity filters not
  * applied). `includeNonReal` is the test-reports filter: then nothing is
- * hidden and the test rows count.
+ * hidden and the test rows count. `updatesApart`: the list leaves the library updates out of Open.
  */
-export function listFacets(rows: ReadonlyArray<ListFacetRow>, statusFilter: string, includeNonReal: boolean): ListFacets {
+export function listFacets(rows: ReadonlyArray<ListFacetRow>, statusFilter: string, includeNonReal: boolean, updatesApart = true): ListFacets {
   const out: ListFacets = { total: 0, openCount: 0, byStatus: {}, bySeverity: {}, bySeverityOpen: {}, hiddenTest: 0, bySourceKind: {} }
   for (const r of rows) {
     // The row behind an upkeep pull request is on neither list: no bug, and no test report.
@@ -111,15 +118,18 @@ export function listFacets(rows: ReadonlyArray<ListFacetRow>, statusFilter: stri
     }
     out.total++
     const canon = STATUS_ALIAS[status] ?? status
-    if (canon) out.byStatus[canon] = (out.byStatus[canon] ?? 0) + 1
+    const update = isLibraryUpdate(r.source)
+    const openBug = OPEN.has(status) && !(update && updatesApart)
+    // New, Sorted and Reopened are parts of Open, so they add up to it.
+    if (canon && (openBug || !OPEN.has(status))) out.byStatus[canon] = (out.byStatus[canon] ?? 0) + 1
     const sev = (r.severity ?? '').toLowerCase()
     if (sev) out.bySeverity[sev] = (out.bySeverity[sev] ?? 0) + 1
-    if (OPEN.has(status)) {
+    if (openBug) {
       out.openCount++
       if (sev) out.bySeverityOpen[sev] = (out.bySeverityOpen[sev] ?? 0) + 1
     }
     if (statusFilterMatches(statusFilter, status)) {
-      const kind = reportSourceKindOf({ source: r.source ?? null, metadata_source: r.metadata_source ?? null, platform: r.platform ?? null })
+      const kind = update ? LIBRARY_UPDATE_FILTER : reportSourceKindOf({ source: r.source ?? null, metadata_source: r.metadata_source ?? null, platform: r.platform ?? null })
       out.bySourceKind[kind] = (out.bySourceKind[kind] ?? 0) + 1
     }
   }

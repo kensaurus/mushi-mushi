@@ -109,6 +109,18 @@ export const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId; parent: NavParentId; ti
   },
 ]
 
+/**
+ * The pages of each step that stand in the menu by themselves; the step's other pages stand under "More" (ADR 0176,
+ * which has the visits and the reason for each). A page not named here is under "More", so a new one is never lost.
+ */
+export const DAY_PAGES: Readonly<Record<JourneyStepId, readonly string[]>> = {
+  catch: ['/reports'],
+  fix: ['/fixes'],
+  check: ['/sign-offs', '/security'],
+  ship: ['/releases', '/ops'],
+  improve: ['/screens', '/promises'],
+}
+
 const NAV_GROUP_BY_ID: ReadonlyMap<NavGroupId, (typeof NAV_GROUPS)[number]> = new Map(NAV_GROUPS.map((g) => [g.id, g] as const))
 
 /**

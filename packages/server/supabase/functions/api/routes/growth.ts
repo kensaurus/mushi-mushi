@@ -24,6 +24,7 @@ import type { Variables } from '../types.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { requireOperator } from '../../_shared/operator-gate.ts';
 import { loadSignupToA1Summary } from '../../_shared/signup-to-a1-load.ts';
 
@@ -102,12 +103,12 @@ export function registerGrowthRoutes(app: Hono<{ Variables: Variables }>): void 
     const db = getServiceClient();
     // Sign-up -> A1 is read beside the funnel; a failed read only drops it (null).
     const a1P = loadSignupToA1Summary(db, new Date()).catch((err) => {
-      log.warn('growth: sign-up to A1 read failed', { err: err instanceof Error ? err.message : String(err) });
+      log.warn('growth: sign-up to A1 read failed', { err: errorForLog(err) });
       return null;
     });
     const { data, error } = await db.rpc('company_funnel_weekly', { p_weeks: weeks, p_source: source });
     if (error) {
-      log.warn('growth: company_funnel_weekly failed', { err: error.message, weeks, source });
+      log.warn('growth: company_funnel_weekly failed', { err: errorForLog(error), weeks, source });
       return c.json(
         { ok: false, error: { code: 'FUNNEL_QUERY_FAILED', message: 'Could not compute the growth funnel' } },
         500,

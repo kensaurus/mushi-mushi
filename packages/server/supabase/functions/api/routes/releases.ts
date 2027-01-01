@@ -36,6 +36,7 @@ import {
   resolveOwnedProject,
 } from '../shared.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { reporterKey } from '../../_shared/reporter-token.ts'
 import { publishRelease } from '../../_shared/release-publish.ts'
 import { deterministicReleaseBody, releaseItemTitle } from '../../_shared/release-body.ts'
@@ -524,7 +525,7 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
         body: JSON.stringify(body.data),
       })
     } catch (err) {
-      log.error('fetch release-builder failed', { scope: 'releases/draft', err: String(err) })
+      log.error('fetch release-builder failed', { scope: 'releases/draft', err: errorForLog(err) })
       return c.json({ ok: false, error: { code: 'RELEASE_BUILDER_UNAVAILABLE', message: 'The release writer did not answer. Try again in a minute.' } }, 502)
     }
 
@@ -582,7 +583,7 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
         .in('id', release.fixed_report_ids!)
         .is('restricted_at', null)
       : { data: [], error: null }
-    if (fixedErr) log.warn('release detail: fixed reports unread', { err: fixedErr.message })
+    if (fixedErr) log.warn('release detail: fixed reports unread', { err: errorForLog(fixedErr) })
     const fixedRows = (fixed ?? []) as Array<{ id: string; title: string | null; summary: string | null; description: string | null; severity: string | null }>
     const needsText = release.status === 'draft' && !release.body_md?.trim() && fixedRows.length > 0
     return c.json({
@@ -684,7 +685,7 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
     const published = await publishRelease(db, idParsed.value, { kind: 'admin', id: userId })
     // `published: true` = the release is live but some reporters were not told.
     if (!published.ok) {
-      log.warn('release publish incomplete', { scope: 'releases/publish', releaseId: idParsed.value, published: published.published, error: published.error })
+      log.warn('release publish incomplete', { scope: 'releases/publish', releaseId: idParsed.value, published: published.published, error: errorForLog(published.error) })
       const message = published.published
         ? 'The release is live, but some follow-up steps failed: linked tickets or reporter messages may be missing. Check Notifications.'
         : published.status === 404

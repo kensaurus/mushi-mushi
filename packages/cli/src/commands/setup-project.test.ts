@@ -16,6 +16,7 @@ import type * as ConsoleUrlModule from '../console-url.js'
 import type * as KeychainModule from '../keychain.js'
 import { runInit } from '../init.js'
 import { errorReply, okReply, runCli, TEST_CONFIG, TEST_ENDPOINT, TEST_PROJECT_ID, type Responder } from '../test-harness.js'
+import { registerAccountCommands } from './account.js'
 import { registerSetupCommands } from './setup.js'
 
 const OTHER = '22222222-3333-4444-8555-666666666666'
@@ -68,7 +69,7 @@ afterEach(() => {
 })
 
 /** A server where the approval always works, for an account with `projects`. */
-function server(projects: Array<{ id: string; name: string }>, keyFor = TEST_PROJECT_ID): Responder {
+function server(projects: Array<{ id: string; name: string }>, keyFor: string | null = TEST_PROJECT_ID): Responder {
   return ({ path, method }) => {
     if (path === '/v1/cli/auth/device/start') {
       return okReply({ device_code: 'dc', user_code: 'AAAA-BBBB', verification_uri: 'https://console.test/cli-auth', expires_in: 600, interval: 1 })
@@ -78,8 +79,9 @@ function server(projects: Array<{ id: string; name: string }>, keyFor = TEST_PRO
     if (path === '/v1/cli/projects') return okReply({ projects: projects.map((p) => ({ ...p, slug: p.name })) })
     const mint = /^\/v1\/cli\/projects\/([^/]+)\/keys$/.exec(path)
     if (mint) return projects.some((p) => p.id === mint[1]) ? okReply({ key: 'mushi_minted_key' }) : errorReply(404, 'NOT_FOUND', 'Project not found')
-    if (path === '/v1/sync/ingest-setup') return okReply({ project_id: keyFor, project_name: 'Blog' })
-    if (path === '/v1/admin/mcp/projects') return okReply({ projects })
+    // As the api does: a key for one app is told about that app only, an account key about all.
+    if (path === '/v1/sync/ingest-setup') return keyFor ? okReply({ project_id: keyFor, project_name: projects.find((p) => p.id === keyFor)?.name ?? 'Blog' }) : errorReply(403, 'ORG_KEY_NOT_ALLOWED', 'refused')
+    if (path === '/v1/admin/mcp/projects') return okReply({ projects: keyFor ? projects.filter((p) => p.id === keyFor) : projects })
     return okReply({})
   }
 }
@@ -167,6 +169,37 @@ describe('mushi setup: which project', () => {
     const run = await setup(['--project-id', 'shop'], server([]))
     expect(run.error?.message).toContain('project id must be a valid UUID')
     expect(run.calls).toEqual([])
+  })
+})
+
+describe('mushi setup --all-projects', () => {
+  const APPS = [{ id: TEST_PROJECT_ID, name: 'Shop' }, { id: OTHER, name: 'Blog' }]
+  const entries = () => Object.keys((JSON.parse(readFileSync(entryFile(), 'utf8')) as { mcpServers: object }).mcpServers)
+
+  it('with a key for one app says that only that app was added, and how to add the rest', async () => {
+    saved.config = { ...TEST_CONFIG }
+    for (const more of [['--dry-run'], []]) {
+      const run = await setup(['--all-projects', ...more], server(APPS))
+      expect(run.exitCode).toBe(0)
+      expect(run.stdout).toContain('opens only Shop, so no other app')
+      expect(run.stdout).toContain('mushi login --api-key <account key>')
+    }
+    expect(entries()).toEqual(['mushi-shop'])
+  })
+
+  it('after the command it names, adds every app and says nothing more', async () => {
+    saved.config = { ...TEST_CONFIG }
+    const account = server(APPS, null)
+    const refused: Responder = (call) => (call.path === '/v1/sync/whoami' ? errorReply(403, 'ORG_KEY_NOT_ALLOWED', 'refused') : account(call))
+    const login = await runCli(registerAccountCommands, ['login', '--api-key', 'mushi_account_key'], refused)
+    expect(login.stdout).toContain('Account key')
+    expect(login.stderr).not.toContain('verification failed')
+    expect(saved.config.apiKey).toBe('mushi_account_key')
+    const run = await setup(['--all-projects'], server(APPS, null))
+    expect(run.exitCode).toBe(0)
+    expect(entries().sort()).toEqual(['mushi-blog', 'mushi-shop'])
+    expect(run.stdout).toContain('Added 2 mushi-* server entries (Shop, Blog)')
+    expect(run.stdout).not.toContain('opens only')
   })
 })
 

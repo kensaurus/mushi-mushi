@@ -40,6 +40,8 @@ let localWrap: typeof import('../../../mcp/src/wrap-untrusted.ts')
 let scopes: string[] = []
 /** The key's project; null is a key for several. */
 let keyProject: string | null = PROJECT
+/** What the API answers to one path; null is ANSWER. */
+let answerTo: ((path: string) => Json) | null = null
 /** The API paths asked, without the host. */
 let asked: string[] = []
 
@@ -55,8 +57,9 @@ const stubbedApi = async (input: string | URL | Request): Promise<Response> => {
   const url = String(input instanceof Request ? input.url : input)
   if (url.includes('/rest/v1/project_api_keys')) return Response.json([{ id: 'key-1', project_id: keyProject, is_org_scoped: keyProject === null, scopes, owner_user_id: null }])
   if (!url.startsWith(`${ORIGIN}/functions/v1/api`)) return Response.json([])
-  asked.push(url.slice(`${ORIGIN}/functions/v1/api`.length))
-  return Response.json({ ok: true, data: ANSWER })
+  const path = url.slice(`${ORIGIN}/functions/v1/api`.length)
+  asked.push(path)
+  return Response.json({ ok: true, data: answerTo ? answerTo(path) : ANSWER })
 }
 
 beforeAll(async () => {
@@ -73,6 +76,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   asked = []
+  answerTo = null
   keyProject = PROJECT
   vi.stubGlobal('fetch', stubbedApi)
 })
@@ -169,6 +173,35 @@ describe('the same question to the local and the hosted MCP server', () => {
       asked = []
       textOf(await ask('get_recent_reports', { status }))
       expect(asked.filter((p) => p.startsWith('/v1/admin/reports?')).map((p) => new URLSearchParams(p.split('?')[1]).get('status'))).toEqual([sent])
+    }
+  })
+})
+
+describe('investigate_app: what counts as open', () => {
+  const bug = (n: number, status: string, severity = 'high') => ({ id: `bug-${n}`, status, severity, summary: `Bug ${n}`, created_at: '2026-12-01T00:00:00Z' })
+  const open = async (ask: typeof askLocal) => {
+    const text = textOf(await ask('investigate_app', { projectId: PROJECT }, { features: ['triage'] }))
+    // The answer sits between data marks.
+    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { openIssues: number; topIssues: Array<{ reportId: string }>; verdict: string }
+  }
+
+  it('a triaged, grouped or reopened bug is open, one being fixed too, a fixed or dismissed one is not', async () => {
+    const reports = ['triaged', 'grouped', 'reopened', 'fixing', 'pending', 'fixed', 'dismissed'].map((status, n) => bug(n, status))
+    answerTo = (path) => (path.startsWith('/v1/admin/reports') ? { reports } : {})
+    for (const ask of [askLocal, askHosted]) {
+      const out = await open(ask)
+      expect(out.topIssues.map((i) => i.reportId).sort()).toEqual(['bug-0', 'bug-1', 'bug-2', 'bug-3', 'bug-4'])
+      expect(out.openIssues).toBe(5)
+    }
+  })
+
+  it('a serious open bug older than the newest 100 reports is the worst one, and counted once', async () => {
+    const old = bug(9, 'reopened', 'critical')
+    answerTo = (path) => (path.includes('status=open') ? { reports: [old, bug(1, 'new')] } : path.startsWith('/v1/admin/reports') ? { reports: [bug(1, 'new'), bug(2, 'fixed')] } : {})
+    for (const ask of [askLocal, askHosted]) {
+      const out = await open(ask)
+      expect(out.topIssues.map((i) => i.reportId)).toEqual(['bug-9', 'bug-1'])
+      expect(out.verdict).toContain('2 open issues (1 critical, 1 high)')
     }
   })
 })

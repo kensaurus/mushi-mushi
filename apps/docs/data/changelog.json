@@ -12,6 +12,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "1.52.2",
       "1.52.1",
       "1.52.0"
     ],
@@ -24,6 +25,10 @@
       {
         "name": "@mushi-mushi/web",
         "version": "1.52.1"
+      },
+      {
+        "name": "mushi-mushi",
+        "version": "1.52.2"
       }
     ]
   },
@@ -1804,6 +1809,21 @@
     ]
   },
   {
+    "majorMinor": "0.57",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "0.57.0"
+    ],
+    "highlights": [],
+    "packages": [
+      {
+        "name": "@mushi-mushi/cli",
+        "version": "0.57.0"
+      }
+    ]
+  },
+  {
     "majorMinor": "0.56",
     "headline": null,
     "pending": false,
@@ -2002,6 +2022,10 @@
     "packages": [
       {
         "name": "@mushi-mushi/cli",
+        "version": "0.44.1"
+      },
+      {
+        "name": "@mushi-mushi/mcp",
         "version": "0.44.1"
       }
     ]
@@ -3815,6 +3839,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.6.34",
       "0.6.33",
       "0.6.32",
       "0.6.31",
@@ -3935,7 +3960,7 @@
       },
       {
         "name": "create-mushi-mushi",
-        "version": "0.6.33"
+        "version": "0.6.34"
       },
       {
         "name": "mushi-mushi",

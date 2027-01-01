@@ -96,7 +96,7 @@ interface Props {
    * The bug is closed: Reopen is its one button (R18). Reopening tells the reporter, so it asks first.
    * The optional reason is kept as a team note with the reopen, never sent to the reporter.
    */
-  onReopen?: (reason?: string) => void
+  onReopen?: (reason?: string) => unknown
   /** A fix nobody confirmed (fixes/TriedIt): the question, and the button that says it works, beside Reopen. */
   tried?: { line: string; button: ReactNode } | null
   /** The run a coding agent has on this bug now (StopFixButton stopTargetOf); null when none. */

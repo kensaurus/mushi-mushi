@@ -61,14 +61,15 @@ export function useConfirmedDispatch(input: {
   busy: boolean
   /** The report's fix PR that is still open (dispatchBlock blocks a second fix). */
   openPr?: { number: number | null } | null
-  /** Starts the fix; `instructions` is the person's note, or undefined. */
-  dispatch: (input: { instructions?: string; cursorKeyId?: string }) => void | Promise<void>
+  /** Starts the fix; `instructions` is the person's note, or undefined. Resolves to false when it was refused (and says why). */
+  dispatch: (input: { instructions?: string; cursorKeyId?: string }) => unknown
 }): ConfirmedDispatch {
   const { report, preflight, repoChoice, busy, openPr, dispatch } = input
   const toast = useToast()
   const phone = usePhone()
   const [open, setOpen] = useState(false)
   const [instructions, setInstructions] = useState('')
+  const [starting, setStarting] = useState(false)
   const { blocked, reason } = dispatchBlock({ report, preflight, busy, openPr })
   // Setup only: the same gate without the preflight would let the fix go.
   const setupOnly = blocked && Boolean(preflight) && !dispatchBlock({ report, preflight: null, busy, openPr }).blocked
@@ -104,10 +105,14 @@ export function useConfirmedDispatch(input: {
       confirmLabel="Start a fix"
       confirmDisabled={!who.ready || instructions.trim().length > AGENT_WORDS_MAX}
       onCancel={() => setOpen(false)}
-      onConfirm={() => {
-        setOpen(false)
+      loading={starting}
+      onConfirm={async () => {
         const note = instructions.trim()
-        void dispatch({ ...(note ? { instructions: note } : {}), ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) })
+        setStarting(true)
+        const started = await dispatch({ ...(note ? { instructions: note } : {}), ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) })
+        setStarting(false)
+        // Refused: the dialog stays with what was typed.
+        if (started !== false) setOpen(false)
       }}
     >
       <Textarea

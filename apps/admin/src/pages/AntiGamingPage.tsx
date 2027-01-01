@@ -8,7 +8,6 @@
 
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { refreshNavCounts } from '../lib/useNavCounts'
 import { THIS_IS_ME_BODY } from '../lib/antiGamingTrust'
 import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { apiFetch } from '../lib/supabase'
@@ -18,6 +17,7 @@ import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useToast } from '../lib/toast'
+import { isMushiSelfProject } from '../lib/projectMushiEnv'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
@@ -114,9 +114,12 @@ export function AntiGamingPage() {
     statsQuery.reload()
   }, [devicesQuery, eventsQuery, statsQuery])
 
-  // Mushi Bounties: withheld tester redemptions (the endpoint is super-admin only, so nobody else asks).
+  // Mushi Bounties: withheld tester redemptions. A tester's reward belongs to no app, so only the operator
+  // sees it, on Mushi Mushi's own app. REGRESSION (2027-01-01): one withheld reward stood on every app's Spam page.
   const { isSuperAdmin, canEditProject } = useEntitlements()
-  const withheldQuery = usePageData<{ count: number; items: WithheldRedemption[] }>(isSuperAdmin ? '/v1/admin/tester-redemptions/withheld' : null)
+  const withheldQuery = usePageData<{ count: number; items: WithheldRedemption[] }>(
+    isSuperAdmin && isMushiSelfProject(projectId) ? '/v1/admin/tester-redemptions/withheld' : null,
+  )
   const withheld = withheldQuery.data?.items ?? []
 
   useRealtime({ table: 'reporter_devices' }, devicesQuery.reload)
@@ -240,7 +243,6 @@ export function AntiGamingPage() {
       toast.success('Device unflagged')
       inHand.settled(deviceId)
       reloadAll()
-      refreshNavCounts()
     } catch (err) {
       toast.error('Could not unflag device', err instanceof Error ? err.message : String(err))
     } finally {
@@ -278,7 +280,6 @@ export function AntiGamingPage() {
       if (trusted) inHand.settled(deviceId)
       toast.success(trusted ? 'Marked as yours. It will not be flagged again.' : 'No longer marked as yours.')
       reloadAll()
-      refreshNavCounts()
     } finally {
       setBusy(null)
       setTrustTarget(null)
@@ -448,7 +449,6 @@ export function AntiGamingPage() {
         <EmptyLine text="No flagged devices." hint="Show all devices to see every one that sent a report." />
       ) : (
         <NextStep
-          variant="inline"
           requires={['first_report_received']}
           emptyTitle="No tracked devices yet"
           emptyDescription="Devices appear here once a reporter submits at least one report from them."

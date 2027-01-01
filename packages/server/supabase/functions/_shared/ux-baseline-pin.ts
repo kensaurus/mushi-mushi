@@ -11,6 +11,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { UX_CAPTURES_BUCKET } from './ux-runs.ts'
 import { baselineCapturePath, pickBaselineCaptures, type BaselineCandidate, type CaptureSourceRow } from './ux-timeline.ts'
 
@@ -113,7 +114,7 @@ export async function pinBaselines(db: SupabaseClient, input: PinInput): Promise
         const { error: cpErr } = await db.storage.from(UX_CAPTURES_BUCKET).copy(p.sourcePath, dest)
         if (cpErr && !/exist/i.test(cpErr.message)) {
           failed++
-          plog.warn('baseline copy failed', { projectId, surface: p.surfaceKey, err: cpErr.message.slice(0, 200) })
+          plog.warn('baseline copy failed', { projectId, surface: p.surfaceKey, err: errorForLog(cpErr) })
           continue
         }
       }
@@ -169,19 +170,19 @@ export async function autoPinOnPublish(
   try {
     const { data, error } = await db.from('project_settings').select('ux_baseline_auto_pin').eq('project_id', release.project_id).maybeSingle()
     if (error) {
-      plog.warn('auto-pin setting unreadable', { projectId: release.project_id, err: error.message })
+      plog.warn('auto-pin setting unreadable', { projectId: release.project_id, err: errorForLog(error) })
       return { pinned: 0, skipped: 'error' }
     }
     if ((data as { ux_baseline_auto_pin?: boolean } | null)?.ux_baseline_auto_pin !== true) return { pinned: 0, skipped: 'off' }
     const out = await pin(db, { projectId: release.project_id, version: release.version, releaseId: release.id, userId: null })
     if (!out.ok) {
-      if (out.code === 'DB_ERROR') plog.warn('auto-pin failed', { projectId: release.project_id, releaseId: release.id, err: out.message })
+      if (out.code === 'DB_ERROR') plog.warn('auto-pin failed', { projectId: release.project_id, releaseId: release.id, err: errorForLog(out.message) })
       return { pinned: 0, skipped: out.code === 'NO_CAPTURES' ? 'no_captures' : 'error' }
     }
     plog.info('auto-pinned release screens', { projectId: release.project_id, releaseId: release.id, pinned: out.pinned, failed: out.failed })
     return { pinned: out.pinned }
   } catch (err) {
-    plog.warn('auto-pin threw', { projectId: release.project_id, err: String(err).slice(0, 200) })
+    plog.warn('auto-pin threw', { projectId: release.project_id, err: errorForLog(err) })
     return { pinned: 0, skipped: 'error' }
   }
 }

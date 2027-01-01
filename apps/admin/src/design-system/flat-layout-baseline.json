@@ -3,7 +3,6 @@
   "components/AskMushiSidebar.tsx": 1,
   "components/CodePanel.tsx": 1,
   "components/DogfoodNarrativeBanner.tsx": 2,
-  "components/NextStep.tsx": 2,
   "components/PrivacyPostureBadge.tsx": 1,
   "components/ProjectCreatedSuccessPanel.tsx": 1,
   "components/SdkHealthPanel.tsx": 1,

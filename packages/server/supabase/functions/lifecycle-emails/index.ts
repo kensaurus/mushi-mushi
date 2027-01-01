@@ -37,6 +37,7 @@
 // ============================================================
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -123,7 +124,7 @@ async function listRecentConfirmedUsers(db: Db, now: Date): Promise<CandidateUse
   for (let page = 1; page <= LIST_MAX_PAGES; page++) {
     const { data, error } = await db.auth.admin.listUsers({ page, perPage: LIST_PAGE_SIZE })
     if (error) {
-      llog.error('list_users_failed', { page, err: error.message })
+      llog.error('list_users_failed', { page, err: errorForLog(error) })
       break
     }
     const users = data?.users ?? []
@@ -172,7 +173,7 @@ async function loadSignals(db: Db, users: CandidateUser[]): Promise<Signals> {
   // a missed email is retried next hour, a wrong one cannot be unsent.
   for (const [name, res] of [['operator_users', operators], ['lifecycle_email_optout', optouts], ['synthetic_accounts', synthetic], ['mushi_testers', testers]] as const) {
     if (res.error) {
-      llog.error('exclusion_list_unavailable', { list: name, err: res.error.message })
+      llog.error('exclusion_list_unavailable', { list: name, err: errorForLog(res.error) })
       for (const id of ids) excluded.add(id)
     }
   }
@@ -214,7 +215,7 @@ async function loadSignals(db: Db, users: CandidateUser[]): Promise<Signals> {
     if (error) {
       // Fail closed: without report counts every user would look stalled and
       // day-2 / day-7 nudges would go to people who already activated.
-      llog.error('reports_select_failed', { err: error.message })
+      llog.error('reports_select_failed', { err: errorForLog(error) })
       reportsUnavailable = true
     }
     for (const [owner, n] of realReportsByOwner((reports ?? []) as LifecycleReportRow[], ownerByProject)) {
@@ -354,7 +355,7 @@ const handler = async (req: Request): Promise<Response> => {
       data: { considered, attempted: stats.length, sent, failed, by_key: byKey, per_user: stats },
     })
   } catch (err) {
-    llog.error('lifecycle_emails_failed', { err: err instanceof Error ? err.message : String(err) })
+    llog.error('lifecycle_emails_failed', { err: errorForLog(err) })
     await cron.fail(err)
     throw err
   }

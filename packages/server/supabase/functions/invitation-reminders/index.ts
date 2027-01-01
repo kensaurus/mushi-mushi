@@ -41,6 +41,7 @@
 // ============================================================
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -197,8 +198,8 @@ async function selectInvitesNeedingReminder(
     day3Query,
     day6Query,
   ])
-  if (day3Err) rlog.error('day3_select_failed', { err: day3Err.message })
-  if (day6Err) rlog.error('day6_select_failed', { err: day6Err.message })
+  if (day3Err) rlog.error('day3_select_failed', { err: errorForLog(day3Err) })
+  if (day6Err) rlog.error('day6_select_failed', { err: errorForLog(day6Err) })
 
   return {
     day3: ((day3Rows ?? []) as InviteRow[]).filter((r) => UUID_RE.test(r.id)),
@@ -252,7 +253,7 @@ async function sendReminder(
     rlog.warn('inviteUserByEmail_failed', {
       invitation_id: invite.id,
       reminder,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
     return 'auth_failed'
   }
@@ -265,7 +266,7 @@ async function sendReminder(
   if (updErr) {
     rlog.error('last_reminded_at_update_failed', {
       invitation_id: invite.id,
-      err: updErr.message,
+      err: errorForLog(updErr),
     })
     return 'update_failed'
   }
@@ -306,7 +307,7 @@ async function sendReminder(
       })
       .then(
         () => undefined,
-        (err) => rlog.warn('audit_insert_failed', { err: err instanceof Error ? err.message : String(err) }),
+        (err) => rlog.warn('audit_insert_failed', { err: errorForLog(err) }),
       )
   }
 
@@ -386,7 +387,7 @@ const handler = async (req: Request): Promise<Response> => {
     })
   } catch (err) {
     rlog.error('reminders_failed', {
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
     await cron.fail(err)
     throw err

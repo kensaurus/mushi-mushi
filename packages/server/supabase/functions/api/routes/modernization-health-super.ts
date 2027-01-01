@@ -6,6 +6,7 @@ import { toSseEvent, sanitizeSseString, sseHeartbeat } from '../../_shared/sse.t
 import { AguiEmitter } from '../../_shared/agui.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { reportError } from '../../_shared/sentry.ts';
 import { apiKeyAuth, jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import {
@@ -96,7 +97,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     // (e.g. before migration 20261022100100) only leaves the list as it was.
     const reconciled = await reconcileFixedFindings(db, projectIds);
     if (reconciled.error) {
-      log.warn('modernization reconcile failed (non-fatal)', { scope: 'modernization', err: reconciled.error });
+      log.warn('modernization reconcile failed (non-fatal)', { scope: 'modernization', err: errorForLog(reconciled.error) });
     }
 
     let q = db
@@ -285,7 +286,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
       log.warn('worker invocation failed', {
         scope: 'modernization',
         dispatchId: job.id,
-        err: String(err),
+        err: errorForLog(err),
       });
     });
 
@@ -421,7 +422,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
       http_status: historyHttpStatus(probe),
     });
     // The probe result is still returned, but a check that was not stored must be visible.
-    if (historyErr) log.error('integration_health_history insert failed', { projectId, kind, err: historyErr.message });
+    if (historyErr) log.error('integration_health_history insert failed', { projectId, kind, err: errorForLog(historyErr) });
 
     return c.json({
       ok: true,
@@ -504,7 +505,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
         } catch (err) {
           log.warn('entitlements_super_admin_lookup_failed', {
             userId,
-            err: err instanceof Error ? err.message : String(err),
+            err: errorForLog(err),
           });
           return false;
         }
@@ -520,7 +521,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
         } catch (err) {
           log.warn('entitlements_project_role_lookup_failed', {
             userId,
-            err: err instanceof Error ? err.message : String(err),
+            err: errorForLog(err),
           });
           return null;
         }
@@ -623,7 +624,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
 
     const { data, error } = await query;
     if (error) {
-      log.error('super_admin_users_list_failed', { err: error.message });
+      log.error('super_admin_users_list_failed', { err: errorForLog(error) });
       return c.json(
         { ok: false, error: { code: 'INTERNAL', message: 'Failed to list users' } },
         500,
@@ -706,7 +707,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     // A failed read must never render as "No projects yet".
     const detailErr = projectsErr ?? subsErr ?? reportsErr;
     if (detailErr) {
-      log.error('super_admin_user_detail_failed', { err: detailErr.message });
+      log.error('super_admin_user_detail_failed', { err: errorForLog(detailErr) });
       return c.json(
         { ok: false, error: { code: 'INTERNAL', message: "This user's projects could not be loaded. Retry in a moment." } },
         500,

@@ -223,6 +223,8 @@ export function ReportsPage() {
     p.set('offset', String(page * PAGE_SIZE))
     // The chips' counts from these same filters (lib/reportsListFilters chipStats).
     p.set('facets', '1')
+    // New, Sorted and Reopened are parts of Open, which leaves the library updates out (server open-bugs.ts).
+    p.set('updates', 'apart')
     return p.toString()
   }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, breakdown, reporterKind, breakdownBy, riskKind, auditFiled, fixState, days, verdict, q, sort, dir, page])
 
@@ -472,11 +474,11 @@ export function ReportsPage() {
   const [bulkNotice, setBulkNotice] = useState(() => reporterNoticeChoice(''))
 
   const runBulk = useCallback(
-    async (action: 'set_status' | 'set_severity' | 'dismiss' | 'close_fixed', value?: string, reason?: string, note?: string, extra?: Record<string, string>) => {
-      if (selected.size === 0) return
+    async (action: 'set_status' | 'set_severity' | 'dismiss' | 'close_fixed', value?: string, reason?: string, note?: string, extra?: Record<string, string>): Promise<boolean> => {
+      if (selected.size === 0) return false
       if (allApps && selectionCrossesPinnedApp(reports, selected, activeProjectId)) {
         toast.error('Bulk actions stay on one app', OTHER_APP_BULK_REASON)
-        return
+        return false
       }
       setBulkBusy(true)
       const ids = [...selected]
@@ -493,7 +495,7 @@ export function ReportsPage() {
       if (!res.ok) {
         // The server's words when it refused on purpose (a viewer, two apps, the audit log down).
         toast.error('Bulk action failed', res.error?.message ?? 'Nothing was changed. Try again in a moment.')
-        return
+        return false
       }
       const verb =
         action === 'dismiss'
@@ -523,6 +525,7 @@ export function ReportsPage() {
       )
       clearSelection()
       reload()
+      return true
     },
     [selected, toast, clearSelection, reload, undoable, allApps, reports, activeProjectId],
   )
@@ -596,7 +599,6 @@ export function ReportsPage() {
         : sampleNote
           ? `no real bugs yet, ${pluralizeWithCount(total, 'test or sample bug')} to look at`
         : `${pluralizeWithCount(total, 'report')}${criticalOnPage > 0 ? ` · ${criticalOnPage} critical` : ''}${selected.size > 0 ? ` · ${selected.size} selected` : ''}`,
-    criticalCount: criticalOnPage,
     filters: {
       status: status || 'all',
       severity: severity || 'all',
@@ -905,7 +907,7 @@ export function ReportsPage() {
   if (area) contextChips.push({ key: 'area', label: 'Area', value: area })
   if (reporterKind) contextChips.push({ key: 'reporter_kind', label: 'Written by', value: reporterKind === 'end_user' ? 'your users' : reporterKind })
   if (breakdownBy) contextChips.push({ key: 'breakdown_by', label: 'Breakdown', value: 'checked only' })
-  if (riskKind) contextChips.push({ key: 'risk_kind', label: 'Only', value: 'security findings' })
+  if (riskKind) contextChips.push({ key: 'risk_kind', label: 'Only', value: 'possible security problems' })
   if (auditFiled) contextChips.push({ key: 'audit_filed', label: 'Only', value: 'audit filings not sorted yet' })
   if (fixState) contextChips.push({ key: 'fix_state', label: 'Only', value: SECURITY_FIX_STATE_WORDS[fixState] })
 
@@ -987,7 +989,7 @@ export function ReportsPage() {
   // One element at one place in the tree, so a search that empties the list never remounts it (the
   // field would lose focus while you type).
   const quickFilters = (part: 'views' | 'counts') => (
-    <ReportsQuickFilters part={part} status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} onRetry={error && !data ? reload : null} paused={channelState === 'dropped' ? { at: lastFetchedAt } : null} />
+    <ReportsQuickFilters part={part} status={status} severity={severity} source={source} days={days} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} onRetry={error && !data ? reload : null} paused={channelState === 'dropped' ? { at: lastFetchedAt } : null} />
   )
   const filterBar = (
     <ReportsFilterBar
@@ -1385,8 +1387,9 @@ export function ReportsPage() {
           onConfirm={async () => {
             const { action, value } = pendingBulk
             const closing = action === 'dismiss' || value === 'dismissed'
-            await runBulk(action, value, closing ? bulkReason : undefined, action === 'close_fixed' || closing ? bulkNote.trim() : undefined, closing ? reporterNoticeFields(bulkNotice, bulkReason) : undefined)
-            setPendingBulk(null)
+            const done = await runBulk(action, value, closing ? bulkReason : undefined, action === 'close_fixed' || closing ? bulkNote.trim() : undefined, closing ? reporterNoticeFields(bulkNotice, bulkReason) : undefined)
+            // Refused: the dialog stays with what was typed.
+            if (done) setPendingBulk(null)
           }}
         >
           {(pendingBulk.action === 'dismiss' || pendingBulk.value === 'dismissed') && (

@@ -1,5 +1,29 @@
 # @mushi-mushi/cli
 
+## 0.57.0
+
+### Minor Changes
+
+- 17daae7: Setup in a Next.js app now prints both files. The report button shows only once `app/layout.tsx` (or `pages/_app`) uses the provider, so the setup prints that edit too, with the paths of your app, and says so.
+
+  "SDK added to your app's code" is ticked only when your app really starts the SDK. Until then it says "added, not yet used" and what to do. `mushi doctor` warns about the same thing.
+
+  `mushi test` marks its report as a test, so the first report from your own app still gets the full diagnosis.
+
+- 17daae7: `mushi setup` and `mushi connect` now tell your coding agent when to use Mushi Mushi. They add a short note to `AGENTS.md` or `CLAUDE.md`: which tool to call first, how to record the fix, and what needs your yes. Before, the tools were connected but nothing said to use them.
+
+  Your own text in those files stays as it is. The note sits between two `mushi:start` / `mushi:end` lines: delete them and what is between to remove it, or run `mushi setup --no-agent-note` to leave it out.
+
+  `mushi setup --with-rules` no longer replaces your `.cursorrules` or `.claude/rules/mushi.md`. Our rules get their own block between the same two lines, and a second run changes only that block.
+
+### Patch Changes
+
+- 17daae7: `mushi setup --all-projects` says so when your key opens only one app, and how to add the rest. Before, it added that one app and said nothing about the others.
+
+  `mushi login --api-key` accepts an account key without a false "verification failed" warning.
+
+  `mushi setup --ide claude` tells you when a `CLAUDE.md` in a folder above may keep Claude Code from reading your `AGENTS.md`, and what to add.
+
 ## 0.56.3
 
 ### Patch Changes

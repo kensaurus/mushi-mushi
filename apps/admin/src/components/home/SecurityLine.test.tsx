@@ -37,7 +37,7 @@ const render = (data: SecurityLineData | null, error: string | null = null) =>
 describe('Home security line', () => {
   it('says how many, that they are not rated, what is being done, and opens the same rows worst first', async () => {
     await render(LIVE)
-    expect(container.querySelector('h2')!.textContent).toBe('Security findings')
+    expect(container.querySelector('h2')!.textContent).toBe('Possible security problems')
     expect(container.textContent).toContain('30open, not rated yet')
     // What is being done and the caution are behind the (i), and read by a screen reader.
     expect(container.querySelector('button')!.getAttribute('aria-label')).toBe('3 fixes wait for a merge, 2 not started, 25 held on purpose. Not rated yet, so some may be false alarms')
@@ -91,21 +91,21 @@ describe('Home security line', () => {
     const d: SecurityLineData = { ...LIVE, open: 32, fixWaiting: 3, notStarted: 27, notStartedHigh: 20, notStartedCritical: 0 }
     const rows = securityNeeds(d, 'p1')
     expect(rows.map((r) => [r.id, r.count, r.unit])).toEqual([
-      ['security_high_not_started', 20, 'findings'],
+      ['security_high_not_started', 20, 'problems'],
       ['security_fixes_waiting', 3, 'fixes'],
     ])
-    expect(rows[0]!.text).toBe('Start the high-severity security findings nobody has started')
+    expect(rows[0]!.text).toBe('Start the high-severity security problems nobody has started')
     expect(rows[0]!.action.to).toBe('/reports?project=p1&risk_kind=security&status=unresolved&fix_state=not_started&severity=high&sort=severity&dir=desc')
     expect(rows[1]!.text).toBe('Merge the security fixes that are ready')
     expect(rows[1]!.action.to).toBe('/reports?project=p1&risk_kind=security&status=unresolved&fix_state=fix_waiting&sort=severity&dir=desc')
     // One is said as one, and the button says what opens (2026-12-25: "findings", "1 finding", "Open").
-    expect(rows.map((r) => r.action.label)).toEqual(['Open the findings', 'Open the fixes'])
+    expect(rows.map((r) => r.action.label)).toEqual(['Open the problems', 'Open the fixes'])
     expect(securityNeeds({ ...d, notStartedHigh: 1, fixWaiting: 1 }, 'p1').map((r) => [r.text, r.action.label])).toEqual([
-      ['Start the high-severity security finding nobody has started', 'Open the finding'],
+      ['Start the high-severity security problem nobody has started', 'Open the problem'],
       ['Merge the security fix that is ready', 'Open the fix'],
     ])
     // Critical leads when there is one.
-    expect(securityNeeds({ ...d, notStartedCritical: 1 }, 'p1')[0]).toMatchObject({ id: 'security_critical_not_started', count: 1, unit: 'finding' })
+    expect(securityNeeds({ ...d, notStartedCritical: 1 }, 'p1')[0]).toMatchObject({ id: 'security_critical_not_started', count: 1, unit: 'problem' })
     expect(securityNeeds({ ...d, notStartedCritical: 1 }, 'p1')[0]!.action.to).toContain('fix_state=not_started&severity=critical')
   })
 
@@ -119,7 +119,7 @@ describe('Home security line', () => {
 
   it('with nothing higher, the remaining new findings; with nothing at all, no row', () => {
     // An older server sends no severity split: the plain row, as before.
-    expect(securityNeeds({ ...LIVE, fixWaiting: 0 }, 'p1')).toMatchObject([{ id: 'security_not_started', count: 2, unit: 'findings' }])
+    expect(securityNeeds({ ...LIVE, fixWaiting: 0 }, 'p1')).toMatchObject([{ id: 'security_not_started', count: 2, unit: 'problems' }])
     expect(securityNeeds({ ...LIVE, fixWaiting: 0 }, 'p1')[0]!.action.to).toContain('fix_state=not_started')
     expect(securityNeeds({ ...LIVE, fixWaiting: 0, notStarted: 0 }, 'p1')).toEqual([])
     expect(securityNeeds(null, 'p1')).toEqual([])

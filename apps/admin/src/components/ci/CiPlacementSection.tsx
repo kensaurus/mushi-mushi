@@ -345,10 +345,11 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
                   ? 'Preview changes nothing. Apply now makes exactly the change you previewed, and it can be reverted below.'
                   : 'Preview changes nothing. A request changes nothing until an owner or admin approves it and runs it within the hour.'}
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Btn kind="run" size="sm" variant="ghost" onClick={() => void runPreview()} disabled={busy !== null || value === undefined || (value !== null && !value)}>
                   {busy === 'preview' ? 'Previewing…' : 'Preview'}
                 </Btn>
+                {value === undefined && <span className="text-xs text-fg-secondary">Pick a runner first</span>}
                 {preview && !preview.blocked && preview.payload && data.canDecide && (
                   <Btn kind="send" size="sm" onClick={() => void applyNow()} disabled={busy !== null} data-testid="ci-placement-apply">
                     {busy === 'apply' ? 'Applying…' : 'Apply now'}

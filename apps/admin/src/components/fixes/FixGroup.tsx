@@ -45,4 +45,8 @@ export function FixGroup({ tone, title, count, words, mark, after, children, 'da
 }
 
 /** "1 needs you", "3 need you". */
-export const needYou = (n: number | string) => (n === 1 ? 'needs you' : 'need you')
+export const needYou = (n: number | string) => (n === 1 ? 'needs your decision' : 'need your decision')
+
+/** "2 fixes being written". Not "being fixed": that is every bug whose fix is under way, the ones that wait for you too,
+ *  and it stands in the line over this list (ADR 0176). */
+export const beingWritten = (n: number | string) => (n === 1 ? 'fix being written' : 'fixes being written')

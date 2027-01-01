@@ -171,7 +171,6 @@ export function IteratePage() {
         : stats.total === 0
           ? 'No rounds yet'
           : `${stats.succeeded} ${stats.succeeded === 1 ? 'round' : 'rounds'} finished${stats.typicalScore != null ? `, typical score ${stats.typicalScore} of 10` : ''}`,
-    criticalCount: stats.running + stats.queued,
   })
 
   const tabOptions = useMemo(

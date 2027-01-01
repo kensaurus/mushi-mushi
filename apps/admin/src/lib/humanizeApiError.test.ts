@@ -265,4 +265,11 @@ describe('describeApiFailure', () => {
     expect(plain('pluginName is required')).toBe(false)
     expect(plain('400: {"error":{"code":"X"}}')).toBe(false)
   })
+
+  it('asks you to quote an error code only when there is one', () => {
+    expect(humanizeApiError('Odd failure', 'ODD_ONE', { action: 'save' })!.hint).toContain('quote the error code')
+    const none = humanizeApiError('Odd failure', null, { action: 'save' })!
+    expect(none.code).toBeUndefined()
+    expect(none.hint).not.toContain('code')
+  })
 })

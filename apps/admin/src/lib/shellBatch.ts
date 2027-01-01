@@ -22,9 +22,11 @@ const SHELL_READS: Readonly<Record<string, 'none' | 'enumeration' | 'project'>> 
   '/v1/admin/privacy-status': 'project',
   '/v1/admin/billing': 'project',
 }
+/** What "Needs you" in the menu reads of one app, on every page (ADR 0176). APP_SHELL_READ on the server. */
+const APP_SHELL_READ = /^\/v1\/admin\/projects\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/(?:home\?view=needs|security-line|held-fixes\?view=counts)$/
 const SHELL_PATH = '/v1/admin/workspace/shell'
 const BATCH_WINDOW_MS = 25
-const MAX_READS = 8
+const MAX_READS = 10
 const BATCH_TIMEOUT_MS = 15_000
 const OFF_AFTER_FAILURE_MS = 60_000
 
@@ -46,6 +48,7 @@ let offUntil = 0
 /** Whether apiFetch may hand this read over. The project list ignores the project header, so either scope fits. */
 export function isShellRead(path: string, scope: 'none' | 'enumeration' | 'project'): boolean {
   const p = path.split('?')[0] ?? path
+  if (scope === 'project' && APP_SHELL_READ.test(path)) return true
   return SHELL_READS[p] === scope || (p === '/v1/admin/projects' && scope === 'project')
 }
 

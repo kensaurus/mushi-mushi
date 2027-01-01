@@ -12,6 +12,7 @@ import type { gatedMergePullRequest } from '../_shared/gated-merge.ts'
 import type { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { deciderFromConsoleSignals, isAgentAccount, type ConsoleSignals } from '../_shared/fix-decisions.ts'
 
 /** The queue merges with no browser in the loop; the queueing request already checked its signals. */
@@ -131,7 +132,7 @@ async function event(db: SupabaseClient, row: QueueRow, status: 'ok' | 'fail' | 
     dedupe_key: dedupe,
     payload: { repo: row.repo, pr: row.pr_number },
   })
-  if (error && (error as { code?: string }).code !== '23505') log.warn('merge-queue event not written', { rowId: row.id, err: error.message })
+  if (error && (error as { code?: string }).code !== '23505') log.warn('merge-queue event not written', { rowId: row.id, err: errorForLog(error) })
 }
 
 export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQueueDeps, opts: { trainMode?: boolean } = {}): Promise<string> {
@@ -341,7 +342,7 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
           ...(row.queued_by ? { decider: deciderFromConsoleSignals(row.queued_by, NO_SIGNALS, queuedProof) } : {}),
         } as never)
       } catch (err) {
-        log.warn('finalize after a queued merge failed', { rowId: row.id, err: err instanceof Error ? err.message : String(err) })
+        log.warn('finalize after a queued merge failed', { rowId: row.id, err: errorForLog(err) })
       }
       await event(db, row, 'ok', 'Merged from the queue', `Squash-merged ${head?.slice(0, 7) ?? ''} after CI passed.`, `mq-merged:${row.id}`)
       return 'merged'
@@ -626,7 +627,7 @@ export async function runMergeQueue(db: SupabaseClient, deps: MergeQueueDeps, pr
           ? await runTrainTick(db, { repo, projectId: lead.project_id, token, rows: repoRows, settings: trainProjects.get(lead.project_id)! }, { ...deps.train, pull: deps.pull, checks: deps.checks, mergeWithoutCi: deps.mergeWithoutCi, updateBranch: deps.updateBranch, ready: deps.ready, finalize: deps.finalize, requeueReview: deps.requeueReview, now })
           : 'no_token'
       } catch (err) {
-        log.warn('release train tick failed', { repo, err: err instanceof Error ? err.message : String(err) })
+        log.warn('release train tick failed', { repo, err: errorForLog(err) })
         outcome = 'train_error'
       }
       await db.from('fix_merge_queue').update({ claimed_until: null }).eq('id', lead.id)

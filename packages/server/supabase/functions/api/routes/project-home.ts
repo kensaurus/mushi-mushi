@@ -4,6 +4,9 @@
  *          limit; `api` forwards these paths).
  *
  *   GET  /v1/admin/projects/:id/home             every Home section (members)
+ *   GET  /v1/admin/projects/:id/home?view=needs  only what needs you and where the bugs are, for the menu and the
+ *        step line on every other page: the same reads and the same rules, without the sections nobody draws there.
+ *        It never captures a screenshot.
  *   POST /v1/admin/projects/:id/home/thumbnail   capture a fresh screenshot (non-viewers)
  *
  * The decisions live in `_shared/project-home.ts`; this file does the reads.
@@ -27,6 +30,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { resolveFirecrawl } from '../../_shared/firecrawl.ts'
@@ -119,7 +123,8 @@ import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { dbError, memberTeams, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { viewerOnly } from '../viewer-gate.ts'
-import { fixingBugsQuery, isLibraryUpdate, LIBRARY_UPDATE_SOURCES, openAndFixingBugsQuery, openBugsQuery, splitFixing } from '../../_shared/open-bugs.ts'
+import { fixingBugsQuery, isLibraryUpdate, LIBRARY_UPDATE_SOURCES, openAndFixingBugsQuery, openBugsAndUpdatesQuery, splitFixing } from '../../_shared/open-bugs.ts'
+import { readShipped, shippedInWindow } from '../../_shared/shipped-bugs.ts'
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from '../../_shared/judge-agreement.ts'
@@ -306,7 +311,29 @@ interface ProjectRow {
 const latestSeen = (keys: KeyRow[]) =>
   keys.map((k) => k.last_seen_at).filter((x): x is string => !!x).sort().at(-1) ?? null
 
+/** What the menu and the step line read: Home's list and its two counts of bugs. */
+type HomeNeeds = Awaited<ReturnType<typeof readHome>> & { view: 'needs' }
+type HomeAll = Exclude<Awaited<ReturnType<typeof readHome>>, { view: 'needs' }>
+
+/** Every section. */
 export async function readProjectHome(
+  db: Db,
+  project: ProjectRow,
+  deps: ProjectHomeDeps,
+  userId: string | null = null,
+  timings: Record<string, number> = {},
+  role: string | null = null,
+  goal: GoalId | null = null,
+): Promise<HomeAll> {
+  return (await readHome(db, project, deps, userId, timings, role, goal, 'all')) as HomeAll
+}
+
+/** Home's list alone (`?view=needs`). */
+async function readHomeNeeds(db: Db, project: ProjectRow, deps: ProjectHomeDeps, userId: string | null, timings: Record<string, number>, role: string | null): Promise<HomeNeeds> {
+  return (await readHome(db, project, deps, userId, timings, role, null, 'needs')) as HomeNeeds
+}
+
+async function readHome(
   db: Db,
   project: ProjectRow,
   deps: ProjectHomeDeps,
@@ -317,7 +344,10 @@ export async function readProjectHome(
   role: string | null = null,
   /** The starting point the caller picked (ADR 0128), validated by the route; null shows no goal steps. */
   goal: GoalId | null = null,
+  /** `needs` starts only the reads behind Needs you, and the bug counts. */
+  view: 'all' | 'needs' = 'all',
 ) {
+  const all = view === 'all'
   const id = project.id
   const now = deps.now()
   const depMs = deps.sectionMs ?? SECTION_MS
@@ -344,6 +374,10 @@ export async function readProjectHome(
       timings[name] = Math.round(performance.now() - started)
     })
 
+  /** A read only the whole Home draws: `?view=needs` never starts it. */
+  const whole = <T,>(start: () => Promise<Settled<T>>): Promise<Settled<T>> =>
+    all ? start() : Promise.resolve({ ok: false as const, error: new Error('not asked for in this view') })
+
   // Every read below starts now. A section awaits only the shared reads it
   // uses, so no section waits behind another section's slow read.
 
@@ -352,7 +386,7 @@ export async function readProjectHome(
   // sparklines draw from these rows, and every count inside the window (today, yesterday, this
   // week, the week before, critical) is counted from them when the read was not capped, so it
   // stays exact. A capped or failed read falls back to the head count it replaces.
-  const seriesP = Promise.all([
+  const seriesP = !all ? Promise.resolve([null, null, null] as const) : Promise.all([
     // Who filed each (console review 2026-12-18 G2): the week's chart splits people, team and audits.
     rows<{ created_at: string; severity: string | null; reporter_kind: string | null; source: string | null; metadata_source: string | null; filed_via: string | null; filed_by: string | null; proactive_trigger: string | null }>(
       'reports series',
@@ -426,16 +460,16 @@ export async function readProjectHome(
       db.from('site_watch_pages').select('url').eq('project_id', id).is('resolved_at', null).or('confirmed_at.not.is.null,report_id.not.is.null').limit(200),
     ),
   )
-  const settingsP = homeSettings(db, id)
+  const settingsP = all ? homeSettings(db, id) : Promise.resolve(null)
   // "Count visits" off: the week row and the page list say so in place of a zero (or visits from
   // before). Unread is not off: Home never claims a switch it has not read.
   const visitsOffP = settingsP.then((s) => s?.visits_enabled === false, () => false)
-  const liveUrlP = settle(
+  const liveUrlP = whole(() => settle(
     Promise.all([
       one<{ base_url: string; enabled: boolean }>('site_audits', db.from('site_audits').select('base_url, enabled').eq('project_id', id).maybeSingle()),
       settingsP,
     ]),
-  )
+  ))
   const repoP = settle(
     one<{ repo_url: string; default_branch: string | null }>(
       'project_repos',
@@ -445,23 +479,23 @@ export async function readProjectHome(
   const pipelineP = timed('pipeline', settle(within(deps.readPipeline(db, [id], now), 'pipeline', depMs)))
   // The newest deploy checks: the newest one is "last deploy"; the newest that worked in production is
   // what is live (seen-version.ts liveDeployFrom, the Releases timeline's rule too).
-  const deployP = settle(
+  const deployP = whole(() => settle(
     rows<{ observed_at: string; observed_version: string | null; observed_commit: string | null; environment: string | null; source: string | null; ok: boolean }>(
       'deploy_observations',
       db.from('deploy_observations').select('observed_at, observed_version, observed_commit, environment, source, ok').eq('project_id', id).order('observed_at', { ascending: false }).limit(20),
     ),
-  )
+  ))
   // The newest reports that carried the app's version (latestSeenVersion takes the highest): a deploy check can be months old.
-  const versionReportP = settle(
+  const versionReportP = whole(() => settle(
     rows<VersionReport>(
       'versioned reports',
       db.from('reports').select(VERSION_REPORT_COLUMNS).eq('project_id', id).or('app_version.not.is.null,sentry_release.not.is.null').order('created_at', { ascending: false }).limit(20),
     ),
-  )
-  const thumbP = settle(
+  ))
+  const thumbP = whole(() => settle(
     one<ThumbnailRow>(THUMBNAIL_TABLE, db.from(THUMBNAIL_TABLE).select('project_id, storage_path, page_url, captured_at, last_attempt_at, last_error').eq('project_id', id).maybeSingle()),
-  )
-  const firecrawlP = settle(within(deps.resolveFirecrawl(db, id), 'firecrawl key', depMs))
+  ))
+  const firecrawlP = whole(() => settle(within(deps.resolveFirecrawl(db, id), 'firecrawl key', depMs)))
   // Local workers that stopped doing useful work for this app (ADR 0048 amendment 2026-10-28).
   const workersP = timed('workers', settle(userId ? within((deps.workerFlags ?? workerFlags)(db, userId, id, now), 'local workers', depMs) : Promise.resolve([] as WorkerFlag[])))
   // Saved provider keys near their end date, for the owners and admins who can replace them.
@@ -469,15 +503,15 @@ export async function readProjectHome(
   // Root causes for "Fix these first" (plan-simplicity-2026-10 Phase 1): stored answers only.
   const healthP = deps.healthChecks ? timed('checks', settle(within(deps.healthChecks(db, project), 'health checks', depMs))) : null
   // The account's three first steps (ADR 0075 §10): Home lists them until all are done.
-  const activationP = project.organization_id
+  const activationP = all && project.organization_id
     ? timed('activation', settle(within((deps.activationSteps ?? loadActivationSteps)(db, project.organization_id), 'activation steps', depMs)))
     : null
   // ADR 0128: the starting point's First steps, only for an app in the flag's ring and a goal the
   // client sent (the token's metadata lags a pick, so the client's copy is the one read). The goal
   // only picks which steps to show: it is a preference, never access or plan.
-  const startingPointP = settle(
+  const startingPointP = whole(() => settle(
     within((deps.startingPointOn ?? ((d: Db, pid: string) => releaseFlagOn(d as never, pid, 'starting_point')))(db, id), 'starting point flag', depMs),
-  )
+  ))
   const firstStepsP = goal
     ? timed('firstSteps', settle(within((async () => {
         const on = await startingPointP
@@ -543,7 +577,7 @@ export async function readProjectHome(
     ).then(diagnosisAgreement),
   )
   // The site light's latency, read beside the watch rather than after it.
-  const latenciesP = rows<{ latency_ms: number | null }>(
+  const latenciesP = !all ? Promise.resolve([]) : rows<{ latency_ms: number | null }>(
     'synthetic_runs',
     db.from('synthetic_runs').select('latency_ms').eq('project_id', id).gte('ran_at', iso(DAY)).not('latency_ms', 'is', null).limit(500),
   ).catch(() => [] as Array<{ latency_ms: number | null }>)
@@ -571,7 +605,7 @@ export async function readProjectHome(
         looksLocal: keyRows.ok && looksLocalApp(keyRows.value.map((k) => k.last_seen_origin)),
       })
     })().catch((e) => errorSignal('site', 'Site up', SITE_WATCH_HREF, e)),
-    (async () => {
+    !all ? Promise.resolve(errorSignal('errors', 'Errors today', '/reports?days=1', null)) : (async () => {
       // From a person, not Sentry, an alarm, a setup task or a check.
       const userOnly = reportSourceKindFilter('user')
       const userReportsToday = () =>
@@ -635,12 +669,12 @@ export async function readProjectHome(
     })().catch((e) => errorSignal('ci', 'CI on main', '/ci', e)),
   ]))
   // First-time setup, only for apps with a finished fresh-eyes run (ADR 0053).
-  const setupRunP = one<SetupInput['run']>(
+  const setupRunP = !all ? Promise.resolve(null) : one<SetupInput['run']>(
     'fresh-eyes run',
     db.from('ux_runs').select('ttfv_seconds, steps, reached, stalled_at, finished_at, counts').eq('project_id', id).eq('kind', 'fresh_eyes').eq('status', 'done').eq('dry_run', false).order('finished_at', { ascending: false }).limit(1).maybeSingle(),
   ).catch((e) => {
     // Display only: the light is left out, the rest of Home renders.
-    log.warn('home: fresh-eyes run unreadable', { projectId: id, err: e instanceof Error ? e.message : String(e) })
+    log.warn('home: fresh-eyes run unreadable', { projectId: id, err: errorForLog(e) })
     return null
   })
 
@@ -652,7 +686,7 @@ export async function readProjectHome(
     'open bugs',
     openAndFixingBugsQuery<ReturnType<typeof reportCount>>(db, [id], 'severity, source, url:environment->>url').limit(WEEK_SERIES_ROW_CAP),
   ))
-  const openBugsP = bugRowsP.then((r) => (r.ok ? { ok: true as const, value: splitFixing(r.value).open } : r))
+  const openBugsP = bugRowsP.then((r) => (r.ok ? { ok: true as const, value: splitFixing(r.value).open.filter((b) => !isLibraryUpdate(b.source)) } : r))
   /** Bugs with a fix under way, as the Bugs page's Fixing tab counts them; null when it could not be counted, never 0. */
   const fixingP: Promise<number | null> = (async () => {
     const r = await bugRowsP
@@ -661,6 +695,13 @@ export async function readProjectHome(
     const { count: n, error } = await within(fixingBugsQuery<ReturnType<typeof reportCount>>(db, [id]), 'bugs being fixed')
     return error ? null : n
   })().catch(() => null)
+  // Live and confirmed for the line with the four steps (ADR 0176): Home's own, from promise health's reads. Home
+  // itself asks promise health for them, so only this view reads them here. Unread: null, and the line says so.
+  const shippedP = all ? null : timed('shipped', settle(within((async () => {
+    const read = await readShipped(db, id, now)
+    const bugs = shippedInWindow(read, now.getTime())
+    return bugs ? { windowDays: read.repairWindowDays, detail: bugs.detail } : null
+  })(), 'shipped bugs')))
   const waitingP = timed('waiting', settle(
     (async () => {
       // The Bugs page's Open chip, its severity chips and the sidebar badge count the same rows.
@@ -675,7 +716,7 @@ export async function readProjectHome(
         }
         return waitingBySeverity(tally(openRows), tally(openRows.filter((r) => isLibraryUpdate(r.source))))
       }
-      const open = () => openBugsQuery<ReturnType<typeof reportCount>>(db, [id], { count: true })
+      const open = () => openBugsAndUpdatesQuery<ReturnType<typeof reportCount>>(db, [id], { count: true })
       const headCounts = async (what: string, of: typeof open) => {
         const sev = (s: string) => count(`${what} ${s}`, of().eq('severity', s))
         const [critical, high, medium, low, unrated] = await Promise.all([
@@ -695,7 +736,7 @@ export async function readProjectHome(
   ))
 
   // ── Week, activity ──
-  const weekP = timed('week', settle(
+  const weekP = whole(() => timed('week', settle(
     (async () => {
       // App sessions (_shared/app-sessions.ts): not bots, the same rows Signals, Judge and Overview count.
       const sessions = () => db.from('end_user_sessions').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('is_bot', false)
@@ -739,8 +780,8 @@ export async function readProjectHome(
         reportParts: reportSeries ? dailyOriginCounts(reportSeries.map((r) => ({ at: r.created_at, origin: reportOrigin(r, agentUserIds()) })), priorStart) : null,
       })
     })(),
-  ))
-  const activityP = timed('activity', settle(
+  )))
+  const activityP = whole(() => timed('activity', settle(
     (async () => {
       const [reportsToday, reportsWeek, mergedToday, mergedWeek, prsOpenedWeek, versionsWeek, deploy] = await Promise.all([
         reportsIn('reports today', todayStart),
@@ -760,10 +801,10 @@ export async function readProjectHome(
       const last = newest ? { at: newest.observed_at, version: newest.observed_version } : null
       return buildActivity({ reportsToday, reportsWeek, mergedToday, mergedWeek, prsOpenedWeek, versionsWeek, lastDeploy: last })
     })(),
-  ))
+  )))
 
   // ── Sitemap ──
-  const sitemapP = timed('sitemap', settle(
+  const sitemapP = whole(() => timed('sitemap', settle(
     (async () => {
       const [views, bugs, sdkOrigins, keyRows, watchRow, sites, broken] = await Promise.all([
         rows<{ route: string }>('session_page_views', db.from('session_page_views').select('route').eq('project_id', id).gte('ts', weekStart).order('ts', { ascending: false }).limit(PAGE_VIEW_SAMPLE)),
@@ -793,17 +834,19 @@ export async function readProjectHome(
         addresses,
       })
     })(),
-  ))
+  )))
 
   // ── Access ──
   const accessP = timed('access', settle(
     (async () => {
       const roleTeamId = project.roleTeamId ?? project.organization_id
       const [orgMembers, projectMembers, observations, stamped, keys, repo] = await Promise.all([
-        roleTeamId
+        all && roleTeamId
           ? rows<{ user_id: string; role: string }>('organization_members', db.from('organization_members').select('user_id, role').eq('organization_id', roleTeamId).limit(200))
           : Promise.resolve([]),
-        rows<{ user_id: string; role: string }>('project_members', db.from('project_members').select('user_id, role').eq('project_id', id).limit(200)),
+        all
+          ? rows<{ user_id: string; role: string }>('project_members', db.from('project_members').select('user_id, role').eq('project_id', id).limit(200))
+          : Promise.resolve([]),
         fetchProjectSdkObservations(db, [id]),
         fetchLatestStampedSdkReports(db, [id]),
         keysP,
@@ -816,7 +859,8 @@ export async function readProjectHome(
       const appRole = new Map(projectMembers.map((m) => [m.user_id, m.role]))
       const roles = new Map<string, string>()
       const team = project.organization_id ? orgRole.keys() : []
-      for (const userId of new Set([...(project.owner_id ? [project.owner_id] : []), ...team, ...appRole.keys()])) {
+      // The menu names nobody: no person is looked up for it.
+      for (const userId of !all ? [] : new Set([...(project.owner_id ? [project.owner_id] : []), ...team, ...appRole.keys()])) {
         const { my_role } = projectCapabilities({
           userId,
           ownerId: project.owner_id,
@@ -878,6 +922,59 @@ export async function readProjectHome(
     ])
   const setup = setupSignal({ run: setupRun })
   if (setup) health.push(setup)
+
+  // ── Fix these first, then Needs you ──
+  const checks = healthRead?.ok ? healthRead.value : null
+  // Each stuck group a problem explains carries it (rootCause), so the cause shows once.
+  const stages = pipeline.ok ? (checks ? tagRootCauses(pipeline.value.stages, problemsByProject(checks)) : pipeline.value.stages) : null
+  const fixFirstItems = checks ? buildFixFirst(attachAffects(checks, (stages ?? []).flatMap((s) => s.groups))) : []
+  const sdkFreshness = access.ok ? access.value.sdk : null
+  const safetyStops = await safetyStopsP
+  const fixerOnRequest = await fixerOnRequestP
+  const judgeAgreement = await judgeAgreementP
+  const providerKeys = await providerKeysP
+  const needsYouItems = buildNeedsYou({
+    projectId: id,
+    health,
+    // Bugs alone, as the list it opens: a library update is counted beside them.
+    criticalWaiting: waiting.ok ? waiting.value.counts.critical - (waiting.value.updates?.critical ?? 0) : null,
+    pipeline: stages,
+    sdk: sdkFreshness,
+    workers: workers.ok ? workers.value : null,
+    providerKeys: providerKeys.ok ? providerKeys.value : null,
+    fixFirst: fixFirstItems,
+    fixQueue: fixQueue?.ok ? fixQueue.value : null,
+    lessonsWaiting: lessonsWaiting?.ok ? lessonsWaiting.value : null,
+    approvalsWaiting: approvalsWaiting?.ok ? approvalsWaiting.value : null,
+    cleanupWaiting: cleanupWaiting?.ok ? cleanupWaiting.value : null,
+    placementWaiting: placementWaiting?.ok ? placementWaiting.value : null,
+    safetyStops: safetyStops.ok ? safetyStops.value : null,
+    fixerOnRequest: fixerOnRequest.ok ? fixerOnRequest.value : undefined,
+    noLiveSite: await noLiveSiteP,
+    judgeAgreement: judgeAgreement.ok ? judgeAgreement.value : null,
+  })
+  // The live row names each key and its repair. The stored check would repeat it.
+  const fixFirstShown = withoutLiveAutofixCause(fixFirstItems, needsYouItems)
+  const fixFirst = healthRead && !healthRead.ok ? errorSection<typeof fixFirstItems>(healthRead.error) : okSection(fixFirstShown)
+  const needsYou = okSection(needsYouItems)
+  const factors = await factorsP
+  const authenticator = factors?.ok ? authenticatorGate(factors.value) : null
+  const ownerGates = authenticator ? [authenticator] : []
+  // Reads Needs you could not use, so the console can say the list may be incomplete.
+  const partial = [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', !providerKeys.ok && 'provider_keys', healthRead && !healthRead.ok && 'health', fixQueue && !fixQueue.ok && 'fixes', factors && !factors.ok && 'factors'].filter(Boolean) as string[]
+  if (!all) {
+    const shipped = await shippedP
+    return {
+      view: 'needs' as const,
+      generatedAt: now.toISOString(),
+      projectId: id,
+      fixFirst,
+      needsYou,
+      ownerGates: actor ? ownerGates : null,
+      partial,
+      bugs: { waiting: waiting.ok ? waiting.value : null, fixing, shipped: shipped?.ok ? shipped.value : null },
+    }
+  }
 
   const origins = keys.ok ? keys.value.map((k) => k.last_seen_origin) : []
   const liveUrl = pickLiveUrl({
@@ -983,43 +1080,6 @@ export async function readProjectHome(
     release = hasAnything || (repo.ok && repo.value) ? okSection(data) : notConnected({ label: 'Connect GitHub', to: '/connect' }, data)
   }
 
-  // ── Fix these first, then Needs you ──
-  const checks = healthRead?.ok ? healthRead.value : null
-  // Each stuck group a problem explains carries it (rootCause), so the cause shows once.
-  const stages = pipeline.ok ? (checks ? tagRootCauses(pipeline.value.stages, problemsByProject(checks)) : pipeline.value.stages) : null
-  const fixFirstItems = checks ? buildFixFirst(attachAffects(checks, (stages ?? []).flatMap((s) => s.groups))) : []
-  const sdkFreshness = access.ok ? access.value.sdk : null
-  const safetyStops = await safetyStopsP
-  const fixerOnRequest = await fixerOnRequestP
-  const judgeAgreement = await judgeAgreementP
-  const providerKeys = await providerKeysP
-  const needsYouItems = buildNeedsYou({
-    projectId: id,
-    health,
-    criticalWaiting: waiting.ok ? waiting.value.counts.critical : null,
-    pipeline: stages,
-    sdk: sdkFreshness,
-    workers: workers.ok ? workers.value : null,
-    providerKeys: providerKeys.ok ? providerKeys.value : null,
-    fixFirst: fixFirstItems,
-    fixQueue: fixQueue?.ok ? fixQueue.value : null,
-    lessonsWaiting: lessonsWaiting?.ok ? lessonsWaiting.value : null,
-    approvalsWaiting: approvalsWaiting?.ok ? approvalsWaiting.value : null,
-    cleanupWaiting: cleanupWaiting?.ok ? cleanupWaiting.value : null,
-    placementWaiting: placementWaiting?.ok ? placementWaiting.value : null,
-    safetyStops: safetyStops.ok ? safetyStops.value : null,
-    fixerOnRequest: fixerOnRequest.ok ? fixerOnRequest.value : undefined,
-    noLiveSite: await noLiveSiteP,
-    judgeAgreement: judgeAgreement.ok ? judgeAgreement.value : null,
-  })
-  // The live row names each key and its repair. The stored check would repeat it.
-  const fixFirstShown = withoutLiveAutofixCause(fixFirstItems, needsYouItems)
-  const fixFirst = healthRead && !healthRead.ok ? errorSection<typeof fixFirstItems>(healthRead.error) : okSection(fixFirstShown)
-  const needsYou = okSection(needsYouItems)
-  const factors = await factorsP
-  const authenticator = factors?.ok ? authenticatorGate(factors.value) : null
-  const ownerGates = authenticator ? [authenticator] : []
-
   const sitemapSection = !sitemap.ok
     ? errorSection(sitemap.error)
     : sitemap.value.pages.length === 0
@@ -1044,7 +1104,7 @@ export async function readProjectHome(
     // (the console then shows no checklist rather than a wrong one).
     activation: (await activationP?.then((r) => {
       if (r.ok) return r.value
-      hlog.warn('home: activation steps read failed', { projectId: id, err: String(r.error instanceof Error ? r.error.message : r.error) })
+      hlog.warn('home: activation steps read failed', { projectId: id, err: errorForLog(r.error) })
       return null
     })) ?? null,
     visitsOff: await visitsOffP,
@@ -1053,11 +1113,10 @@ export async function readProjectHome(
     startingPoint: await startingPointP.then((r) => r.ok && r.value === true),
     firstSteps: (await firstStepsP?.then((r) => {
       if (r.ok) return r.value
-      hlog.warn('home: first steps read failed', { projectId: id, goal, err: String(r.error instanceof Error ? r.error.message : r.error) })
+      hlog.warn('home: first steps read failed', { projectId: id, goal, err: errorForLog(r.error) })
       return null
     })) ?? null,
-    // Reads Needs you could not use, so the console can say the list may be incomplete.
-    partial: [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', !providerKeys.ok && 'provider_keys', healthRead && !healthRead.ok && 'health', fixQueue && !fixQueue.ok && 'fixes', factors && !factors.ok && 'factors'].filter(Boolean) as string[],
+    partial,
   }
 }
 
@@ -1101,7 +1160,10 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
     }
     const timings: Record<string, number> = {}
     const started = performance.now()
-    const data = await readProjectHome(db, p.project, deps, c.get('userId') as string, timings, p.role, parseGoal(c.req.query('goal')))
+    const userId = c.get('userId') as string
+    const data = c.req.query('view') === 'needs'
+      ? await readHomeNeeds(db, p.project, deps, userId, timings, p.role)
+      : await readProjectHome(db, p.project, deps, userId, timings, p.role, parseGoal(c.req.query('goal')))
     homeMemo.set(memoKey, data)
     const total = Math.round(performance.now() - started)
     // Which section held Home up: DevTools shows Server-Timing on the request.

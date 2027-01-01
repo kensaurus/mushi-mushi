@@ -41,6 +41,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { logDbFailure } from '../_shared/error-codes.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -130,19 +131,19 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
   try {
     summary.plans = await (opts.advancePlans ?? ((d, n) => advancePlanSteps(d, { now: n })))(db, now)
   } catch (err) {
-    log.warn('plan steps not advanced (next tick)', { err: err instanceof Error ? err.message : String(err) })
+    log.warn('plan steps not advanced (next tick)', { err: errorForLog(err) })
   }
   // One agent run per bug: read the current run, start the next bug's, or open the pull request.
   try {
     summary.perBug = await (opts.advancePerBug ?? ((d, n) => advancePerBug(d, { now: n })))(db, now)
   } catch (err) {
-    log.warn('per-bug runs not advanced (next tick)', { err: err instanceof Error ? err.message : String(err) })
+    log.warn('per-bug runs not advanced (next tick)', { err: errorForLog(err) })
   }
   // Read-only skill-pipeline steps (audits): start the ones whose turn came, keep the answers of those that ended.
   try {
     summary.audits = await (opts.advanceAudits ?? ((d, n) => advanceAuditSteps(d, { now: n })))(db, now)
   } catch (err) {
-    log.warn('audit steps not advanced (next tick)', { err: err instanceof Error ? err.message : String(err) })
+    log.warn('audit steps not advanced (next tick)', { err: errorForLog(err) })
   }
 
   // 1. Give up on zombies (> 24 h open) so ALREADY_DISPATCHED stops blocking
@@ -158,7 +159,7 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
     .order('started_at', { ascending: true })
     .limit(POLL_BATCH))
   if (staleErr) {
-    log.warn('stale attempt scan failed', { error: staleErr.message })
+    log.warn('stale attempt scan failed', { error: errorForLog(staleErr) })
   }
   for (const row of (stale ?? []) as FixAttemptRow[]) {
     const applied = await applyCloudAgentOutcome(
@@ -253,7 +254,7 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
       log.warn('poll failed for attempt (will retry next tick)', {
         fixAttemptId: row.id,
         agent: row.agent,
-        err: err instanceof Error ? err.message : String(err),
+        err: errorForLog(err),
       })
     }
   }

@@ -88,6 +88,20 @@ describe('on a phone', () => {
     await act(async () => { vi.advanceTimersByTime(1_000) })
     expect(shown()).toHaveLength(0)
   })
+
+  // 2027-01-01: "Not saved" lay over Cancel and Reset while the dialog stayed open for another try.
+  it.each([[600, 176], [40, 672]])('stands above an open sheet that starts at %i, or at the top when there is no room', async (top, bottom) => {
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(768)
+    const sheet = document.createElement('div')
+    sheet.setAttribute('data-sheet', '')
+    sheet.getBoundingClientRect = () => ({ top, bottom: 768, height: 768 - top }) as DOMRect
+    document.body.appendChild(sheet)
+    const run = (t: ReturnType<typeof useToast>) => { t.error('Not saved') }
+    await act(async () => root.render(createElement(ToastProvider, null, createElement(Fire, { run }))))
+    expect(document.querySelector<HTMLElement>('[aria-label="Notifications"]')!.style.bottom).toBe(`${bottom}px`)
+    sheet.remove()
+    vi.restoreAllMocks()
+  })
 })
 
 it('the same words again: the button belongs to the latest change', async () => {

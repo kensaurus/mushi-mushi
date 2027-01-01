@@ -19,7 +19,7 @@ describe('heldShipsGate', () => {
       id: 'gate_held_ships',
       impact: 0,
       count: 1,
-      text: 'Read the fixes that went live without an OK',
+      text: 'Read the changes that went live without your OK',
       detail: '1 not read since shipping, 0 of them high risk.',
       action: { label: 'Read them', to: `/sign-offs?project=${P}` },
       // The fact it says, tagged for the cross-page parity test (lib/facts.ts, review 2026-12-16).

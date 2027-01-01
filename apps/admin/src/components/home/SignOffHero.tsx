@@ -1,8 +1,8 @@
 /**
  * FILE: apps/admin/src/components/home/SignOffHero.tsx
  * PURPOSE: Home's second tile (spec §3.6 item 1; a tile since ADR 0147): the fixes that shipped past a
- *          hold and that nobody has read, the riskiest counted first, how long they take, and the way
- *          to Sign-offs. Only a person can clear these. Words: lib/signOffs.ts.
+ *          hold and that nobody has read, as many as the menu and the list say, how many of them are high
+ *          risk, how long those take, and the way to Sign-offs. Only a person can clear these. Words: lib/signOffs.ts.
  */
 
 import { KpiTile, KpiTilePlaceholder } from '../ui'
@@ -11,7 +11,7 @@ import { StatusGlyph } from '../signal/StatusGlyph'
 import { leadCount, SIGN_OFFS_PATH, signOffDetail, signOffHeadline, signOffProgress, type SignOffCountsState } from '../../lib/signOffs'
 import { factAttrs, heldReadLeast } from '../../lib/facts'
 
-const LABEL = 'Fixes nobody has read'
+const LABEL = 'Changes to read'
 
 export function SignOffHero({ state, projectId }: { state: SignOffCountsState; projectId: string }) {
   if (state.kind === 'pending') return <KpiTilePlaceholder label={LABEL} />
@@ -27,23 +27,19 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
     )
   }
   const { counts } = state
-  // The number its headline says (console review 2026-12-18, N4a: the tile said 18 and the screen
-  // reader 17). A fix that only changes a check's own baseline is not in it: it can wait, and the
-  // (i) says it once, beside the reading time that covers it (signOffDetail).
+  // The risky ones, as the headline in the (i) counts them. A fix that only changes a check's own baseline
+  // is not among them: it can wait, and the (i) says it once (signOffDetail).
   const lead = leadCount(counts)
   const later = Math.max(0, counts.unreviewed - lead)
   const unknown = Math.min(lead, counts.riskUnknownUnreviewed ?? 0)
   const { time } = signOffProgress(counts)
-  // A fix with no file list leads too, and its risk is not known: "4 high-risk" stood beside "0 of them
-  // high risk" on Fixes (walk of 2026-12-27).
-  const unit = unknown > 0 ? 'to read first' : 'high-risk'
   return (
     <KpiTile
       mark={<StatusGlyph tone={lead > 0 ? 'warn' : later > 0 ? 'info' : 'ok'} />}
       label={LABEL}
       help={lead > 0 ? [signOffHeadline(counts), signOffDetail(counts)].filter(Boolean).join('. ') : undefined}
-      value={lead.toLocaleString('en-US')}
-      unit={unit}
+      value={counts.unreviewed.toLocaleString('en-US')}
+      unit={counts.unreviewed > 0 ? `${(lead - unknown).toLocaleString('en-US')} of them high risk` : undefined}
       to={`${SIGN_OFFS_PATH}?project=${encodeURIComponent(projectId)}`}
       linkLabel="Read"
       data-testid="home-sign-off-hero"
@@ -52,21 +48,21 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
           fact keeps its one wording (lib/facts.ts), so the time is never shortened to "35½ h". */}
       {time ? (
         <p className="text-sm text-fg-secondary" data-testid="home-sign-off-time" {...factAttrs('held.read_least_minutes', heldReadLeast(counts))}>
-          <span className="whitespace-nowrap">{time}</span> to read
+          <span className="whitespace-nowrap">{time}</span> for the risky ones
         </p>
       ) : null}
       {counts.unreviewed > 0 ? (
         <StackedShareBar
-          ariaLabel="Fixes that went live without an OK and nobody read"
+          ariaLabel="Changes to read"
           segments={[
-            // The two parts of the number above, as the row of the list names them: 5 is 4 and 1.
+            // The parts of the number above.
             { key: 'high', label: 'high risk', value: lead - unknown, barClass: 'bg-sev-high', textClass: 'text-part-amber-1', glyph: '◆' },
             ...(unknown > 0 ? [{ key: 'unknown', label: 'risk unknown', value: unknown, barClass: 'bg-sev-high', textClass: 'text-part-amber-1', glyph: '◇', unsure: true }] : []),
             { key: 'later', label: 'can wait', value: later, barClass: 'bg-surface-raised', textClass: 'text-fg', glyph: '○' },
           ]}
         />
       ) : (
-        <p className="text-sm text-fg-secondary">No fix that went live without an OK waits for you.</p>
+        <p className="text-sm text-fg-secondary">You have read every change that went live without your OK.</p>
       )}
     </KpiTile>
   )

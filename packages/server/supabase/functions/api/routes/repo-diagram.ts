@@ -74,7 +74,6 @@ import { resolveConnectedRepo } from './repo-digest.ts'
 import {
   buildDiagramOverlay,
   chunk,
-  DONE_REPORT_STATUSES,
   MAX_ITEMS_FULL_NODE,
   type OverlayFinding,
   type OverlayReport,
@@ -92,6 +91,7 @@ import { diagramBadgeMarkdown, livePublicUrl, publicPageUrls } from '../../_shar
 import { matchFramePathsToTree } from '../../_shared/sentry-frames.ts'
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts'
 import { forwardedClientIp } from '../../_shared/edge-proxy.ts'
+import { openBugsQuery, type OpenBugRows } from '../../_shared/open-bugs.ts'
 
 const routeLog = log.child('repo-diagram')
 
@@ -280,11 +280,10 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
 
     // Stored Sentry frames first; the heavier console_logs only for the
     // reports that have none (and at most OVERLAY_MAX_STACK_TEXT of them).
-    const { data: reportRows, error: reportErr } = await db
-      .from('reports')
-      .select('id, summary, severity, status, sentry_frames:custom_metadata->sentryFrames')
-      .eq('project_id', projectId)
-      .not('status', 'in', `(${DONE_REPORT_STATUSES.join(',')})`)
+    // THE open bugs (open-bugs.ts), the rows its "N open bugs" opens.
+    const { data: reportRows, error: reportErr } = await openBugsQuery<OpenBugRows<{ id: string; summary: string | null; severity: string | null; status: string; sentry_frames: unknown }>>(
+      db, [projectId], { columns: 'id, summary, severity, status, sentry_frames:custom_metadata->sentryFrames' },
+    )
       .order('created_at', { ascending: false })
       .limit(OVERLAY_MAX_REPORTS)
     if (reportErr) return dbError(c, reportErr)

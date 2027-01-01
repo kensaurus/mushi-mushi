@@ -174,7 +174,7 @@ import type { SdkStatus } from '../components/SdkVersionBadge'
 import { CHIP_TONE } from '../lib/chipTone'
 import { shortReporterKey } from '../lib/reporterKey'
 import { PageLoadError } from '../components/PageLoadError'
-import { humanizeApiError } from '../lib/humanizeApiError'
+import { describeApiError } from '../lib/humanizeApiError'
 import { reportHasCodeLocation } from '../lib/reportCodeLocation'
 import { offersFix, reportPageFixOffer } from '../lib/fixOffer'
 import { useConfirmedDispatch } from '../components/report-detail/useConfirmedDispatch'
@@ -307,10 +307,6 @@ export function ReportDetailPage() {
         ? `${statusLabel(report.status)} · ${severityLabel(report.severity ?? null) || 'unscored'}`
         : undefined,
     selection: report ? { kind: 'report', id: report.id, label: report.description ?? report.id } : undefined,
-    // A still-open critical report deserves the favicon nudge — the
-    // operator walking away from this tab for a meeting should see the
-    // red dot when they glance back.
-    criticalCount: report && report.severity === 'critical' && report.status !== 'resolved' ? 1 : 0,
     questions: report
       ? [
           'Why did this report happen — root cause in 1 paragraph?',
@@ -330,21 +326,24 @@ export function ReportDetailPage() {
       : undefined,
   })
 
-  const handleTriage = async (updates: Record<string, string>) => {
-    if (!id || !report) return
+  const handleTriage = async (updates: Record<string, string>): Promise<boolean> => {
+    if (!id || !report) return false
     setSaving(true)
     const previous = report
-    setReport({ ...report, ...updates })
+    // A new severity or category shows at once. A new status waits for the answer: it takes away the
+    // form that asked, and with it what was typed, if the server then refuses.
+    if (!updates.status) setReport({ ...report, ...updates })
     const res = await apiFetch<CloseAnswer>(`/v1/admin/reports/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(updates),
     })
     if (res.ok) {
+      if (updates.status) setReport({ ...previous, ...updates })
       setSavedAt(Date.now())
       // The server says what closing stopped (ADR 0104), e.g. a fix running on a worker.
       const summary = closeResultLine(describeTriageUpdate(updates) ?? '', res.data)
       if (res.data?.warning) toast.error('Part of it was not saved', res.data.warning)
-      if (updates.status && reportIsClosed(updates.status) && decided({ kind: 'closed', line: summary })) return
+      if (updates.status && reportIsClosed(updates.status) && decided({ kind: 'closed', line: summary })) return true
       if (summary) toast.success('Triage saved', summary)
       // A status change moves the server's bug_state (the header): the optimistic patch above cannot,
       // so read the report again, or the header kept its old state until a manual reload (F7).
@@ -353,10 +352,11 @@ export function ReportDetailPage() {
     } else {
       setReport(previous)
       // Plain English, never `message (CODE)`.
-      const humanized = humanizeApiError(res.error?.message ?? 'Request failed', res.error?.code)
-      toast.error('Could not save triage update', humanized?.title ?? 'Try again in a moment.')
+      const e = describeApiError(res.error, 'Not saved')
+      toast.error(e.title, e.hint)
     }
     setSaving(false)
+    return res.ok
   }
 
   if (!id) {
@@ -454,7 +454,7 @@ function ReportNotFound({ id }: { id: string }) {
 
 interface ReportDetailViewProps {
   report: ReportDetail
-  onTriage: (updates: Record<string, string>) => Promise<void>
+  onTriage: (updates: Record<string, string>) => Promise<unknown>
   saving: boolean
   savedAt: number | null
   onReload: () => void
@@ -635,11 +635,6 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
   // retry) goes to the repo chosen in the triage bar's Repo select.
   const repoChoice = useDispatchTargetRepo(report.project_id, report.sentry_release)
   const { dispatchTargetRepoId } = repoChoice
-  const here = useRef(true)
-  useEffect(() => {
-    here.current = true
-    return () => { here.current = false }
-  }, [])
   const dispatch = useCallback(
     async (input?: { instructions?: string; cursorKeyId?: string }) => {
       const started = await dispatchFix({
@@ -648,11 +643,11 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
         ...(input?.cursorKeyId ? { cursorKeyId: input.cursorKeyId } : {}),
       })
       if (started.ok) onDecided({ kind: 'fix', dispatchId: started.dispatchId })
-      // The page shows a refusal itself, but not to a person who is on another bug by now, and on a phone
-      // it stands far below the button that was pressed.
-      else if (!here.current || phone) toast.error('Fix not started', started.error)
+      // The page shows a refusal itself, but under the dialog, which stays open with what was typed.
+      else toast.error('Fix not started', started.error)
+      return started.ok
     },
-    [dispatchFix, dispatchTargetRepoId, onDecided, phone, toast],
+    [dispatchFix, dispatchTargetRepoId, onDecided, toast],
   )
   // One comment subscription for the page: the recommendation's count and the
   // triage thread below read the same fetch + realtime channel (REPORT C).
@@ -867,10 +862,10 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
         contextChip={null}
         toolbarSlotId={OPEN_BUG_LINE_ID}
         helpTitle="About this report"
-        helpWhatIsIt="A single bug report submitted from your app, auto-classified by the LLM pipeline and queued for human triage."
+        helpWhatIsIt="One bug from your app: what happened, why Mushi Mushi thinks it broke, and what to do next."
         helpUseCases={[
           'Decide if this report is real, a duplicate, or noise',
-          'Set severity and category to drive routing and notifications',
+          'Correct how serious it is, or what kind of bug it is',
           'Start a fix, or reply to the reporter directly',
         ]}
         helpHowToUse="Copy the fix prompt and paste it into your coding agent: that is the fastest path. The line at the top is the bug's one status; severity, category and the other controls sit in the triage row; Why Mushi Mushi thinks this and each step of the report open from their folds."
@@ -957,7 +952,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
                 onDecided={onDecided}
                 mergeAtFoot={mergeAtFoot ? <>{mergeButton}{askForChanges(true)}</> : null}
                 tried={fixedNotConfirmed(report) ? { line: tryItLine(bugState.state), button: <TriedIt key={report.id} reportId={report.id} projectId={report.project_id} stands={bugState.state} onChanged={onReload} /> } : null}
-                onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
+                onReopen={closed ? (reason) => onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
                 prClause={prClause}
                 notInMerge={notInMergeReason(latestFix, report.status)}
                 stop={stopTarget ? { target: stopTarget, onDone: onReload } : null}

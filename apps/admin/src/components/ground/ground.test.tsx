@@ -17,6 +17,8 @@ import { BugGround } from './BugGround'
 import { resetGroundEntrance } from './GroundBand'
 import { HomeGround } from './HomeGround'
 
+vi.mock('../fixes/FixStartLine', () => ({ FixStartLine: ({ projectId }: { projectId: string }) => <span>What starts a fix in {projectId}</span> }))
+
 const station = (id: HomeRelease['stations'][number]['id'], count: number, stuck = 0) => ({ id, label: id, count, stuck, failed: 0, reverts: 0 })
 const release = (over: Partial<HomeRelease> = {}): HomeRelease => ({
   stations: [station('waiting', 57), station('fix', 5, 1), station('ci', 2), station('train', 2), station('merged', 4), station('deployed', 9)],
@@ -75,6 +77,8 @@ describe('HomeGround', () => {
     const none = { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }
     home(release({ waiting: { counts: { ...none, high: 2, medium: 9 }, total: 11, updates: { ...none, medium: 8 } } }))
     expect(text('ground-open')).toBe('3 open bugs2 high1 medium8 library updates')
+    // The Bugs page lists them there; its Open tab is the 3 bugs.
+    expect(host.querySelector('[data-testid="ground-updates"]')!.getAttribute('href')).toBe('/reports?status=open&source=update')
     home(release({ waiting: { counts: { ...none, medium: 1 }, total: 1, updates: { ...none, medium: 1 } } }), SHIPPED, { watched: false })
     expect(text('ground-open')).toBe('0 open bugs1 library update')
   })
@@ -97,6 +101,16 @@ describe('HomeGround', () => {
     expect(standing()).toBe(drawn(11) + drawn(9))
   })
 
+  // REGRESSION (2027-01-01): "0 being fixed" beside open bugs did not say that a fix waits for somebody to press Fix.
+  it('says what starts a fix when bugs are open and none is being fixed', () => {
+    home(release({ fixing: 0 }))
+    expect(text('ground-fixing')).toContain('What starts a fix in p1')
+    home(release({ fixing: 2 }))
+    expect(text('ground-fixing')).not.toContain('What starts a fix')
+    home(release({ fixing: 0, waiting: { counts: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }, total: 0 } }))
+    expect(text('ground-fixing')).not.toContain('What starts a fix')
+  })
+
   it.each([undefined, null])('says a count nobody has in words, and draws nothing for it (%s)', (fixing) => {
     home(release({ fixing }))
     expect(text('ground-fixing')).toContain('being fixed: not counted')
@@ -108,7 +122,7 @@ describe('HomeGround', () => {
 
   it('plants no tree while nothing is confirmed', () => {
     home(release({ fixing: 0, waiting: { counts: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }, total: 0 }, stations: [] }), promises({ confirmed: 0, not_seen: 0, no_chance: 0, came_back: 0 }))
-    expect(text('ground-confirmed')).toBe('0 confirmedNone in the last 30 days')
+    expect(text('ground-confirmed')).toBe('0 confirmedIn the last 30 days')
     // Nothing to open under a zero.
     expect(host.querySelector('[data-testid="home-way-numbers"] a')).toBeNull()
     expect(text('ground-open')).toBe('0 open bugsNone is waiting for a fix')

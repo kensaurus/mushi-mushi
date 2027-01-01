@@ -17,17 +17,11 @@ import { cleanText } from './clean-text.ts'
 import { mapWithConcurrency } from './concurrency.ts'
 import { noAnswer } from './no-answer.ts'
 import { PagedReadError, readAllPages, type PageCount, type PageResult } from './paged-read.ts'
+import { isLibraryUpdate, openBugsAndUpdatesQuery } from './open-bugs.ts'
 import { mapBounded } from './portfolio.ts'
 import { isAutomatedReportSource } from './report-sources.ts'
 import { projectsWithoutEvents } from './count-visits.ts'
 import { NO_UPKEEP_REPORTS } from './upkeep-link.ts'
-
-/**
- * Report statuses that still wait on a decision. Same list as
- * OPEN_REPORT_STATUSES in api/shared.ts (a function cannot import api/);
- * operator-digest.test.ts asserts the two stay equal.
- */
-export const DIGEST_OPEN_STATUSES = ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'reopened'] as const
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -35,7 +29,10 @@ export interface DigestProjectLine {
   projectId: string
   name: string
   newReports24h: number
+  /** THE open bugs (open-bugs.ts), the number Home and the Bugs page show. */
   openReports: number
+  /** Library updates to make, counted beside them. */
+  libraryUpdates?: number
   /**
    * ADR 0063: `openReports` split. From people and production (widget, sdk,
    * api, sentry…) vs Mushi's own checks (code audit, site audit…), so 550
@@ -117,11 +114,12 @@ function lineFor(p: DigestProjectLine): { text: string; weight: number } | null 
   return { text: `${p.name}: ${parts.join(' · ')}`, weight }
 }
 
-/** "12 open" when every open report is from people; otherwise "3 open from people, 40 automated". */
-export function openText(p: Pick<DigestProjectLine, 'openReports' | 'openFromPeople' | 'openAutomated'>): string {
+/** "12 open" when every open bug is from people; otherwise "3 open from people, 40 automated". Library updates are named after them. */
+export function openText(p: Pick<DigestProjectLine, 'openReports' | 'openFromPeople' | 'openAutomated' | 'libraryUpdates'>): string {
   const automated = p.openAutomated ?? 0
-  if (automated === 0) return `${p.openReports} open`
-  return `${p.openFromPeople ?? p.openReports - automated} open from people, ${automated} automated`
+  const updates = p.libraryUpdates ? `, ${p.libraryUpdates} library update${p.libraryUpdates === 1 ? '' : 's'}` : ''
+  if (automated === 0) return `${p.openReports} open${updates}`
+  return `${p.openFromPeople ?? p.openReports - automated} open from people, ${automated} automated${updates}`
 }
 
 /** The weekly funnel line for one app, or null when it has none. */
@@ -277,7 +275,9 @@ export async function collectDigest(db: Db, organizationId: string, now: Date, o
       readAllOrThrow<ProjectRef>('reports', truncated, (from, to, count) =>
         db.from('reports').select('id, project_id', { count }).in('project_id', ids).or(NO_UPKEEP_REPORTS).gte('created_at', day).order('id', { ascending: true }).range(from, to)),
       readAllOrThrow<ProjectRef>('open reports', truncated, (from, to, count) =>
-        db.from('reports').select('id, project_id, source', { count }).in('project_id', ids).in('status', [...DIGEST_OPEN_STATUSES]).order('id', { ascending: true }).range(from, to)),
+        openBugsAndUpdatesQuery<{ order: (c: string, o: { ascending: boolean }) => { range: (f: number, t: number) => PromiseLike<PageResult<ProjectRef>> } }>(
+          db as never, ids, { columns: 'id, project_id, source', rowCount: count },
+        ).order('id', { ascending: true }).range(from, to)),
       newestRuns(),
       readAllOrThrow<ProjectRef>('draft releases', truncated, (from, to, count) =>
         db.from('releases').select('id, project_id', { count }).in('project_id', ids).eq('status', 'draft').order('id', { ascending: true }).range(from, to)),
@@ -308,6 +308,7 @@ export async function collectDigest(db: Db, organizationId: string, now: Date, o
     truncated,
     projects: rows.map((p) => {
       const f = findings.filter((x) => x.project_id === p.id)
+      const mine = openReports.filter((r) => r.project_id === p.id && !isLibraryUpdate(r.source))
       const calls = spend.filter((c) => c.project_id === p.id)
       const last24 = calls.filter((c) => c.created_at >= day).reduce((n, c) => n + (Number(c.cost_usd) || 0), 0)
       const prior = calls.filter((c) => c.created_at < day).reduce((n, c) => n + (Number(c.cost_usd) || 0), 0)
@@ -315,9 +316,10 @@ export async function collectDigest(db: Db, organizationId: string, now: Date, o
         projectId: p.id,
         name: p.name ?? p.slug ?? p.id.slice(0, 8),
         newReports24h: countFor(reports, p.id),
-        openReports: countFor(openReports, p.id),
-        openAutomated: openReports.filter((r) => r.project_id === p.id && isAutomatedReportSource(r.source)).length,
-        openFromPeople: openReports.filter((r) => r.project_id === p.id && !isAutomatedReportSource(r.source)).length,
+        openReports: mine.length,
+        libraryUpdates: countFor(openReports, p.id) - mine.length,
+        openAutomated: mine.filter((r) => isAutomatedReportSource(r.source)).length,
+        openFromPeople: mine.filter((r) => !isAutomatedReportSource(r.source)).length,
         radar: {
           error: f.filter((x) => x.severity === 'error').length,
           warn: f.filter((x) => x.severity === 'warn').length,

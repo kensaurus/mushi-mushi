@@ -8,8 +8,9 @@
  *          and `steps` is loaded only for those rows.
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { loadCiOverviewRows } from '../../supabase/functions/_shared/ci-overview.ts'
+import { ciSignal } from '../../supabase/functions/_shared/project-home.ts'
 
 const P1 = '1000000a-0000-4000-8000-000000000001'
 const P2 = '1000000b-0000-4000-8000-000000000002'
@@ -197,6 +198,39 @@ describe('loadCiOverviewRows ci_jobs', () => {
     expect(rows.finished.map((row) => row.id)).toEqual(['only'])
     const finishedReads = db.calls.filter((call) => call.table === 'ci_jobs' && call.ops.includes('eq:status=completed'))
     expect(finishedReads).toHaveLength(1)
+  })
+
+  // Home's "3 code checks fail" opens the CI page on the jobs marked here (ADR 0176).
+  it('marks exactly the jobs Home counts as failing on the default branch of the app\'s first repo', async () => {
+    const red = (id: string, over: Row = {}) => job({ id, job_name: id, conclusion: 'failure', ci_kind: 'code_failure', event: 'push', head_branch: 'main', run_id: 20, gh_created_at: at(DAY), ...over })
+    const ci_jobs = [
+      red('unit'),
+      red('types'),
+      red('old-run', { run_id: 9, gh_created_at: at(2 * DAY) }),
+      red('nightly', { workflow_name: 'Nightly', run_id: 15, gh_created_at: at(3 * DAY) }),
+      red('pull-request', { head_branch: 'fix/x', event: 'pull_request', run_id: 21 }),
+      red('machine', { infra: true, ci_kind: 'infra_failure' }),
+      red('second-repo', { repo: 'acme/docs' }),
+      job({ id: 'lint', job_name: 'lint', event: 'push', head_branch: 'main', run_id: 20, gh_created_at: at(DAY) }),
+    ]
+    const db = fakeDb({
+      projects: [{ id: P1, name: 'glot', organization_id: null }],
+      project_repos: [
+        { project_id: P1, repo_url: 'https://github.com/kensaurus/glot.it', default_branch: null, is_primary: '1', created_at: '1' },
+        { project_id: P1, repo_url: 'https://github.com/acme/docs', default_branch: 'main', is_primary: '0', created_at: '2' },
+      ],
+      ci_jobs,
+    })
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+    try {
+      const rows = await loadCiOverviewRows(db as never, [P1], FROM)
+      const marked = rows.finished.filter((j) => j.fails_now).map((j) => j.id).sort()
+      expect(marked).toEqual(['nightly', 'types', 'unit'])
+      const onMain = ci_jobs.filter((j) => j.repo === 'kensaurus/glot.it' && j.head_branch === 'main')
+      expect(ciSignal({ repo: 'kensaurus/glot.it', branch: 'main', jobs: onMain as never, now: new Date(NOW) }).failing).toBe(marked.length)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('does not read ci_jobs when the caller has no projects', async () => {

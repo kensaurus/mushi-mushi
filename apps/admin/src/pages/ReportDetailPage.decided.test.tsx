@@ -165,9 +165,17 @@ describe('a fix', () => {
     m.refuse = '/dispatch'
     await open()
     await press(foot(), 'Fix it')
+    const note = () => document.querySelector<HTMLTextAreaElement>('[data-testid="dispatch-instructions"]')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note(), 'Keep the public API')
+      note()!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
     await press(dialog(), 'Start a fix')
     expect(m.sent.map((s) => s.path)).toEqual(['/v1/admin/fixes/dispatch'])
     expect(pane.onDecided).not.toHaveBeenCalled()
+    // The note can be 8,000 characters long: it stays for another try, with the reason.
+    expect(note()?.value).toBe('Keep the public API')
+    expect(m.toasts).toEqual(['error: Fix not started'])
   })
 
   it('refused after the person went on, it says so', async () => {
@@ -290,4 +298,20 @@ describe('an answer from the coding agent', () => {
     await press(dialog(), 'Retry')
     expect(pane.onDecided).toHaveBeenCalledWith({ reportId: ID, app: 'Tally', kind: 'fix', dispatchId: 'd-1' })
   })
+})
+
+it('a refused reopen keeps the dialog and the typed reason, and the bug stays closed', async () => {
+  m.refuse = '/reports/'
+  m.why = 'Your role can read this bug but not change it.'
+  await open({ status: 'dismissed', bug_state: state({ state: 'dismissed', label: 'Closed', line: 'Closed: not a code bug.', action: { kind: 'none', label: '' }, fix_offered: false }) })
+  await press(document, 'Reopen')
+  const why = () => document.querySelector<HTMLTextAreaElement>('[data-testid="bug-state-reopen-reason"]')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(why(), 'It is back in 2.4')
+    why()!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await press(dialog(), 'Reopen')
+  expect(m.sent.at(-1)?.body).toEqual({ status: 'reopened', note: 'It is back in 2.4' })
+  expect(why()?.value).toBe('It is back in 2.4')
+  expect(m.toasts).toEqual(['error: Not saved'])
 })

@@ -10,6 +10,7 @@ import type { getServiceClient } from './db.ts'
 import { compareSemver } from './sdk-version-compare.ts'
 import { UPGRADEABLE_PACKAGES } from './sdk-upgrade-plan.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('sdk-observation')
 
@@ -142,7 +143,7 @@ export async function fetchLatestReportsBatch(
     p_seed_version: SDK_SEED_VERSION,
   })
   if (error || !Array.isArray(data)) {
-    if (error) log.warn('project_latest_reports failed; per-project reads', { code: error.code, errMsg: error.message })
+    if (error) log.warn('project_latest_reports failed; per-project reads', { code: error.code, errMsg: errorForLog(error) })
     const [latest, stamped] = await Promise.all([
       fetchLatestReportTimestamps(db, projectIds),
       fetchLatestStampedSdkReports(db, projectIds),
@@ -177,7 +178,7 @@ export async function fetchProjectSdkObservations(
     .in('project_id', projectIds)
 
   if (error) {
-    log.warn('fetchProjectSdkObservations failed', { errMsg: error.message })
+    log.warn('fetchProjectSdkObservations failed', { errMsg: errorForLog(error) })
     return []
   }
 
@@ -257,7 +258,7 @@ export async function upsertProjectSdkObservation(
       sdkPackage,
       sdkVersion,
       source,
-      errMsg: error.message,
+      errMsg: errorForLog(error),
     })
   }
 }
@@ -268,6 +269,6 @@ export function upsertProjectSdkObservationAsync(
   input: Parameters<typeof upsertProjectSdkObservation>[1],
 ): void {
   void upsertProjectSdkObservation(db, input).catch((err: unknown) => {
-    log.warn('upsertProjectSdkObservation async failed', { err: String(err) })
+    log.warn('upsertProjectSdkObservation async failed', { err: errorForLog(err) })
   })
 }

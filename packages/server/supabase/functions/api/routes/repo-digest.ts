@@ -21,6 +21,7 @@ import type { Context, Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts'
 import {
@@ -167,7 +168,7 @@ async function claimDigestBuild(db: Db, userId: string, projectId: string): Prom
   if ((error.message ?? '').includes('rate_limit_exceeded')) return 'limited'
   // Fail closed: a guard that opens on an RPC error is the silent fail-open
   // pattern this repo has shipped before.
-  routeLog.error('digest rate limit rpc failed', { projectId, error: error.message })
+  routeLog.error('digest rate limit rpc failed', { projectId, error: errorForLog(error) })
   return 'unavailable'
 }
 
@@ -176,7 +177,7 @@ function githubFailure(c: Context, projectId: string, err: unknown): Response {
     const status = err.code === 'REF_NOT_FOUND' ? 404 : 502
     return c.json({ ok: false, error: { code: err.code, message: err.message } }, status)
   }
-  routeLog.warn('github read failed', { projectId, error: String(err) })
+  routeLog.warn('github read failed', { projectId, error: errorForLog(err) })
   return c.json({ ok: false, error: { code: 'GITHUB_UNAVAILABLE', message: 'Could not read the repo from GitHub. Try again in a minute.' } }, 502)
 }
 
@@ -316,7 +317,7 @@ export function registerRepoDigestRoutes(app: Hono<{ Variables: Variables }>): v
         { project_id: projectId, commit_sha: pinned.sha, options_hash: optionsHash, digest: result, created_at: new Date().toISOString() },
         { onConflict: 'project_id,commit_sha,options_hash' },
       )
-      if (cacheErr) routeLog.warn('digest cache write failed', { projectId, error: cacheErr.message })
+      if (cacheErr) routeLog.warn('digest cache write failed', { projectId, error: errorForLog(cacheErr) })
       else void pruneDigestCache(db, projectId)
     }
     const digest = result
