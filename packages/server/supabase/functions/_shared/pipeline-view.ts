@@ -602,7 +602,12 @@ const WAITING_GROUP_IDS = {
   run_failed: 'run_failed_no_retry',
 } as const
 
-function waitingGroup(cause: WaitingCause, h: ReportHistory): { id: string; stage: PipelineStageId; text: string; actions: PipelineAction[] } | null {
+/** The one spec of an agent's answer, from a recent run or an old one: failed, not stuck (J8b). */
+function agentFailedGroup(kind: AgentFailureKind): GroupSpec {
+  return { stage: 'pr', tone: 'failed', noun: REPORT, text: AGENT_FAILED_GROUPS[kind].text, actions: kind === 'fixed' ? ['mark_fixed', 'dismiss'] : ['dismiss'] }
+}
+
+function waitingGroup(cause: WaitingCause): { id: string; stage: PipelineStageId; text: string; actions: PipelineAction[] } | null {
   switch (cause) {
     case 'parked':
       return { id: WAITING_GROUP_IDS.parked, stage: 'triaged', text: `Mushi Mushi tried ${MAX_PR_ATTEMPTS_PER_REPORT} or more fixes, closed each one and stopped`, actions: ['expire', 'dismiss'] }
@@ -616,11 +621,6 @@ function waitingGroup(cause: WaitingCause, h: ReportHistory): { id: string; stag
       return { id: WAITING_GROUP_IDS.run_stopped, stage: 'triaged', text: 'the fix run stopped on the machine; nothing ran it again', actions: ['expire', 'dismiss'] }
     case 'run_failed':
       return { id: WAITING_GROUP_IDS.run_failed, stage: 'triaged', text: 'an earlier fix run failed; nothing ran it again', actions: ['expire', 'dismiss'] }
-    case 'verdict': {
-      // An answer older than the route's verdict window: the same group as a recent one.
-      const kind = agentFailureKind(h.newest.failure_category)
-      return { id: AGENT_FAILED_GROUPS[kind].id, stage: 'pr', text: AGENT_FAILED_GROUPS[kind].text, actions: kind === 'fixed' ? ['mark_fixed', 'dismiss'] : ['dismiss'] }
-    }
     default:
       return null
   }
@@ -937,7 +937,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
         // The agent's own verdict is an answer a re-run repeats; an error is not (fix-report-truth.ts).
         const kind = agentFailureKind(a.failure_category)
         if (a.report_id) inAgentGroup.add(a.report_id)
-        groups.add(AGENT_FAILED_GROUPS[kind].id, { stage: 'pr', tone: 'failed', noun: REPORT, text: AGENT_FAILED_GROUPS[kind].text, actions: kind === 'fixed' ? ['mark_fixed', 'dismiss'] : ['dismiss'] }, itemOf(a, a.completed_at ?? a.created_at, { lastError: clip(a.error) }))
+        groups.add(AGENT_FAILED_GROUPS[kind].id, agentFailedGroup(kind), itemOf(a, a.completed_at ?? a.created_at, { lastError: clip(a.error) }))
       }
       continue
     }
@@ -1165,11 +1165,16 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
         groups.add('idea_undecided', { stage: 'triaged', tone: 'stuck', noun: REPORT, text: 'an idea waiting for your yes or no', actions: ['dismiss'] }, item)
         continue
       }
-      const spec = history ? waitingGroup(cause, history) : null
+      // An answer older than the route's verdict window joins the recent ones' group.
+      const answer = cause === 'verdict' ? agentFailureKind(history?.newest.failure_category) : null
+      const waits = answer ? null : waitingGroup(cause)
+      const spec = answer
+        ? { id: AGENT_FAILED_GROUPS[answer].id, ...agentFailedGroup(answer) }
+        : waits && { ...waits, tone: 'stuck' as const, noun: REPORT }
       if (spec && history) {
         const a = history.newest
         const at = a.completed_at ?? a.created_at
-        groups.add(spec.id, { stage: spec.stage, tone: 'stuck', noun: REPORT, text: spec.text, actions: spec.actions }, {
+        groups.add(spec.id, spec, {
           ...item,
           since: at,
           lastError: clip(a.error),
