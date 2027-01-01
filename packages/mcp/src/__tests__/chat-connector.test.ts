@@ -138,7 +138,7 @@ describe('investigate_app shaping (appHealthOf)', () => {
   ]
 
   it('ranks open user issues by severity, then by how many reports share them', () => {
-    const out = appHealthOf({ dashboard, reports, projectId: PROJECT })
+    const out = appHealthOf({ dashboard, reports, worstOpen: [], projectId: PROJECT })
     const top = out.topIssues as Array<Record<string, unknown>>
     expect(top.map((t) => t.reportId)).toEqual(['b1', 'a1'])
     expect(top[1]).toMatchObject({ reports: 2, firstSeen: '2026-11-26T00:00:00Z', lastSeen: '2026-12-01T00:00:00Z', release: '1.2.0' })
@@ -146,7 +146,7 @@ describe('investigate_app shaping (appHealthOf)', () => {
   })
 
   it('reports the week-on-week trend, failing integrations, releases and a verdict', () => {
-    const out = appHealthOf({ dashboard, reports, projectId: PROJECT })
+    const out = appHealthOf({ dashboard, reports, worstOpen: [], projectId: PROJECT })
     expect(out.trend).toMatchObject({ last7Days: 21, previous7Days: 7, direction: 'up' })
     expect(out.unhealthyIntegrations).toEqual([{ kind: 'sentry', lastStatus: 'error', lastAt: 'y' }])
     expect((out.byRelease as Array<Record<string, unknown>>)[0]).toEqual({ release: '1.2.0', reports: 2 })
@@ -156,7 +156,7 @@ describe('investigate_app shaping (appHealthOf)', () => {
   })
 
   it('still answers when the dashboard could not be read', () => {
-    const out = appHealthOf({ dashboard: null, reports: [], projectId: PROJECT })
+    const out = appHealthOf({ dashboard: null, reports: [], worstOpen: [], projectId: PROJECT })
     expect(out.verdict).toBe('Nothing open from users right now. 0 reports in the last 7 days.')
     expect(out.trend).toMatchObject({ last7Days: 0, previous7Days: 0, direction: 'flat' })
   })
@@ -356,7 +356,7 @@ describe('stdio server with MUSHI_FEATURES=chat', () => {
     const text = (res.content as Array<{ text: string }>)[0]!.text
     expect(text).toContain('Login loops')
     expect(text).toContain('1 open issue (1 high)')
-    expect(calls.map((x) => new URL(x.url).pathname).sort()).toEqual(['/v1/admin/dashboard', '/v1/admin/reports'])
+    expect(calls.map((x) => new URL(x.url).pathname).sort()).toEqual(['/v1/admin/dashboard', '/v1/admin/reports', '/v1/admin/reports'])
     expect(calls.every((x) => x.project === PROJECT)).toBe(true)
   })
 

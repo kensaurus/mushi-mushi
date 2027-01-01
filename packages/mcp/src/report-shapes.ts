@@ -671,7 +671,6 @@ export function journeysForAgent(data: Row, opts: JourneysForAgentOptions = {}):
 // ── investigate_app: what is broken now, in one answer (ADR 0097) ───────────
 
 const SEVERITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }
-const OPEN_STATUSES: ReadonlySet<string> = new Set(['new', 'queued', 'classified', 'fixing'])
 const INVESTIGATE_TOP_ISSUES = 5
 
 /** Robot-filed chores (dependency bumps) are not bugs a user felt. */
@@ -698,8 +697,10 @@ function severityRank(v: unknown): number {
  * trend against the 7 days before, the open issues ranked by severity and by
  * how many reports share them, the areas hit most, fixes in flight, failing
  * integrations, and which releases the latest reports came from.
+ * `worstOpen` is the WORST_OPEN_REPORTS_PATH answer: open bugs older than the
+ * latest reports count as issues, not as latest reports.
  */
-export function appHealthOf(input: { dashboard: Row | null; reports: readonly Row[]; projectId: string | null }): Row {
+export function appHealthOf(input: { dashboard: Row | null; reports: Row[]; worstOpen: Row[]; projectId: string | null }): Row {
   const dash = input.dashboard ?? {}
   const counts = (dash.counts ?? {}) as Row
   const byDay = Array.isArray(dash.reportsByDay) ? (dash.reportsByDay as Row[]) : []
@@ -710,7 +711,8 @@ export function appHealthOf(input: { dashboard: Row | null; reports: readonly Ro
 
   // One issue per report group (or per summary when the pipeline has not
   // grouped them yet), ranked by severity, then by how many reports share it.
-  const open = input.reports.filter((r) => OPEN_STATUSES.has(String(r.status)) && isUserReport(r))
+  // A bug being fixed is still broken for the user.
+  const open = withWorstOpen(input.reports, input.worstOpen).filter((r) => (isOpenReport(r) || r.status === 'fixing') && isUserReport(r))
   const groups = new Map<string, Row[]>()
   for (const r of open) {
     const key = str(r.report_group_id) ?? str(r.summary)?.toLowerCase() ?? String(r.id)

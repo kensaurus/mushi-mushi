@@ -4005,15 +4005,17 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     },
     async (args) => {
       const { projectId: pid, headers } = await projectScopeHeaders(args.projectId);
-      const [dashboard, reports] = await Promise.allSettled([
+      const [dashboard, reports, worstOpen] = await Promise.allSettled([
         apiCall<Record<string, unknown>>('/v1/admin/dashboard', { headers }),
         apiCall<{ reports?: Array<Record<string, unknown>> }>('/v1/admin/reports?limit=100', { headers }),
+        apiCall<{ reports?: Array<Record<string, unknown>> }>(WORST_OPEN_REPORTS_PATH, { headers }),
       ]);
       if (dashboard.status === 'rejected' && reports.status === 'rejected') throw reports.reason;
       return jsonResult(
         appHealthOf({
           dashboard: dashboard.status === 'fulfilled' ? dashboard.value : null,
           reports: reports.status === 'fulfilled' ? (reports.value.reports ?? []) : [],
+          worstOpen: worstOpen.status === 'fulfilled' ? (worstOpen.value.reports ?? []) : [],
           projectId: pid,
         }),
       );
