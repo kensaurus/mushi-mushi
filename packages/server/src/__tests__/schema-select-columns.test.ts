@@ -443,6 +443,7 @@ const OUTSIDE_SNAPSHOT: Record<string, string> = {
   judge_results: 'missing table; labelled_judge_only needs a designed read',
   // Remove once the migration is live and fixtures/public-columns.json is refreshed.
   user_notice_settings: 'new table in 20261225120000_user_notice_settings, not live yet',
+  needs_you_mails: 'new table in 20270101154000_needs_you_mails, not live yet',
   project_videos: 'new table in 20261222100000_project_videos, not live yet',
   project_video_voices: 'new table in 20261222140000_project_video_voices, not live yet',
   ci_step_marks: 'new table in 20261224210000_ci_step_marks, not live yet',

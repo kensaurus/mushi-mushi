@@ -1359,7 +1359,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // merged and a declared production deploy target reported a commit;
     // `unknown` (never `live`) on a failed read or when a merged attempt's PR
     // is in a repo other than the one the deploy heads come from.
-    const [{ fixPacket: fix_packet, agentNotices, agentNotice }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths, repairRes] = await Promise.all([
+    const [{ fixPacket: fix_packet, agentNotices, agentNotice, lastDeploy }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths, repairRes] = await Promise.all([
       buildReportFixPacket(
         db,
         data as Record<string, unknown>,
@@ -1513,6 +1513,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         llm_invocations: invocationsRes.data ?? [],
         fix_attempts: fixesRes.data ?? [],
         deploy_live,
+        last_deploy: lastDeploy,
         bug_state: withSentryQuiet(bug_state, sentryLinksRes.error || links.length >= SENTRY_LINKS_MAX ? [] : links),
         live_confirmation,
         repair: repairRes.error ? null : (repairRes.data ?? null),

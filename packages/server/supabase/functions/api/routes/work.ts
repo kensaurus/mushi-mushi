@@ -65,6 +65,7 @@ import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
+import { lastDeployBefore } from '../../_shared/last-deploy.ts'
 import { log } from '../../_shared/logger.ts'
 import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
@@ -286,7 +287,7 @@ const CLAIM_COLUMNS = 'id, lane_id, host_id, project_id, report_id, kind, merge_
 // The last four are for the warnings about the report's own text (AGENT_NOTICE_COLUMNS); they are not sent to the
 // worker. One literal: a joined string loses the types of the select.
 const REPORT_DETAIL_COLUMNS =
-  'id, project_id, summary, description, source, category, severity, status, component, confidence, stage2_analysis, reproduction_steps, repro_timeline, bug_ontology_tags, created_at, environment, breadcrumbs, console_logs, network_logs'
+  'id, project_id, summary, description, source, category, severity, status, component, confidence, stage2_analysis, reproduction_steps, repro_timeline, bug_ontology_tags, created_at, report_group_id, environment, breadcrumbs, console_logs, network_logs'
 const ATTEMPT_COLUMNS = 'id, report_id, status, agent, pr_url, pr_state, merged_at, error, created_at, failure_category'
 
 /** The worker's own lane: the lane's host sends this key and is not revoked. */
@@ -792,9 +793,10 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
   const [notice, ...otherNotices] = [row, ...others].map((r) => fixPacketNotice(r))
   try {
     // The worker's own prompt carries the task (buildLocalPrompt): no second one here.
-    const lead = fixPacketContextFromReport(row, { nativePlaybook, agentNotice: notice })
+    const [leadDeploy, ...otherDeploys] = await Promise.all([row, ...others].map((r) => lastDeployBefore(db, r)))
+    const lead = fixPacketContextFromReport(row, { nativePlaybook, agentNotice: notice, lastDeploy: leadDeploy?.line })
     fixPacket = others.length
-      ? composeTogetherPacket([lead, ...others.map((r, i) => fixPacketContextFromReport(r, { agentNotice: otherNotices[i] }))], { task: 'none' })
+      ? composeTogetherPacket([lead, ...others.map((r, i) => fixPacketContextFromReport(r, { agentNotice: otherNotices[i], lastDeploy: otherDeploys[i]?.line }))], { task: 'none' })
       : composeFixPacket(lead, { task: 'none' })
   } catch {
     fixPacket = null
