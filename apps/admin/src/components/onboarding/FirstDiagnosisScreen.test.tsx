@@ -210,6 +210,9 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
     expect(container.querySelector('[data-testid="onboarding-cursor-card"]')).toBeNull()
     expect(container.querySelector('[data-testid="onboarding-after-first-report"]')?.textContent).toContain('After your first real report')
     expect(container.querySelector('h2')?.textContent).toBe('A sample diagnosis')
+    // The answer is written in advance: the card must not pass it off as the person's own (2027-01-01).
+    expect(container.querySelector('[data-testid="first-diagnosis-card"]')?.textContent).toMatch(/^Sample diagnosis/)
+    expect(container.textContent).not.toMatch(/your first diagnosis/i)
   })
 
   it('an agent\'s plan that waits opens the install part with the plan as its one solid button', async () => {
