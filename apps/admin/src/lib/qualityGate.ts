@@ -11,6 +11,7 @@
 
 import { apiFetch } from './supabase'
 import type { StatusSeverity } from './chipTone'
+import { cursorModelLabel } from './cursorModelLabel'
 import { fixAgentInSentence } from './fixAgentName'
 
 export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
@@ -312,11 +313,11 @@ export async function liftReleaseFreeze(projectId: string, freezeId: string, rea
   })
 }
 
-/** "composer-2.5 · 8 fixes, 3 held, 0 reverted · lost trust" for the model record line. */
+/** "Composer 2.5: 8 fixes, 3 held, 0 reverted · lost trust" for the model record line. */
 export function modelRecordLine(m: ModelRecordRow): string {
   const parts = [`${m.fixes} ${m.fixes === 1 ? 'fix' : 'fixes'}`]
   if (m.holds) parts.push(`${m.holds} held`)
   if (m.reverts) parts.push(`${m.reverts} reverted`)
-  return `${m.model}: ${parts.join(', ')}${m.demoted ? ' · lost trust, a person looks at its fixes' : ''}`
+  return `${cursorModelLabel(m.model) ?? m.model}: ${parts.join(', ')}${m.demoted ? ' · lost trust, a person looks at its fixes' : ''}`
 }
 

@@ -113,8 +113,8 @@ describe('QualityGateSettings', () => {
     )
     await render()
     const line = host.querySelector('[data-testid="quality-model-records"]')?.textContent ?? ''
-    expect(line).toContain('composer-2.5: 8 fixes, 3 held · lost trust')
-    expect(line).toContain('grok-4.7-xhigh: 12 fixes, 1 held')
+    expect(line).toContain('Composer 2.5: 8 fixes, 3 held · lost trust')
+    expect(line).toContain('Grok 4.7 Xhigh: 12 fixes, 1 held')
   })
 })
 
