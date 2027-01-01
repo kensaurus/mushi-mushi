@@ -4,9 +4,11 @@
  *          the whole run a 500 (2026-12-06 and 12-07: 4 of 8 timed out, the rest were scanned).
  *          A timeout on a project with a snapshot under 3 days old is a warn the next run retries;
  *          a stale or never-read project, and every other failure, still pages.
+ *          Apps on one shared database: another app's tables are that app's finding (2027-01-01).
  *          Runs the real handler with the database and the Supabase MCP reads faked.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
 const h = vi.hoisted(() => ({
   handler: null as null | ((req: Request) => Promise<Response>),
@@ -199,5 +201,63 @@ describe('backend-drift-scanner run status (walk r9 NEW 1)', () => {
     h.db = db
     await scan()
     expect(db.written.status).toBe('fail')
+  })
+})
+
+describe('apps that share one database', () => {
+  const recent = () => new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  const app = (id: string, slug: string, org = 'org') => ({ project_id: id, supabase_project_ref: 'shared', projects: { id, name: slug, slug, organization_id: org } })
+  const code = (projectId: string, text: string, n = 1) => Array.from({ length: n }, (_, i) => ({ id: `${projectId}-${text}-${i}`, project_id: projectId, tombstoned_at: null, content_preview: text }))
+
+  /** The `shop` app reads `diff`; returns what its run told, and its status. */
+  async function shopIsTold(
+    diff: { added?: string[]; removed?: string[]; modified?: string[] },
+    over: { apps?: unknown[]; code?: Array<Record<string, unknown>>; snapshotOfOther?: string; failRead?: (t: string) => string | null } = {},
+  ) {
+    h.diff.mockReturnValue({ added: [], removed: [], modified: [], ...diff })
+    const db = makeFakeDb({
+      project_settings: (over.apps ?? [app('shop', 'corner-shop'), app('diary', 'my-diary')]) as Array<Record<string, unknown>>,
+      backend_schema_snapshots: [
+        { id: 's1', project_id: 'shop', schema_hash: 'old', schema_json: [], captured_at: recent() },
+        // The other app's own read: unchanged hash, so only the shop has a diff here.
+        { id: 's2', project_id: 'diary', schema_hash: 'hash', schema_json: [], captured_at: over.snapshotOfOther ?? recent() },
+      ],
+      project_codebase_files: over.code ?? [...code('shop', "from('corner_shop_orders')"), ...code('diary', "from('dd_pages')", 25)],
+      gate_runs: [],
+      gate_findings: [],
+    }, { autoId: true, failRead: over.failRead })
+    h.db = db
+    await scan()
+    const run = db.table('gate_runs').find((r) => r.project_id === 'shop')
+    return { told: db.table('gate_findings').filter((f) => f.project_id === 'shop').length, status: run?.status, summary: run?.summary as Record<string, unknown> }
+  }
+
+  it("another app's tables are left out, by its name or by the prefix its code uses", async () => {
+    const r = await shopIsTold({ modified: ['my_diary_entries'], added: ['dd_pages'] })
+    expect(r).toMatchObject({ told: 0, status: 'pass', summary: { total_changes: 0, other_apps_tables: 2 } })
+  })
+
+  it('its own tables and the ones nobody is known to own are still told', async () => {
+    const r = await shopIsTold({ modified: ['my_diary_entries', 'corner_shop_orders'], removed: ['profiles'] })
+    expect(r).toMatchObject({ told: 2, status: 'fail', summary: { total_changes: 2, other_apps_tables: 1 } })
+  })
+
+  it("keeps the finding when this app's code names the prefix", async () => {
+    expect((await shopIsTold({ modified: ['my_diary_entries'] }, { code: code('shop', "from('my_diary_entries')") })).told).toBe(1)
+  })
+
+  it('keeps the finding when the other app is in another team, or its own daily read has stopped', async () => {
+    expect((await shopIsTold({ modified: ['my_diary_entries'] }, { apps: [app('shop', 'corner-shop'), app('diary', 'my-diary', 'other')] })).told).toBe(1)
+    const old = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString()
+    // The diary is read in the same run and may save its snapshot first, so its read fails here.
+    h.resolvePat.mockImplementation(async (_db: unknown, id: string) => (id === 'diary' ? null : 'pat'))
+    expect((await shopIsTold({ modified: ['my_diary_entries'] }, { snapshotOfOther: old })).told).toBe(1)
+  })
+
+  it('keeps the finding when the code index cannot be read, and for an app whose code is not indexed', async () => {
+    expect((await shopIsTold({ modified: ['my_diary_entries'] }, { failRead: (t) => (t === 'project_codebase_files' ? 'down' : null) })).told).toBe(1)
+    // Not indexed: only a table with the other app's whole name is surely not this app's.
+    const r = await shopIsTold({ modified: ['my_diary_entries', 'dd_pages'] }, { code: code('diary', "from('dd_pages')", 25) })
+    expect(r).toMatchObject({ told: 1, summary: { other_apps_tables: 1 } })
   })
 })

@@ -14,7 +14,9 @@
 //   2. Computes a SHA-256 hash.
 //   3. Compares to the previous backend_schema_snapshots row.
 //   4. If the hash differs, stores the new snapshot and writes
-//      gate_findings of gate type `schema_drift`.
+//      gate_findings of gate type `schema_drift`. A table that belongs to
+//      another app on the same database is that app's finding, not this
+//      one's (_shared/shared-database.ts).
 //   5. Updates gate_runs for the schema_drift gate.
 // ============================================================
 
@@ -32,6 +34,7 @@ import {
   schemaShape,
   type TableInfo,
 } from '../_shared/supabase-mcp-client.ts'
+import { codeIndexUse, tablesOfOtherApps } from '../_shared/shared-database.ts'
 import { schemaDriftRunStatus } from '../_shared/schema-drift-status.ts'
 
 declare const Deno: {
@@ -61,12 +64,32 @@ const isTimeout = (err: unknown): boolean => ['TimeoutError', 'AbortError'].incl
 interface ProjectWithSettings {
   id: string
   name: string
+  slug: string
+  organization_id: string | null
   supabase_project_ref: string | null
+}
+
+type SchemaDiff = { added: string[]; removed: string[]; modified: string[] }
+
+/**
+ * The diff without the tables of the team's other apps on this database. Another app counts only
+ * while its own daily read works (a recent snapshot), so no change goes untold. A check that
+ * fails leaves the diff whole: this snapshot is saved already, so the next run would not see it.
+ */
+async function withoutOtherApps(db: SupabaseClient, project: ProjectWithSettings, linked: readonly ProjectWithSettings[], diff: SchemaDiff): Promise<{ diff: SchemaDiff; left: number }> {
+  const candidates = linked.filter((p) => p.id !== project.id && p.supabase_project_ref === project.supabase_project_ref && p.organization_id !== null && p.organization_id === project.organization_id)
+  const stale = await Promise.all(candidates.map((p) => snapshotIsStale(db, p.id).catch(() => true)))
+  const others = candidates.filter((_, i) => !stale[i])
+  if (others.length === 0) return { diff, left: 0 }
+  const theirs = await tablesOfOtherApps([...diff.added, ...diff.removed, ...diff.modified], project, others, codeIndexUse(db))
+  const mine = (names: string[]) => names.filter((n) => !theirs.has(n))
+  return { diff: { added: mine(diff.added), removed: mine(diff.removed), modified: mine(diff.modified) }, left: theirs.size }
 }
 
 async function scanProject(
   db: SupabaseClient,
   project: ProjectWithSettings,
+  linked: readonly ProjectWithSettings[],
 ): Promise<{ scanned: boolean; drifted: boolean; findings: number; notConfigured?: boolean }> {
   // Not configured is a state, not an error: the console shows the schema
   // element as not connected. Everything below that fails THROWS, so the run
@@ -122,7 +145,12 @@ async function scanProject(
   })
   if (snapErr) throw new Error(`backend_schema_snapshots insert failed for ${project.id}: ${snapErr.message}`)
 
-  if (!drifted || !diffSummary) {
+  // The snapshot keeps the whole diff; the findings are this app's own tables.
+  const own = diffSummary ? await withoutOtherApps(db, project, linked, diffSummary as SchemaDiff) : null
+  const ownChanges = own ? own.diff.added.length + own.diff.removed.length + own.diff.modified.length : 0
+  const otherApps = own?.left ? { other_apps_tables: own.left } : {}
+
+  if (!own || ownChanges === 0) {
     // A clean read is a result too: record it as a pass, so last day's
     // findings stop reading as the current state of the schema.
     if (prevSnap) {
@@ -132,14 +160,14 @@ async function scanProject(
         gate: 'schema_drift',
         status: 'pass',
         triggered_by: 'backend-drift-scanner',
-        summary: { added: 0, removed: 0, modified: 0, total_changes: 0 },
+        summary: { added: 0, removed: 0, modified: 0, total_changes: 0, ...otherApps },
         findings_count: 0,
         started_at: now,
         completed_at: now,
       })
       if (passErr) throw new Error(`schema_drift pass run insert failed for ${project.id}: ${passErr.message}`)
     }
-    return { scanned: true, drifted: false, findings: 0 }
+    return { scanned: true, drifted, findings: 0 }
   }
 
   // Create a gate_run for schema_drift.
@@ -159,7 +187,7 @@ async function scanProject(
   }
   const runId = runData.id as string
 
-  const diff = diffSummary as { added: string[]; removed: string[]; modified: string[] }
+  const diff = own.diff
   let inserted = 0
   let errorFindings = 0
   const insertErrors: string[] = []
@@ -232,7 +260,8 @@ async function scanProject(
       added: diff.added.length,
       removed: diff.removed.length,
       modified: diff.modified.length,
-      total_changes: diff.added.length + diff.removed.length + diff.modified.length,
+      total_changes: ownChanges,
+      ...otherApps,
     },
     findings_count: inserted,
     completed_at: new Date().toISOString(),
@@ -270,12 +299,12 @@ async function handler(req: Request): Promise<Response> {
   // Fetch all projects that have a supabase_project_ref set.
   const { data: projects, error } = await db
     .from('project_settings')
-    .select('project_id, supabase_project_ref, projects!inner(id, name)')
+    .select('project_id, supabase_project_ref, projects!inner(id, name, slug, organization_id)')
     .not('supabase_project_ref', 'is', null)
     .returns<Array<{
       project_id: string
       supabase_project_ref: string
-      projects: { id: string; name: string }
+      projects: { id: string; name: string; slug: string; organization_id: string | null }
     }>>()
 
   if (error) {
@@ -289,12 +318,14 @@ async function handler(req: Request): Promise<Response> {
   const toScan: ProjectWithSettings[] = (projects ?? []).map((row) => ({
     id: row.projects.id,
     name: row.projects.name,
+    slug: row.projects.slug,
+    organization_id: row.projects.organization_id,
     supabase_project_ref: row.supabase_project_ref,
   }))
 
   dlog.info('starting drift scan', { projectCount: toScan.length })
 
-  const results = await Promise.allSettled(toScan.map((p) => scanProject(db, p)))
+  const results = await Promise.allSettled(toScan.map((p) => scanProject(db, p, toScan)))
 
   const failed: Array<{ projectId: string; kind: ScanFailure }> = []
   const summary = { scanned: 0, drifted: 0, totalFindings: 0, errors: 0, notConfigured: 0 }
