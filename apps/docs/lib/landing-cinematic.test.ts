@@ -375,12 +375,12 @@ describe('landing cinematic copy SSOT', () => {
 
   it('shows a diagnosis right after the hero, in both languages, and never inside it (ADR 0150)', () => {
     for (const page of ['index.mdx', 'ja.mdx']) {
-      const blocks = [...read('content', page).matchAll(/^<(\w+)/gm)].map((m) => m[1]).filter((b) => /^(Cinematic|RealDiagnosis|LandingInstall|DiagnosisScroll)/.test(b))
-      expect(blocks, page).toEqual(['CinematicEditorialHero', 'RealDiagnosisCard', 'LandingInstall', 'DiagnosisScrollStage'])
+      const blocks = [...read('content', page).matchAll(/^<(\w+)/gm)].map((m) => m[1]).filter((b) => /^(Cinematic|SampleDiagnosis|LandingInstall|DiagnosisScroll)/.test(b))
+      expect(blocks, page).toEqual(['CinematicEditorialHero', 'SampleDiagnosisCard', 'LandingInstall', 'DiagnosisScrollStage'])
       // A closing action, then only the links to the rest.
       expect(read('content', page).indexOf('<ClosingCta'), page).toBeLessThan(read('content', page).indexOf('className="landing-more"'))
     }
-    expect(read('components', 'landing', 'CinematicEditorialHero.tsx')).not.toContain('RealDiagnosisCard')
+    expect(read('components', 'landing', 'CinematicEditorialHero.tsx')).not.toContain('SampleDiagnosisCard')
   })
 
   it('orders both landings by a visitor\'s questions (ADR 0164, amending 0056 and 0150)', () => {
@@ -390,7 +390,7 @@ describe('landing cinematic copy SSOT', () => {
     ] as const) {
       const landing = read('content', page)
       const order = [
-        '<CinematicEditorialHero', '<RealDiagnosisCard', '<LandingInstall', '<LandingStory', '<DiagnosisScrollStage', customers, '<Walkthrough id="bug-to-fix"',
+        '<CinematicEditorialHero', '<SampleDiagnosisCard', '<LandingInstall', '<LandingStory', '<DiagnosisScrollStage', customers, '<Walkthrough id="bug-to-fix"',
         '<LandingBeforeAfter', '<LandingPromise', '<LandingFeatures', takes, '<LandingPlugIn', '<OssTrustStrip', '<PricingStrip', data, who, '<LandingFaq', '<ClosingCta',
       ]
       const at = order.map((s) => landing.indexOf(s))

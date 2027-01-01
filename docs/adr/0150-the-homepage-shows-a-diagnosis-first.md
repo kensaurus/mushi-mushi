@@ -2,7 +2,7 @@
 # 0150. The homepage shows a diagnosis right after the hero
 
 Status: Accepted 2026-12-20 (owner: "yes please proceed for me", on the question "lead with a real diagnosis?")
-Date: 2026-12-20. Amended the same day (§2, the install box) and on 2027-01-01 (§2, the action while the free check is off)
+Date: 2026-12-20. Amended the same day (§2, the install box) and on 2027-01-01 (§2, the action while the free check is off; §3, which diagnosis)
 Serves promise: N1 (ADR [0131](0131-the-experience-promise-and-seven-promises.md): intent first)
 Amends: the section order in ADR [0052](0052-public-surface-leads-with-one-job.md) and
 [0056](0056-lead-with-what-breaks-in-the-live-app.md) (how it works came second).
@@ -35,6 +35,13 @@ not in the menu, the pages, the README or the npm page. The menu button reads "G
 - `/check` opened directly says the check is paused and leads to the setup. Links to old reports still open.
 - The README and the npm page cannot ask, so they leave the check out until somebody puts it back.
 - The block in the hero keeps one height for both actions, so nothing moves when the answer comes.
+
+**Note of 2027-01-01 on §3 (Accepted by Kenji 2027-01-01).** The model's answer on the card was in programmers' words
+("resolves", "stale", "gated on"), and it is the first text a visitor reads. The card now shows the sample of
+`/demo/diagnosis`, a Pay now button that does nothing on a phone, cut to what was written, what is wrong in plain
+words, and how the fix arrives. Both places read `data/sample-report.json`. The card says that we wrote both halves. The
+Japanese card adds our own translation of the cause. The model's answer moves to `/demo/diagnosis`, under the sample.
+This takes back the reason given below against the sample: an answer nobody can read shows less than a sample we label.
 
 ## Consequences
 

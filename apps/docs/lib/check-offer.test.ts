@@ -91,7 +91,7 @@ describe('what a visitor sees', () => {
   const html = async (state: 'asking' | 'on' | 'off', file: string, name: string, props: object = {}) => {
     vi.resetModules()
     vi.doMock('./check-offer', async (original) => ({
-      ...(await original<typeof import('./check-offer')>()),
+      ...(await original<object>()),
       useCheckState: () => state,
     }))
     const mod = (await import(/* @vite-ignore */ file)) as Record<string, FunctionComponent<object>>
