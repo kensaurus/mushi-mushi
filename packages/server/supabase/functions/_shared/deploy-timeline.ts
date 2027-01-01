@@ -37,6 +37,7 @@ import { failedDeployRunsFromJobs, sameCommit, type CiJobRow } from './fix-live.
 import { isLiveObservation } from './live-observation.ts'
 import { deployVersion, latestSeenVersion, liveDeployFrom, type LiveDeploy, type SeenVersion, type VersionReport } from './seen-version.ts'
 import { repoFullName } from './repo-target.ts'
+import { reportTitle } from './report-display-title.ts'
 
 /** How far back the timeline reads. fix-live checks merged fixes for 30 days too. */
 export const DEPLOY_TIMELINE_DAYS = 30
@@ -134,11 +135,7 @@ interface DeployTimeline {
   windowDays: number
 }
 
-function reportTitle(r: TimelineReportRow | undefined, fallbackId: string): string {
-  const raw = (r?.title ?? r?.summary ?? r?.description ?? '').replace(/\s+/g, ' ').trim()
-  if (!raw) return `Report ${fallbackId.slice(0, 8)}`
-  return raw.length > 140 ? `${raw.slice(0, 139).trimEnd()}…` : raw
-}
+const titleOf = (r: TimelineReportRow | undefined, fallbackId: string): string => reportTitle(r, 140) ?? `Report ${fallbackId.slice(0, 8)}`
 
 /** A repo URL as "https://github.com/owner/repo", or null. @internal Exported for unit tests. */
 export function repoWebUrl(repoUrl: string | null | undefined): string | null {
@@ -228,7 +225,7 @@ export function buildDeployTimeline(input: DeployTimelineInput): DeployTimeline 
   const carry = (row: DeployRow, a: TimelineAttemptRow, reportId: string, at: string) => {
     seenReports.add(reportId)
     const report = reports.get(reportId)
-    const fix: TimelineFix = { reportId, title: reportTitle(report, reportId), state: report?.status === 'verified' ? 'confirmed' : 'live', ...fixPr(a), at }
+    const fix: TimelineFix = { reportId, title: titleOf(report, reportId), state: report?.status === 'verified' ? 'confirmed' : 'live', ...fixPr(a), at }
     if (row.fixes.length < FIXES_PER_DEPLOY) row.fixes.push(fix)
     else row.moreFixes++
   }
@@ -251,7 +248,7 @@ export function buildDeployTimeline(input: DeployTimelineInput): DeployTimeline 
         continue
       }
       seenReports.add(a.report_id)
-      notLiveYet.push({ reportId: a.report_id, title: reportTitle(reports.get(a.report_id), a.report_id), state: 'merged', ...fixPr(a), at: merged })
+      notLiveYet.push({ reportId: a.report_id, title: titleOf(reports.get(a.report_id), a.report_id), state: 'merged', ...fixPr(a), at: merged })
     }
   }
 

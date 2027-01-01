@@ -7,8 +7,8 @@
  */
 
 import { CONFIRMED_WORD, LIVE_WORD } from './doneWords'
-import { pluralizeWithCount, reportHeadline } from './format'
-import { plainTitle } from './plainTitle'
+import { pluralizeWithCount } from './format'
+import { plainTitle, reportHeadline } from './plainTitle'
 
 export type GroupReportState = 'open' | 'fixing' | 'fixed' | 'dismissed' | 'guess'
 

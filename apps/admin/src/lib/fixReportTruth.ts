@@ -18,7 +18,7 @@ import { isAgentOutOfUsageError } from './agentOutOfUsage'
 import { isFixMerged } from './mergeFix'
 import { fixFailureBucket } from './pdcaAct'
 import type { FixAttempt } from '../components/fixes/types'
-import { reportHeadline } from './format'
+import { reportHeadline } from './plainTitle'
 
 const PROVIDER_LABEL: Record<string, string> = {
   openai: 'OpenAI',

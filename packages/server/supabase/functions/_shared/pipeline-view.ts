@@ -34,6 +34,7 @@ import { isFeatureRequest } from './report-category.ts'
 import { isHeldByLimit, limitLine } from './diagnosis-limit.ts'
 import { deploysSinceMerge, unconfirmedDeployIsSettled } from './live-observation.ts'
 import { UPKEEP_AGENT, UPKEEP_CONFLICT } from './upkeep-link.ts'
+import { reportTitle } from './report-display-title.ts'
 
 export const PIPELINE_STAGES = [
   { id: 'reported', label: 'Reported' },
@@ -777,9 +778,7 @@ class Groups {
 const PR: [string, string] = ['PR', 'PRs']
 const REPORT: [string, string] = ['report', 'reports']
 
-function reportTitle(r: ReportRow): string {
-  return clip(r.title ?? r.summary ?? r.description, 140) ?? 'Untitled report'
-}
+const titleOf = (r: ReportRow): string => reportTitle(r, 140) ?? 'Untitled report'
 
 /**
  * One pull request can fix several reports, with one attempt per report; its review, queue place and
@@ -849,7 +848,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       id: a.id,
       projectId: a.project_id,
       reportId: a.report_id,
-      title: report ? reportTitle(report) : clip(a.summary, 140) ?? (a.pr_number ? `Fix PR #${a.pr_number}` : 'Fix'),
+      title: report ? titleOf(report) : clip(a.summary, 140) ?? (a.pr_number ? `Fix PR #${a.pr_number}` : 'Fix'),
       repo: q?.repo ?? repoOfPrUrl(a.pr_url),
       prNumber: a.pr_number,
       prUrl: a.pr_url,
@@ -1133,7 +1132,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       id: r.id,
       projectId: r.project_id,
       reportId: r.id,
-      title: reportTitle(r),
+      title: titleOf(r),
       repo: null,
       prNumber: null,
       prUrl: null,
@@ -1255,7 +1254,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       id: e.id,
       projectId: e.project_id,
       reportId: e.id,
-      title: clip(e.title ?? e.summary, 140) ?? 'Untitled report',
+      title: reportTitle(e, 140) ?? 'Untitled report',
       repo: null,
       prNumber: null,
       prUrl: null,

@@ -8,7 +8,7 @@
  *
  * Response shape:
  *   { ok: true, data: { advisors: AdvisorResult[]; projectRef: string;
- *     health: DbHealth; sharedWith: string[] } }
+ *     health: DbHealth; sharedWith: string[] | null } }
  *   `health` is the console's Database health card (_shared/db-health.ts):
  *   advisors plus one read-only stats query (size, connections, cache hit).
  *   A failed stats read leaves those fields null, never the advisors.
@@ -16,6 +16,7 @@
  *   busiest statements (pg_stat_statements); each read may fail on its own.
  *   `sharedWith` names the other apps of the organization on the same
  *   Supabase project, so one project's health is not mistaken for one app's.
+ *   Null: that read failed, so nobody knows.
  *   { ok: true, data: { projectRef: null, reason }; reason } — no token or no ref
  */
 
@@ -103,10 +104,10 @@ export function registerDbAdvisorsRoutes(parent: Hono<{ Variables: Variables }>)
               .eq('supabase_project_ref', projectRef)
               .eq('projects.organization_id', project.organization_id)
               .neq('project_id', project.id)
-          : Promise.resolve({ data: [] }),
+          : Promise.resolve({ data: [], error: null }),
         hotspotsRead,
       ])
-      const sharedWith = ((shared.data ?? []) as Array<{ projects?: { name?: string } | Array<{ name?: string }> }>)
+      const sharedWith = shared.error ? null : ((shared.data ?? []) as Array<{ projects?: { name?: string } | Array<{ name?: string }> }>)
         .map((r) => (Array.isArray(r.projects) ? r.projects[0]?.name : r.projects?.name))
         .filter((n): n is string => Boolean(n))
         .sort()

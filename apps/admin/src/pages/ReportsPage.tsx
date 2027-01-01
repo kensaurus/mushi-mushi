@@ -65,7 +65,8 @@ import { usePhone } from '../lib/phone'
 import { useActiveOrgRole } from '../lib/useActiveOrgRole'
 import { isReadOnlyRole } from '../lib/orgPermissions'
 import { PAGE_SIZE, withLocallySeen, type ReportRow, type SortDir, type SortField } from '../components/reports/types'
-import { pluralizeWithCount, reportHeadline } from '../lib/format'
+import { pluralizeWithCount } from '../lib/format'
+import { reportTitle } from '../lib/plainTitle'
 import { parseSecurityFixState, SECURITY_FIX_STATE_WORDS } from '../lib/securityLine'
 import { DogfoodNarrativeBanner } from '../components/DogfoodNarrativeBanner'
 import { SdkConnectivityEmptyState } from '../components/SdkHealthSummary'
@@ -1244,9 +1245,8 @@ export function ReportsPage() {
                     projectId={bulkWorkerProjectId}
                     reportIds={[...selected]}
                     titleOf={(id) => {
-                      const r = reports.find((x) => x.id === id)
-                      // The same headline the list row shows (ReportRowView), not the raw description.
-                      return reportHeadline(r?.title || r?.summary || r?.description?.slice(0, 120) || '') || id.slice(0, 8)
+                      // The same title the list row shows (ReportRowView), not the raw description.
+                      return reportTitle(reports.find((x) => x.id === id)) ?? id.slice(0, 8)
                     }}
                     onStarted={reloadAll}
                   />
@@ -1429,7 +1429,7 @@ export function ReportsPage() {
         list={list}
         detail={
           openId ? (
-            <OpenBugPane id={openId} title={openAt >= 0 ? reportHeadline(drawn[openAt]!.row.title || drawn[openAt]!.row.summary || drawn[openAt]!.row.description?.slice(0, 120) || '') : undefined} paneRef={bugRef} alone={bugAlone} onClose={closeBug} onPrevious={previousBug} onNext={nextBug} way={run?.way} place={run?.place} band={run?.band}>
+            <OpenBugPane id={openId} title={openAt >= 0 ? (reportTitle(drawn[openAt]!.row) ?? '') : undefined} paneRef={bugRef} alone={bugAlone} onClose={closeBug} onPrevious={previousBug} onNext={nextBug} way={run?.way} place={run?.place} band={run?.band}>
               <Outlet context={pane} />
             </OpenBugPane>
           ) : panelShown ? (

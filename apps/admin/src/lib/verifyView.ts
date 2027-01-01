@@ -180,7 +180,7 @@ export const SECOND_JUDGE_CHOICES: ReadonlyArray<{ value: SecondJudgeChoice; lab
   { value: 'auto', label: 'Automatic: OpenAI, then OpenRouter' },
   { value: 'openai', label: 'OpenAI' },
   { value: 'openrouter', label: 'OpenRouter' },
-  { value: 'off', label: 'Off (Mushi Mushi never merges on its own)' },
+  { value: 'off', label: 'Off (verified merge cannot merge)' },
 ]
 
 export const AUTO_REVERT_CHOICES: ReadonlyArray<{ value: AutoRevertChoice; label: string }> = [

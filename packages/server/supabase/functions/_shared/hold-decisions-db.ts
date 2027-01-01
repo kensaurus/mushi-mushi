@@ -24,6 +24,7 @@ import { changeRisk, riskSeverity, type RiskSeverity } from './quality-gate-risk
 import { isUnverifiedConsole } from './person-proof.ts'
 import { isFixUndone } from './fix-report-truth.ts'
 import { mushiReportIds } from './release-ship.ts'
+import { reportTitle } from './report-display-title.ts'
 import { expectationFromFileList, type ReviewBucket } from './expectation-contract.ts'
 import {
   HOLD_DECISION_COLUMNS,
@@ -366,11 +367,11 @@ export async function loadHeldShips(
   const reportIds = opts.countsOnly ? [] : [...new Set(held.map((a) => a.report_id))]
   const reports = new Map<string, { title: string | null; status: string | null; cameBackAt: string | null }>()
   for (let i = 0; i < reportIds.length; i += 100) {
-    const { data: r } = await db.from('reports').select('id, summary, description, status, reopened_at, regressed_at').in('id', reportIds.slice(i, i + 100))
-    for (const x of (r ?? []) as Array<{ id: string; summary: string | null; description: string | null; status: string | null; reopened_at: string | null; regressed_at: string | null }>) {
+    const { data: r } = await db.from('reports').select('id, title, summary, description, status, reopened_at, regressed_at').in('id', reportIds.slice(i, i + 100))
+    for (const x of (r ?? []) as Array<{ id: string; title: string | null; summary: string | null; description: string | null; status: string | null; reopened_at: string | null; regressed_at: string | null }>) {
       // The report came back at its latest reopen or regression (the newest ISO time).
       const later = [x.reopened_at, x.regressed_at].filter((t): t is string => !!t).sort().pop() ?? null
-      reports.set(x.id, { title: (x.summary ?? x.description ?? '').trim().slice(0, 160) || null, status: x.status ?? null, cameBackAt: later })
+      reports.set(x.id, { title: reportTitle(x), status: x.status ?? null, cameBackAt: later })
     }
   }
   const regressedAttempts = new Set<string>()

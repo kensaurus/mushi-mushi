@@ -73,7 +73,7 @@ export function GenerateTestButton({ report }: GenerateTestButtonProps) {
       {confirming && (
         <ConfirmDialog confirmKind="run"
           title="Generate a regression test?"
-          body="Mushi Mushi writes a Playwright test for this bug with your LLM budget and opens a draft PR on the connected repo. Nothing merges until you review it."
+          body="Mushi Mushi writes a Playwright test for this bug with your LLM budget and opens a draft PR on the connected repo. Your code changes only when that PR is merged."
           confirmLabel="Generate test"
           onCancel={() => setConfirming(false)}
           onConfirm={handleGenerate}

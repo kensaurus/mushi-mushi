@@ -68,12 +68,12 @@ export function dispatchConfirmBody(input: {
       : model ? ` It runs ${model}.` : ''
     return (
       `Cursor reads the code, drafts a change with the credit of the account below, and opens a draft PR on ${repo} against ${base}. ` +
-      `Nothing merges until you review it.${runs}`
+      `Your app changes only when that PR is merged.${runs}`
     )
   }
   return (
     `The fix agent reads the code, drafts a change with your LLM budget, and opens a draft PR on ${repo} ` +
-    `against ${base}. Nothing merges until you review it.`
+    `against ${base}. Your app changes only when that PR is merged.`
   )
 }
 

@@ -200,7 +200,7 @@ export function DispatchFixPreflight({
           </div>
           {/* What the press starts, and what it does not touch. Checks do run on a draft pull request, so nothing here says otherwise. */}
           <p className="text-sm text-pretty text-fg-secondary">
-            A coding agent writes the fix as a draft pull request. Nothing changes until you merge it.
+            A coding agent writes the fix as a draft pull request. Your app changes only when it is merged.
           </p>
           <p className="text-sm text-fg-secondary">It can take several minutes. Follow it on Fixes.</p>
 

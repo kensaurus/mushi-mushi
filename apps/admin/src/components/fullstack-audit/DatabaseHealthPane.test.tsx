@@ -54,10 +54,11 @@ describe('DatabaseHealthPane', () => {
   })
 
   it('shows the grade, the facts, who shares the project, the advice and fix links', () => {
-    render({ projectRef: 'jghcferpoaqntpfqvayf', sharedWith: ['lets-talk', 'the-wanting-mind'], health: HEALTH })
+    render({ projectRef: 'jghcferpoaqntpfqvayf', sharedWith: ['Garden log', 'Night bus'], health: HEALTH })
     const text = container.textContent ?? ''
     expect(text).toContain('Needs you')
-    expect(text).toContain('lets-talk, the-wanting-mind')
+    // REGRESSION (2027-01-01): two apps showed the same numbers and neither said why.
+    expect(container.querySelector('[data-testid="database-shared"]')?.textContent).toBe('This app, Garden log and Night bus use one database. Each of them shows these same numbers.')
     expect(text).toContain('1.9 GB of 10 GB recommended (Micro, 1 GB memory, about $10/mo)')
     expect(text).toContain('18 of 60 in use')
     expect(text).toContain('Fix the 1 error first')
@@ -76,6 +77,14 @@ describe('DatabaseHealthPane', () => {
     expect(databaseState({ projectRef: 'r', health: HEALTH })).toEqual({ state: 'blocks', words: '1 error, 134 warnings, 330 suggestions' })
     expect(databaseState({ projectRef: null, reason: 'no_project_ref' })).toEqual({ state: 'not_checked', words: 'No Supabase project is linked' })
     expect(databaseState(null).state).toBe('not_checked')
+    expect(databaseState({ projectRef: 'r', sharedWith: ['Garden log', 'Night bus'], health: HEALTH }).words).toBe('1 error, 134 warnings, 330 suggestions. Shared with 2 other apps')
+  })
+
+  it('says it when nobody knows whether the database is shared', () => {
+    render({ projectRef: 'r', sharedWith: null, health: HEALTH })
+    expect(container.querySelector('[data-testid="database-shared"]')?.textContent).toContain('could not read')
+    render({ projectRef: 'r', sharedWith: [], health: HEALTH })
+    expect(container.querySelector('[data-testid="database-shared"]')).toBeNull()
   })
 
   it('says when the stats could not be read, instead of hiding them', () => {
