@@ -199,7 +199,8 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
           <h3 className="section-title">Your code on GitHub</h3>
           <HelpNote className="mt-0.5">
             Mushi Mushi reads the repository to explain bugs and opens each fix as a draft pull request you review.
-            You choose which repositories it can see.
+            You choose which repositories it can see. Your tests run on a pull request before a person has read it, so keep
+            passwords and keys out of workflows that run on branches and pull requests, or put them behind a required approval.
           </HelpNote>
         </div>
         {accessMissing && phase.kind !== 'picking' && phase.kind !== 'saving' ? (

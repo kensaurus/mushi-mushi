@@ -197,6 +197,23 @@ function listOf(paths: string[], max = 3): string {
   return paths.length > max ? `${shown} and ${paths.length - max} more` : shown
 }
 
+/**
+ * The changes that run code by themselves or change how the checks run: CI, test-runner setup, git
+ * hooks and install scripts, check settings, lockfiles. A pull request's checks run before a person
+ * has read it, so these are also asked before a fix is pushed (fix-upload-guard.ts). Each entry
+ * starts with "changes".
+ */
+export function setupProblems(a: DiffAnalysis, opts: { allowLockfiles?: boolean; lockfileReason?: string | null } = {}): string[] {
+  const problems: string[] = []
+  if (a.ciConfigTouched.length > 0) problems.push(`changes CI config ${listOf(a.ciConfigTouched)}`)
+  // Older stored analyses have no harnessTouched.
+  if ((a.harnessTouched ?? []).length > 0) problems.push(`changes how tests run (${listOf(a.harnessTouched)})`)
+  if ((a.hooksTouched ?? []).length > 0) problems.push(`changes git hooks or install scripts (${listOf(a.hooksTouched)})`)
+  if ((a.checkConfigTouched ?? []).length > 0) problems.push(`changes lint, type-check or baseline config (${listOf(a.checkConfigTouched ?? [])})`)
+  if (a.lockfilesTouched.length > 0 && !opts.allowLockfiles) problems.push(opts.lockfileReason ?? `changes lockfile ${listOf(a.lockfilesTouched)}`)
+  return problems
+}
+
 export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean; lockfileReason?: string | null } = {}): VerifyGate {
   const problems: string[] = []
   if (!a.complete) problems.push('GitHub listed only part of the changed files')
@@ -207,12 +224,7 @@ export function protectedGate(a: DiffAnalysis, opts: { allowLockfiles?: boolean;
     const markers = [...new Set(a.markersAdded.map((m) => m.marker))]
     problems.push(`adds ${markers.join(', ')}`)
   }
-  if (a.ciConfigTouched.length > 0) problems.push(`changes CI config ${listOf(a.ciConfigTouched)}`)
-  // Older stored analyses have no harnessTouched.
-  if ((a.harnessTouched ?? []).length > 0) problems.push(`changes how tests run (${listOf(a.harnessTouched)})`)
-  if ((a.hooksTouched ?? []).length > 0) problems.push(`changes git hooks or install scripts (${listOf(a.hooksTouched)})`)
-  if ((a.checkConfigTouched ?? []).length > 0) problems.push(`changes lint, type-check or baseline config (${listOf(a.checkConfigTouched ?? [])})`)
-  if (a.lockfilesTouched.length > 0 && !opts.allowLockfiles) problems.push(opts.lockfileReason ?? `changes lockfile ${listOf(a.lockfilesTouched)}`)
+  problems.push(...setupProblems(a, opts))
   if (a.snapshotLines > SNAPSHOT_LINE_LIMIT) problems.push(`updates ${a.snapshotLines} snapshot lines (limit ${SNAPSHOT_LINE_LIMIT})`)
   if (a.protectedTouched.length > 0) problems.push(`touches protected path ${listOf([...new Set(a.protectedTouched.map((p) => p.file))])}`)
 
