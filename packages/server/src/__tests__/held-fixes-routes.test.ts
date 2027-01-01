@@ -89,7 +89,7 @@ beforeEach(() => {
     fix_regressions: [],
     fix_events: [],
     audit_logs: [],
-    reports: [{ id: R1, project_id: P, summary: 'Sign-in loops back to the login page', description: null, status: 'fixed', reopened_at: null, regressed_at: null }],
+    reports: [{ id: R1, project_id: P, title: 'Sign-in loops back to the login page', summary: 'redirectTo is dropped after the callback', description: null, status: 'fixed', reopened_at: null, regressed_at: null }],
   } as never, {
     autoId: true,
     rpc: (fn, args) => {

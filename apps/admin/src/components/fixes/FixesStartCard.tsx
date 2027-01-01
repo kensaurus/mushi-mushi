@@ -70,7 +70,7 @@ export function FixesStartCard({
           <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-fg-secondary">
             <span>Connect the GitHub repository your app&apos;s code lives in.</span>
             <HelpNote>
-              Mushi Mushi then writes the change and opens it as a pull request for you to review. Nothing goes live without you.
+              Mushi Mushi then writes the change and opens it as a pull request for you to review. Your app changes only when it is merged.
             </HelpNote>
           </div>
           <Btn kind="open" size="sm" variant="ghost" to="/connect#connect-github" className="mt-2">

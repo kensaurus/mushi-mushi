@@ -111,6 +111,7 @@ import { liveRevertGithub } from '../../_shared/revert-prs-github.ts';
 import { EXPIRABLE_STATUSES, EXPIRED_CLOSED_REASON } from '../../_shared/stuck-causes.ts';
 import { expireReports, readReportHistory, unexpireReports } from '../../_shared/report-expiry.ts';
 import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts';
+import { reportTitle } from '../../_shared/report-display-title.ts';
 import { OPEN_REPORT_STATUSES, REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts';
@@ -553,7 +554,7 @@ async function readLocalInfra(db: Db, projectIds: string[], now: Date) {
       inChunks<{ id: string; name: string }>([...new Set(claims.map((x) => x.lane_id))], (ids) => db.from('work_lanes').select('id, name').in('id', ids) as never),
     ]);
     const queuedIds = new Set(queued.map((q) => q.report_id));
-    const open = new Map(reports.filter((r) => !['fixed', 'verified', 'dismissed'].includes(r.status)).map((r) => [r.id, r.summary ?? r.title ?? `Report ${r.id.slice(0, 8)}`]));
+    const open = new Map(reports.filter((r) => !['fixed', 'verified', 'dismissed'].includes(r.status)).map((r) => [r.id, reportTitle(r) ?? `Report ${r.id.slice(0, 8)}`]));
     // The newest claim per report only, and only when nothing took the report after it.
     const newest = new Map<string, string>();
     for (const l of later) if ((newest.get(l.report_id) ?? '') < l.claimed_at) newest.set(l.report_id, l.claimed_at);
@@ -635,7 +636,7 @@ async function readOpenReverts(db: Db, projectIds: string[]): Promise<OpenRevert
         revert_pr_url: url,
         created_at: first.created_at,
         report_id: fix?.report_id ?? null,
-        fix_title: report?.title ?? report?.summary ?? fix?.summary ?? null,
+        fix_title: reportTitle(report) ?? fix?.summary ?? null,
         fix_pr_number: fix?.pr_number ?? null,
       };
     });

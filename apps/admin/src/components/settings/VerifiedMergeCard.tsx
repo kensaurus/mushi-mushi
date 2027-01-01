@@ -318,7 +318,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
             <p className="text-xs text-fg-secondary">
               {draft.verified_auto_merge
                 ? `On: up to ${draft.verified_auto_merge_daily_limit || '…'} merges a day for this app.`
-                : 'Off: nothing merges without you.'}
+                : 'Off: verified merge merges nothing.'}
             </p>
           }
           action={

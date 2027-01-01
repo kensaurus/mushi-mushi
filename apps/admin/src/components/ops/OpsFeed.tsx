@@ -19,6 +19,8 @@ import {
   SEVERITY_META,
   agoText,
   arrangeFeed,
+  isLevel,
+  saysNothing,
   categoryCount,
   eventMark,
   formatMoney,
@@ -42,9 +44,6 @@ import { IconChevronDown } from '../icons'
 import { OpsAppIcon } from './OpsCoverage'
 import { OpsEventMark } from './OpsMarks'
 import { consoleDate } from '../../lib/format'
-
-/** Alarms stored before 2027-01-01 say "Environment: not set", which nobody can set here (the server leaves it out now). */
-const saysNothing = (f: OpsEvent['facts'][number]): boolean => f.label === 'Environment' && f.value === 'not set'
 
 /** "Store: Over the air" -> label + value; a fact without a short label stays whole. */
 function factParts(f: string): { label: string | null; value: string } {
@@ -122,7 +121,7 @@ function EventRow({
   const body = repeatsParent || /^\s*in\s*\/?\s*$/i.test(rawBody.text ?? '') ? { ...rawBody, text: '' } : rawBody
   // Under a "1 warning" heading a "Level: error" fact classified the row a second, different way
   // (round 3): the heading's severity is the one shown; the source's level stays on hover.
-  const levelFact = e.facts.find((f) => /^level$/i.test(f.label))
+  const levelFact = e.facts.find(isLevel)
   // Two incidents with one title read as one unless the open card says the last one ended.
   const again = lastEndedAt ? `A new incident: the last one ended ${agoText(lastEndedAt, now)}` : null
   // A code sent as a value ("Feature: receipt_read") reads as words (scorecard C2).

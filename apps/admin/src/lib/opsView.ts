@@ -264,13 +264,21 @@ export interface ArrangedFeed {
   items: FeedItem[]
 }
 
+type OpsFact = OpsEvent['facts'][number]
+
+/** Said by the heading of a list by severity, so its rows leave it out. */
+export const isLevel = (f: OpsFact): boolean => /^level$/i.test(f.label)
+
+/** Alarms stored before 2027-01-01 say "Environment: not set", which nobody can set here (the server leaves it out now). */
+export const saysNothing = (f: OpsFact): boolean => f.label === 'Environment' && f.value === 'not set'
+
 /**
- * What a person reads of an alarm with no follow-up. REGRESSION (2027-01-01): Sentry splits one error into several
+ * What a person reads of an alarm with no follow-up, its facts too. REGRESSION (2027-01-01): Sentry splits one error into several
  * issues, so Alarms had the same row up to seven times.
  */
 function sameWords(t: ThreadView): string | null {
   const e = t.event
-  return t.replies.length > 0 ? null : JSON.stringify([e.project_id, e.kind, e.severity, e.title, e.body ?? ''])
+  return t.replies.length > 0 ? null : JSON.stringify([e.project_id, e.kind, e.severity, e.title, e.body ?? '', e.facts.filter((f) => !isLevel(f) && !saysNothing(f)).map((f) => [f.label, f.value])])
 }
 
 const CATEGORY_NOUN: Record<OpsCategory, [string, string]> = {

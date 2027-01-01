@@ -145,7 +145,7 @@ describe('VerifiedMergeCard', () => {
     expect(state.paths).toContain('/v1/admin/projects/p1/verify-settings')
     expect(state.paths).toContain('/v1/admin/ci/overview?project_id=p1&days=7')
     expect(toggle().getAttribute('aria-checked')).toBe('false')
-    expect(host.textContent).toContain('Off: nothing merges without you.')
+    expect(host.textContent).toContain('Off: verified merge merges nothing.')
     expect(host.textContent).toContain('only when every check passes on its latest commit')
     expect(button('Save changes')).toBeUndefined()
 

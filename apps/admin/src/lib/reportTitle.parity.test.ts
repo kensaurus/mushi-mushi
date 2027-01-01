@@ -43,14 +43,43 @@ describe("a bug's title", () => {
 
   it('is picked in one place on each side', () => {
     const root = resolve(__dirname, '../../../..')
-    const picks = /\btitle\s*(?:\?\?|\|\|)\s*[\w.?!]*\bsummary\b/
-    // These compare rows, or show the whole text on hover: they name nothing.
-    const notATitle = ['reportDisplayRows.ts', 'ReportRowView.tsx', 'fixFirst.ts', 'SignalsList.tsx']
-    const found = ['apps/admin/src/components', 'apps/admin/src/lib', 'apps/admin/src/pages'].flatMap((dir) =>
+    // `title ?? summary`, and the other way round or without the title: the fault of 2027-01-01.
+    const then = String.raw`\b(?:\?\.trim\(\))?\s*(?:\?\?|\|\|)\s*[\w.?!]*\b`
+    const picks = new RegExp(String.raw`\btitle${then}summary\b|\bsummary${then}(?:title|description)\b`)
+    // Each of these names no bug on a console page beside Bugs and Fixes, or says why it is apart.
+    const apart: Record<string, string> = {
+      // Console
+      'components/reports/reportDisplayRows.ts': 'compares rows',
+      'lib/fixFirst.ts': 'compares rows',
+      'components/reports/ReportRowView.tsx': 'the whole text, on hover',
+      'components/reports/SignalsList.tsx': "a click's own words, and the key of a group",
+      'lib/bugGroups.ts': 'the key of a group',
+      'components/report-detail/BeforeAfterCard.tsx': 'what was wrong, as a text',
+      'components/report-detail/fixPrompt.ts': 'a text for a coding agent',
+      // Server
+      '_shared/report-display-title.ts': 'the rule itself',
+      '_shared/notifications.ts': 'messages to reporters',
+      '_shared/reporter-copy.ts': "messages to reporters: their own words first",
+      '_shared/release-body.ts': 'release notes',
+      'release-builder/index.ts': 'release notes',
+      '_shared/ops-commands.ts': 'Slack',
+      '_shared/slack.ts': 'Slack',
+      '_shared/slack-reporter-reply.ts': 'Slack',
+      'api/routes/slack-events-core.ts': 'Slack',
+      'api/routes/ops-sweep.ts': 'Slack',
+      '_shared/report-groups.ts': 'the stored name of a group',
+      'api/routes/graph-query.ts': 'the name of a group on the map',
+      'api/routes/ai-scan.ts': "a finding's own title",
+      'api/routes/dashboard.ts': 'summaries; Home names bugs by the fix queue',
+      'fix-verifier/index.ts': 'a text on the pull request',
+      'mcp/index.ts': 'a text for a coding agent',
+    }
+    const files = (dir: string) =>
       readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })
-        .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !notATitle.some((n) => f.endsWith(n)))
-        .filter((f) => picks.test(readFileSync(join(root, dir, f), 'utf8'))),
-    )
-    expect(found).toEqual([])
+        .map((f) => f.replaceAll('\\', '/'))
+        .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.includes('node_modules/'))
+        .filter((f) => picks.test(readFileSync(join(root, dir, f), 'utf8')))
+    const found = [...files('apps/admin/src'), ...files('packages/server/supabase/functions')]
+    expect(found.filter((f) => !(f in apart))).toEqual([])
   })
 })
