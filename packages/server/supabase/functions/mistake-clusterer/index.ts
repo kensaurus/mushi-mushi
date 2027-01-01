@@ -36,6 +36,7 @@ import { recordLlmUsage } from '../_shared/llm-usage.ts'
 import { LlmFailoverError, withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
 import { isLlmBudgetExceeded } from '../_shared/llm-account-state.ts'
 import { isQuotaMessage } from '../_shared/llm-quota.ts'
+import { addToCluster, cosineDistance } from '../_shared/cluster-membership.ts'
 import { clipAtWord } from '../_shared/text-clip.ts'
 import { wholeSentences } from '../_shared/whole-sentences.ts'
 
@@ -98,28 +99,11 @@ interface UnclusteredRow {
   severity: string | null
 }
 
-/** Running centroid update: avg = avg + (new - avg) / n */
-function updateCentroid(currentCentroid: number[], newVector: number[], newSize: number): number[] {
-  return currentCentroid.map((v, i) => v + (newVector[i] - v) / newSize)
-}
-
 /** Parse a string like "[0.1,0.2,...]" into number[] */
 function parseVector(raw: unknown): number[] {
   if (typeof raw === 'string') return JSON.parse(raw)
   if (Array.isArray(raw)) return raw as number[]
   throw new Error(`Cannot parse vector from ${typeof raw}`)
-}
-
-/** Compute cosine distance (1 - cosine similarity) between two equal-length vectors */
-function cosineDistance(a: number[], b: number[]): number {
-  let dot = 0, normA = 0, normB = 0
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i]
-    normA += a[i] * a[i]
-    normB += b[i] * b[i]
-  }
-  if (normA === 0 || normB === 0) return 1
-  return 1 - dot / (Math.sqrt(normA) * Math.sqrt(normB))
 }
 
 Deno.serve(
@@ -177,34 +161,22 @@ Deno.serve(
       }
 
       if (bestClusterId && bestDistance <= ASSIGN_DISTANCE) {
-        // Assign to existing cluster
         const cluster = clusters!.find((c) => c.id === bestClusterId)!
-        const newSize = (cluster.cluster_size as number) + 1
-        const newCentroid = updateCentroid(
-          parseVector(cluster.centroid),
+        const problem = await addToCluster(db, {
+          clusterId: bestClusterId,
+          centroid: parseVector(cluster.centroid),
+          reportId,
           embedding,
-          newSize,
-        )
-        const distribution = (cluster.severity_distribution as Record<string, number>) ?? {}
-        distribution[severity] = (distribution[severity] ?? 0) + 1
-
-        await Promise.all([
-          db.from('mistake_clusters').update({
-            centroid: JSON.stringify(newCentroid),
-            cluster_size: newSize,
-            severity_distribution: distribution,
-            last_seen_at: new Date().toISOString(),
-          }).eq('id', bestClusterId),
-          db.from('report_cluster_membership').insert({
-            report_id: reportId,
-            cluster_id: bestClusterId,
-            distance: bestDistance,
-          }),
-        ])
+          distance: bestDistance,
+        })
+        if (problem) {
+          log.error('could not add a report to its cluster', { scope: 'mistake-clusterer', clusterId: bestClusterId, reportId, err: problem })
+          continue
+        }
         assigned++
       } else {
         // Create new candidate cluster
-        const { data: newCluster } = await db
+        const { data: newCluster, error: createError } = await db
           .from('mistake_clusters')
           .insert({
             project_id: projectId,
@@ -216,14 +188,15 @@ Deno.serve(
           .select('id')
           .single()
 
-        if (newCluster) {
-          await db.from('report_cluster_membership').insert({
-            report_id: reportId,
-            cluster_id: newCluster.id,
-            distance: 0,
-          })
-          created++
+        // Left without its report, the cluster gets it on the next run: nothing is nearer.
+        const problem = newCluster
+          ? await addToCluster(db, { clusterId: newCluster.id, centroid: embedding, reportId, embedding, distance: 0 })
+          : createError?.message ?? 'no row came back'
+        if (problem) {
+          log.error('could not start a cluster', { scope: 'mistake-clusterer', projectId, reportId, err: problem })
+          continue
         }
+        created++
       }
     }
 
@@ -255,9 +228,10 @@ Deno.serve(
           .order('distance', { ascending: true })
           .limit(JUDGE_TOP_K)
 
-        if (!members?.length) continue
+        // The rows decide, not the stored count: one report is no pattern to learn from.
+        if ((members?.length ?? 0) < MIN_CLUSTER_SIZE) continue
 
-        const prompt = buildClusterPrompt(reportsForModel(members).map((m) => m.reports as ClusterReport))
+        const prompt = buildClusterPrompt(reportsForModel(members!).map((m) => m.reports as ClusterReport))
 
         try {
           // The project's own keys first, then the platform keys through the

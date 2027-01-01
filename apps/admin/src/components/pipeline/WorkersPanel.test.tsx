@@ -654,6 +654,8 @@ describe('every worker flag kind renders loud, with its label, title and fix (AD
 
   it("an ending key's problem names the date in the reader's time zone, on the tab and above the Pipeline tabs", async () => {
     vi.stubEnv('TZ', 'Asia/Tokyo')
+    // The key ends in another year than "today", so the date names its year.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T00:00:00Z') })
     try {
       const ending: WorkerFlag = { ...base, id: 'key_ending:h1', kind: 'key_ending', severity: 'warn', hostname: 'alienware', title: 'The worker key of alienware ends on 3 January 2027, 18:38 UTC', sinceSec: null, endsAt: '2027-01-03T18:38:00Z', actions: [] }
       await render(createElement(WorkerFlagsStrip, { flags: [ending], workersHref: '/pipeline?tab=workers' }))
@@ -662,6 +664,7 @@ describe('every worker flag kind renders loud, with its label, title and fix (AD
       await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
       expect(q('worker-flag-key_ending')!.textContent).toContain('Access of alienware ended on 4 Jan 2027 03:38')
     } finally {
+      vi.useRealTimers()
       vi.unstubAllEnvs()
     }
   })

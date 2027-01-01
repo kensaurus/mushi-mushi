@@ -1,13 +1,17 @@
 /**
  * FILE: packages/server/supabase/functions/qa-story-runner/page-reader.ts
- * PURPOSE: When the Firecrawl account has no credits (firecrawl-credits.ts), a story that only
- *          loads a page and checks its text still runs. Jina Reader (r.jina.ai, no key, about 20
+ * PURPOSE: When the Firecrawl account has no credits (firecrawl-credits.ts) or the app has no
+ *          Firecrawl key, a story that only loads a page and checks its text still runs. Jina Reader (r.jina.ai, no key, about 20
  *          requests a minute) renders the page in a browser and returns it as markdown, and the
  *          story's own text checks score it.
  *
  *          Only for the hosted operator's own apps (owner, 2026-12-14): a tenant never agreed to
  *          another processor reading its pages. A story with page actions (click, type…) needs a
- *          real browser and stays a quiet no-credits skip.
+ *          real browser and stays a quiet skip.
+ *
+ *          Two rules keep an answer honest. The reader keeps copies of pages, so each read asks for
+ *          a fresh one: an old copy would hide a page that broke. And one missing text is read
+ *          again before the story counts as failed, so a slow page raises no alarm.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -54,13 +58,29 @@ export interface ReaderResult {
   evidence: []
 }
 
-const VIA = 'read through Jina Reader while Firecrawl has no credits'
+const VIA = 'read through Jina Reader, without Firecrawl'
 
-/** Load `targetUrl` through Jina Reader and score the story's text checks against it. */
+/** How long to wait before the second read of a page that missed a text. */
+const SECOND_READ_AFTER_MS = 5_000
+
+/** Read `targetUrl` and score the story's text checks; a failed read is done once more. */
 export async function runPageReader(
   story: { name: string; script: string | null; prompt: string | null },
   targetUrl: string,
   fetchImpl: typeof fetch = fetch,
+  secondReadAfterMs: number = SECOND_READ_AFTER_MS,
+): Promise<ReaderResult> {
+  const first = await readOnce(story, targetUrl, fetchImpl)
+  if (first.status !== 'failed') return first
+  await new Promise((done) => setTimeout(done, secondReadAfterMs))
+  return await readOnce(story, targetUrl, fetchImpl)
+}
+
+/** Load `targetUrl` through Jina Reader and score the story's text checks against it. */
+async function readOnce(
+  story: { name: string; script: string | null; prompt: string | null },
+  targetUrl: string,
+  fetchImpl: typeof fetch,
 ): Promise<ReaderResult> {
   const start = Date.now()
   const unavailable = (why: string): ReaderResult => ({
@@ -75,7 +95,7 @@ export async function runPageReader(
   let res: Response
   try {
     res = await fetchImpl(`https://r.jina.ai/${targetUrl}`, {
-      headers: { 'X-Return-Format': 'markdown', 'X-Timeout': '20', 'User-Agent': 'MushiQARunner/1.0 (reader)' },
+      headers: { 'X-Return-Format': 'markdown', 'X-Timeout': '20', 'X-No-Cache': 'true', 'User-Agent': 'MushiQARunner/1.0 (reader)' },
       signal: AbortSignal.timeout(30_000),
     })
   } catch (err) {

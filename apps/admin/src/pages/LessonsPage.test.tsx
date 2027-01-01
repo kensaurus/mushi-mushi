@@ -107,7 +107,13 @@ describe('LessonsPage recurring patterns', () => {
   it('draws each pattern from its first to its last report on one line, larger with more reports', async () => {
     mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, candidateClusters: 2, readyToPromote: 1, topPriority: 'candidates_ready' }
     mocks.clusters = [cluster('old', 8, { first_seen_at: '2026-09-01T00:00:00Z' }), cluster('young', 1, { suggested_rule: null })]
-    await render('/lessons?tab=clusters')
+    // A date of another year names its year, so "today" stays in the year of these reports.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-01T00:00:00Z') })
+    try {
+      await render('/lessons?tab=clusters')
+    } finally {
+      vi.useRealTimers()
+    }
     const bars = [...host.querySelectorAll('[data-testid="span-bar"]')]
     expect(bars.map((b) => b.getAttribute('aria-label'))).toEqual(['8 reports, from 1 Sep to 20 Oct', '1 report, from 1 Oct to 20 Oct'])
     const size = (b: Element) => parseFloat(b.querySelector<HTMLElement>('[data-end="last"]')!.style.width)
