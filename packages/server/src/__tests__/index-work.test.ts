@@ -100,6 +100,16 @@ describe('planIndexSwap', () => {
     expect(planIndexSwap({ files, state, framePaths: ['src/frame.test.ts'], planCap: 3 })).toEqual([])
   })
 
+  it('a file that always fails keeps one place empty and pushes nothing more out', () => {
+    const files = ['src/a.test.ts', 'src/b.test.ts', 'src/broken.ts'].map((p) => file(p))
+    const state = at(['src/a.test.ts', 'src/b.test.ts'])
+    expect(planIndexSwap({ files, state, framePaths: [], planCap: 2 })).toEqual(['src/a.test.ts'])
+    state.delete('src/a.test.ts')
+    state.set('src/broken.ts', held({ live: false, parts: null, failedAt: '2026-12-20T08:00:00Z' }))
+    expect(planIndexSwap({ files, state, framePaths: [], planCap: 2 })).toEqual([])
+    expect(paths(planIndexWork({ files, state, framePaths: [], planCap: 2 }))).toEqual(['src/broken.ts'])
+  })
+
   it('a file that cannot be read pushes nothing out', () => {
     const files = ['src/a.test.ts', 'src/broken.ts'].map((p) => file(p))
     const state = at(['src/a.test.ts'])

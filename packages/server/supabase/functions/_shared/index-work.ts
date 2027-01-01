@@ -38,10 +38,12 @@ export function isCurrent(file: TreeFile, held: IndexedFile | undefined): boolea
 /**
  * Every eligible file the index has to read, in this order:
  *   1. files named by stack frames of open reports (also past the plan's limit);
- *   2. changed files, then new ones while the plan has room;
+ *   2. changed files, then new code while the plan has room;
  *   3. files whose blob id was never recorded, oldest first;
  *   4. files whose last attempt failed, longest ago first, so one that always
- *      fails never blocks the rest.
+ *      fails never blocks the rest;
+ *   5. new tests, docs and scripts. Last, or they would take back the place that
+ *      planIndexSwap made for new code whose first read failed.
  * Files over the plan's limit are not work: they stay out.
  */
 export function planIndexWork(input: {
@@ -84,7 +86,8 @@ export function planIndexWork(input: {
     out.push(f)
   }
   out.push(...ordered(changed))
-  for (const f of [...ordered(fresh), ...unrecorded, ...failed]) {
+  const isCode = (p: string) => sweepTier(p) < 3
+  for (const f of [...ordered(fresh.filter(isCode)), ...unrecorded, ...failed, ...ordered(fresh.filter((p) => !isCode(p)))]) {
     if (isNew(f.path)) {
       if (room <= 0) continue
       room--

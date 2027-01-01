@@ -214,6 +214,19 @@ describe('the sweep', () => {
     expect(livePaths()).toEqual(['src/a.ts', 'src/b.test.ts', 'src/new.ts'])
   })
 
+  it('new code whose first read failed still gets the place that was made for it', async () => {
+    plan.cap = 2
+    const files = github['acme/app']!.files = { 'src/a.ts': code('a'), 'src/a.test.ts': code('aTest') } as Record<string, string>
+    await sweep()
+    files['src/new.ts'] = code('fresh')
+    h.state.failEmbed = true
+    await sweep()
+    h.state.failEmbed = false
+    await sweep()
+    await sweep()
+    expect(livePaths()).toEqual(['src/a.ts', 'src/new.ts'])
+  })
+
   it('a failed embedder keeps the commit where it is', async () => {
     await sweep()
     github['acme/app']!.head = 'head-2'

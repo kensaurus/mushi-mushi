@@ -26,7 +26,7 @@ export interface CodeContext {
 }
 
 /** What the search looks for. */
-export interface CodeQuery {
+interface CodeQuery {
   symptom?: string
   action?: string
   component?: string
