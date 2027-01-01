@@ -1,5 +1,23 @@
 # mushi-mushi
 
+## 1.53.0
+
+### Minor Changes
+
+- 3468194: `npx mushi-mushi --yes` no longer counts visits in a new app. Nobody is asked in such a run, so it now writes `trackSessions: 'on-demand'` into the code: no visits are sent until you start a recording in the console. The last line of the run says so. An app that already has Mushi Mushi keeps the setting it has.
+
+### Patch Changes
+
+- Updated dependencies [3468194]
+- Updated dependencies [3468194]
+- Updated dependencies [3468194]
+- Updated dependencies [3468194]
+- Updated dependencies [3468194]
+- Updated dependencies [3468194]
+  - @mushi-mushi/cli@0.58.0
+  - @mushi-mushi/core@1.53.0
+  - @mushi-mushi/web@1.53.0
+
 ## 1.52.2
 
 ### Patch Changes
