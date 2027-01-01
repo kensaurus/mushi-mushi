@@ -250,7 +250,7 @@
     width: 0.1875rem;
     background: linear-gradient(var(--menu-step), var(--menu-step-next));
   }
-  /* A bug moved a step: the dot goes the length of this row, to the next number. It is there only while it walks. */
+  /* A bug moved a step: the dot goes the length of this row, to the next number. It is there only while it walks. White: yellow is only what comes first. */
   .menu-walker { display: none; }
   @media (prefers-reduced-motion: no-preference) {
     .menu-walker {
@@ -270,7 +270,7 @@
       aspect-ratio: 1;
       border: 1px solid var(--color-pine-here-fg);
       border-radius: 9999px;
-      background: var(--color-on-pine-warn);
+      background: var(--color-on-pine);
     }
   }
   .nav-more {
