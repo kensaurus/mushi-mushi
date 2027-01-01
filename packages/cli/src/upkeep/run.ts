@@ -138,7 +138,7 @@ export async function openJob(job: UpkeepJob, w: UpkeepWhere): Promise<UpkeepRes
   if (existsSync(p.checkout)) {
     // The same job again: the agent's work so far stays.
     if ((await git(p.checkout, ['rev-parse', 'HEAD'])) !== job.start) {
-      throw new MushiCliError('E_INVALID_INPUT', `${p.checkout} holds another commit than the one this job starts from.`, `Remove it with: mushi upkeep close <job>`)
+      throw new MushiCliError('E_INVALID_INPUT', `${p.checkout} holds another commit than the one this job starts from.`, `Remove it with: npx mushi-mushi upkeep close <job>`)
     }
   } else {
     mkdirSync(join(p.checkout, '..'), { recursive: true })
@@ -163,7 +163,7 @@ export function commitMessage(job: UpkeepJob): string {
 /** Checks the change and makes it one commit on the job's branch. The checkout stays as it is, so a refused change can be corrected. */
 export async function sendJob(job: UpkeepJob, w: UpkeepWhere): Promise<UpkeepResult<{ commit: string; pushed: boolean; numbers: UpkeepNumbers }>> {
   const p = await placeOf(job, w)
-  if (!existsSync(p.checkout)) throw new MushiCliError('E_FILE_NOT_FOUND', 'This job is not open on this machine.', 'Run: mushi upkeep open <job>')
+  if (!existsSync(p.checkout)) throw new MushiCliError('E_FILE_NOT_FOUND', 'This job is not open on this machine.', 'Run: npx mushi-mushi upkeep open <job>')
   const head = await git(p.checkout, ['rev-parse', 'HEAD'])
   if (head !== job.start) {
     return { outcome: 'refused', reason: 'committed_already', problems: [`Something was committed in ${p.checkout}. Upkeep makes the one commit itself.`], detail: `To keep the change and undo the commit, run in that folder: git reset --soft ${job.start}` }

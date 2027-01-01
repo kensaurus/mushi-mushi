@@ -118,7 +118,7 @@ If the token can't read the bill, the card says so and shows how to connect one.
 
 ```bash
 gh auth refresh -s user   # once: a gh login has no billing access by default
-mushi runner bill --push
+npx mushi-mushi runner bill --push
 ```
 
 The bill covers the whole team. In a team with more than one app, the upload needs an [account key](/admin/mcp-auth): a key made for one app is refused.
@@ -187,8 +187,8 @@ From the terminal, run `mushi runner fix --all` to preview and `mushi runner fix
 The page stays empty until GitHub reports a job for this app's repositories, or a machine that runs your tests reports in. On that machine, run:
 
 ```bash
-mushi runner key
-mushi runner hooks install --dir <runner dir>
+npx mushi-mushi runner key
+npx mushi-mushi runner hooks install --dir <runner dir>
 ```
 
 Host health arrives through `mushi runner heartbeat` and the job hooks, as `POST /v1/ingest/runner` with a `runner:write` key only. The setup steps are in [CI runners](/operating/ci-runners).

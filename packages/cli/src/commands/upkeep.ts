@@ -35,11 +35,11 @@ async function jobAt(ref: string, projectId: string | undefined): Promise<{ job:
 const PROJECT = ['--project-id <id>', 'Project ID, for a job given by its number (defaults to the configured project)'] as const
 const over = (s: ServerJob) =>
   s.state === 'awaiting_proof'
-    ? new MushiCliError('E_INVALID_INPUT', `Job ${s.number} has its commit and waits for its proof.`, `Run: mushi upkeep prove ${s.number}`)
-    : new MushiCliError('E_INVALID_INPUT', `Job ${s.number} is over (${s.state.replace(/_/g, ' ')}).`, 'mushi upkeep next gives the next one.')
+    ? new MushiCliError('E_INVALID_INPUT', `Job ${s.number} has its commit and waits for its proof.`, `Run: npx mushi-mushi upkeep prove ${s.number}`)
+    : new MushiCliError('E_INVALID_INPUT', `Job ${s.number} is over (${s.state.replace(/_/g, ' ')}).`, 'npx mushi-mushi upkeep next gives the next one.')
 /** The commit of a job that waits for its proof; said before anything is installed or run. */
 function commitToProve(s: ServerJob, given: string | undefined): string {
-  if (s.state === 'held') throw new MushiCliError('E_INVALID_INPUT', `Job ${s.number} has no commit yet.`, `Send the change first: mushi upkeep send ${s.number}. A job that an agent took with MCP also needs finish_upkeep_job.`)
+  if (s.state === 'held') throw new MushiCliError('E_INVALID_INPUT', `Job ${s.number} has no commit yet.`, `Send the change first: npx mushi-mushi upkeep send ${s.number}. A job that an agent took with MCP also needs finish_upkeep_job.`)
   if (s.state !== 'awaiting_proof' || !s.commit) throw over(s)
   if (given && !s.commit.startsWith(given)) throw new MushiCliError('E_INVALID_INPUT', `Job ${s.number} waits for the proof of ${s.commit.slice(0, 12)}, not of ${given.slice(0, 12)}.`)
   return s.commit
@@ -87,14 +87,14 @@ export function registerUpkeepCommands(program: Command): void {
         render: () => {
           printLine(`${again ? 'You have this job already' : 'Yours'}: job ${number}, until ${heldUntil}.`)
           printLine(`  ${job.item.kind.replace(/_/g, ' ')}: ${[...job.item.names, ...job.item.files].join(', ')}`)
-          printLine(`Next: mushi upkeep open ${number}`)
+          printLine(`Next: npx mushi-mushi upkeep open ${number}`)
         },
       })
     })
 
   upkeep
     .command('give-back <job>')
-    .description('Give back a job you took with `mushi upkeep next`, with the reason')
+    .description('Give back a job you took with `npx mushi-mushi upkeep next`, with the reason')
     .requiredOption('--reason <code>', 'A short code, such as already_gone, for_a_person, still_used or tests_red_before')
     .option('--detail <text>', 'One or two sentences for the person')
     .option('--nothing-to-do', 'The code is right as it is; this is a good answer, not a failure')
@@ -104,7 +104,7 @@ export function registerUpkeepCommands(program: Command): void {
       const { job, server } = await jobAt(ref, o.projectId)
       if (!server) throw new MushiCliError('E_INVALID_INPUT', 'Only a job of the open run can be given back; use its number.')
       const hold = await holdOf(job, { cwd })
-      if (!hold) throw new MushiCliError('E_INVALID_INPUT', `Job ${server.number} was not taken in this clone with mushi upkeep next.`, 'An agent that took it with MCP gives it back with finish_upkeep_job. A person can stop it in the console.')
+      if (!hold) throw new MushiCliError('E_INVALID_INPUT', `Job ${server.number} was not taken in this clone with npx mushi-mushi upkeep next.`, 'An agent that took it with MCP gives it back with finish_upkeep_job. A person can stop it in the console.')
       const said = await giveBack(server, hold, { reason: o.reason, ...(o.detail ? { detail: o.detail } : {}), ...(o.nothingToDo ? { nothingToDo: true } : {}) }, o.projectId)
       printResult(said, { json: o.json, render: () => printLine(said.state === 'nothing_to_do' ? 'Noted: nothing to do. The item rests now.' : 'The job is given back.') })
     })
@@ -118,10 +118,10 @@ export function registerUpkeepCommands(program: Command): void {
       const { job, server } = await jobAt(ref, o.projectId)
       if (server && server.state !== 'held') throw over(server)
       const r = await openJob(job, { cwd, log })
-      show(r, o.json, (r) => [`Folder: ${r.folder}`, '', r.task, `When it is done: mushi upkeep send ${ref}`])
+      show(r, o.json, (r) => [`Folder: ${r.folder}`, '', r.task, `When it is done: npx mushi-mushi upkeep send ${ref}`])
       // Nothing is given back unasked: the person or the agent says so, and the item then rests.
       if (server && r.outcome !== 'ok' && !o.json) {
-        printLine((await holdOf(job, { cwd })) ? `Then: mushi upkeep give-back ${ref} --reason ${r.reason}` : `Then: the MCP tool finish_upkeep_job with the reason ${r.reason}`)
+        printLine((await holdOf(job, { cwd })) ? `Then: npx mushi-mushi upkeep give-back ${ref} --reason ${r.reason}` : `Then: the MCP tool finish_upkeep_job with the reason ${r.reason}`)
       }
     })
 
@@ -145,7 +145,7 @@ export function registerUpkeepCommands(program: Command): void {
         `Inside every limit: ${size(r.numbers)}.`,
         r.pushed ? `Commit ${r.commit} is on origin.` : `Commit ${r.commit} is in this clone; it has no origin to send it to.`,
         ...(server ? ['Next: give this commit with the MCP tool finish_upkeep_job.'] : []),
-        `${server ? 'Then' : 'Next'}, here or on another machine: mushi upkeep prove ${ref} ${r.commit}`,
+        `${server ? 'Then' : 'Next'}, here or on another machine: npx mushi-mushi upkeep prove ${ref} ${r.commit}`,
       ])
     })
 

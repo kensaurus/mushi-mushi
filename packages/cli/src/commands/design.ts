@@ -40,7 +40,7 @@ interface FindingsDispatch {
 
 /** Plain lines for what a findings dispatch did. */
 function renderFindingsDispatch(r: FindingsDispatch): string[] {
-  if (r.action === 'no_scan') return ['No finished design scan yet. Run one first (mushi recipe check --push, or the console).']
+  if (r.action === 'no_scan') return ['No finished design scan yet. Run one first (npx mushi-mushi recipe check --push, or the console).']
   if (r.action === 'budget_reached') return [`Nothing sent: ${r.reason ?? "the app's auto-fix limits are reached for today"}`]
   const sent = r.sent ?? []
   const lines = sent.length === 0
@@ -54,7 +54,7 @@ function renderFindingsDispatch(r: FindingsDispatch): string[] {
 function renderSettings(s: DesignSettings): string[] {
   const lines = [
     `Threshold: ${s.threshold} (the actions below fire when the design score is above it)`,
-    `  Fail CI:  ${s.failCi ? 'on' : 'off'} (mushi recipe check --push exits non-zero above it)`,
+    `  Fail CI:  ${s.failCi ? 'on' : 'off'} (npx mushi-mushi recipe check --push exits non-zero above it)`,
     `  Auto-fix: ${s.autofix ? 'on' : 'off'}${s.autofix && !s.autofixEnabled ? ' (does nothing: the project auto-fix switch is off)' : ''}`,
   ]
   if (!s.canEdit) lines.push('Read-only: only project owners and admins change these.')

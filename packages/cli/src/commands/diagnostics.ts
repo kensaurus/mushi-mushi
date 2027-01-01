@@ -67,8 +67,8 @@ Folders named node_modules, .git, dist, build, .next, .turbo and coverage are
 skipped, unless the path you name is one of them or lies inside one.
 
 Examples:
-  mushi index ./src
-  mushi index ./src --language ts --dry-run`)
+  npx mushi-mushi index ./src
+  npx mushi-mushi index ./src --language ts --dry-run`)
   .action(async (path: string, opts: { language?: string; dryRun?: boolean; json?: boolean }) => {
     const config = requireConfig({ needsProject: true })
 
@@ -175,8 +175,8 @@ sourcemaps
   .option('--silent', 'Suppress progress output')
   .addHelpText('after', `
 Examples:
-  mushi sourcemaps upload --release 1.0.0
-  mushi sourcemaps upload --release $(git rev-parse --short HEAD) --dir ./dist
+  npx mushi-mushi sourcemaps upload --release 1.0.0
+  npx mushi-mushi sourcemaps upload --release $(git rev-parse --short HEAD) --dir ./dist
 
 Sends each file's path and release, its hash and size (and its Debug ID with
 --inject), never its content.

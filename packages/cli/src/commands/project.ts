@@ -15,6 +15,7 @@ import {
   startDeviceAuth,
   waitForCliToken,
 } from '../device-auth.js';
+import { isUnreachable } from '../errors.js';
 import { printAuthBanner, printAuthApproved, printAuthFailed } from '../auth-ui.js';
 import { writeProjectBootstrapFiles, type ProjectBootstrapFilesResult } from '../project-bootstrap.js';
 import { mintWizardKeys, planCliConfigUpdate, type WizardMintResult, type WizardMintTarget } from '../init.js';
@@ -70,7 +71,7 @@ Typical first-time flow:
   npx mushi-mushi project create
   # Browser opens → click Approve → pick or create a project
   # CLI writes .env.local and .cursor/mcp.json
-  # mushi whoami to confirm`)
+  # npx mushi-mushi whoami to confirm`)
   .action(async (opts: { name?: string; browser?: boolean; endpoint?: string }) => {
     // Honor a previously-saved self-hosted endpoint (`mushi config endpoint …`)
     // so existing users aren't silently redirected to Mushi Cloud. Precedence:
@@ -91,8 +92,12 @@ Typical first-time flow:
     try {
       session = await startDeviceAuth(endpoint, ensureClientId())
     } catch (err) {
+      if (isUnreachable(err)) {
+        printErrText(`\nerror: ${err.message}\n`)
+        process.exit(1)
+      }
       printErrText(`\nerror: Could not start browser sign-in: ${err instanceof Error ? err.message : String(err)}\n`)
-      printErrText('  Fallback: mushi login --api-key <key> --project-id <uuid>\n')
+      printErrText('  Fallback: npx mushi-mushi login --api-key <key> --project-id <uuid>\n')
       process.exit(1)
     }
 
@@ -159,7 +164,7 @@ Typical first-time flow:
     }
     if (minted.createdName) printLine(`  ✓ Created project "${minted.createdName}"`)
     if (minted.cliKeyError) {
-      printLine(`  WARN  The key for your editor and this CLI could not be made (${minted.cliKeyError}). Run: mushi login --project-id ${minted.projectId}`)
+      printLine(`  WARN  The key for your editor and this CLI could not be made (${minted.cliKeyError}). Run: npx mushi-mushi login --project-id ${minted.projectId}`)
     }
 
     // ── Step 4: persist config + write project files ─────────────────────────
@@ -176,7 +181,7 @@ Typical first-time flow:
 
     printLine('')
     printLine('  Done! Restart Cursor and ask: "list mushi tools"')
-    printLine('  Run `mushi whoami` to verify the connection.')
+    printLine('  Run `npx mushi-mushi whoami` to verify the connection.')
     printLine('')
   })
 

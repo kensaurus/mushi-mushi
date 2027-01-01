@@ -100,6 +100,16 @@ export class MushiCliError extends Error {
   }
 }
 
+/** No answer from the server at all: no connection, or it took too long. The same words wherever a sign-in or the setup meets it. */
+export function unreachable(cause?: unknown): MushiCliError {
+  return new MushiCliError('E_NETWORK', 'Could not reach Mushi Mushi. Check your connection and run the same command again.', undefined, cause)
+}
+
+/** True for the error `unreachable` makes: its text already says what to do. */
+export function isUnreachable(err: unknown): err is MushiCliError {
+  return err instanceof MushiCliError && err.code === 'E_NETWORK'
+}
+
 /**
  * Print a `MushiCliError` to stderr in the canonical format and exit
  * with the matched POSIX code. Plain strings or unknown errors are

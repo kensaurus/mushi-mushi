@@ -179,7 +179,7 @@ function readRunnerKeyForHeartbeat(keyFile: string | undefined): string {
   throw new MushiCliError(
     'E_AUTH_MISSING',
     `No runner key (MUSHI_RUNNER_KEY, or a readable ${keyFile ?? RUNNER_KEY_PATH}).`,
-    'create one with `mushi runner key` (it can only report runner health; your CLI key is never used here)',
+    'create one with `npx mushi-mushi runner key` (it can only report runner health; your CLI key is never used here)',
   )
 }
 
@@ -502,15 +502,15 @@ owner must own one of the project's repositories.`)
     .option('--json', 'Machine-readable JSON output')
     .addHelpText('after', `
 The PR is a draft: nothing changes until you review it, mark it ready and merge
-it. After the merge, \`mushi runner fix-status <jobId>\` (or the console's CI
+it. After the merge, \`npx mushi-mushi runner fix-status <jobId>\` (or the console's CI
 page) shows the billed minutes per day saved, measured against the 14 days
 before. Writing a workflow file needs the GitHub App's "Workflows: Read and
 write" permission (or a token with the workflow scope).
 
 Every app at once (one PR per repo, so each repo runs CI once for all its fixes):
-  mushi runner fix --all              preview: the fixes and estimated saving per repo
-  mushi runner fix --all --apply      open them (refused edits are listed, never dropped)
-  mushi runner fix-status --bundle <id>`)
+  npx mushi-mushi runner fix --all              preview: the fixes and estimated saving per repo
+  npx mushi-mushi runner fix --all --apply      open them (refused edits are listed, never dropped)
+  npx mushi-mushi runner fix-status --bundle <id>`)
     .action(async (opts: FixOpts) => {
       const config = requireConfig()
       if (opts.all) return fixAll(config, opts)
@@ -540,7 +540,7 @@ Every app at once (one PR per repo, so each repo runs CI once for all its fixes)
   runner
     .command('fix-status [jobId]')
     .description('CI cost fixes: one by id (its state, its PR, and after the merge the measured saving), a bundle (one PR for several fixes), or the project\'s recent ones')
-    .option('--bundle <id>', "A bundle from `mushi runner fix --all --apply`: its PR and each fix's state")
+    .option('--bundle <id>', "A bundle from `npx mushi-mushi runner fix --all --apply`: its PR and each fix's state")
     .option('--project-id <id>', 'Project ID for the list (defaults to the configured project)')
     .option('--project <id>', 'Same as --project-id')
     .option('--json', 'Machine-readable JSON output')
@@ -575,7 +575,7 @@ Every app at once (one PR per repo, so each repo runs CI once for all its fixes)
         return
       }
       if (result.data.jobs.length === 0) {
-        printLine('No CI cost fixes yet. Open one with: mushi runner fix --repo <owner/repo> --workflow <path> --kind <kind>')
+        printLine('No CI cost fixes yet. Open one with: npx mushi-mushi runner fix --repo <owner/repo> --workflow <path> --kind <kind>')
         return
       }
       for (const job of result.data.jobs) {
@@ -600,7 +600,7 @@ Never sent: file contents, environment values, process arguments, secrets.
 It sends with a runner key (scope runner:write), which can only report runner
 health, never your CLI key. The key is read from MUSHI_RUNNER_KEY, the systemd
 credential "${RUNNER_KEY_CREDENTIAL}", --key-file, or ${RUNNER_KEY_PATH}.
-Create one with \`mushi runner key\`.`)
+Create one with \`npx mushi-mushi runner key\`.`)
     .action(async (opts: { once?: boolean; dryRun?: boolean; keyFile?: string }) => {
       const build = () => {
         try {
@@ -736,7 +736,7 @@ GitHub docs: https://docs.github.com/en/actions/how-tos/manage-runners/self-host
 A runner key can only report runner health. CI jobs on a self-hosted runner can
 read files the runner user can read; if a job steals this key, all it can do is
 send fake numbers. Your CLI key (which can merge pull requests) never goes on a
-runner. Creating one needs a CLI key with mcp:write (mushi login --upgrade-scope).
+runner. Creating one needs a CLI key with mcp:write (npx mushi-mushi login --upgrade-scope).
 ${RUNNER_KEY_PATH} is root-only; the heartbeat timer gets it from systemd.`)
     .action(async (opts: { project?: string; label?: string; out: string }) => {
       const config = requireConfig()

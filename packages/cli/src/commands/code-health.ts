@@ -60,7 +60,7 @@ function renderCodeHealth(data: CodeHealthData): string[] {
     lines.push(`  ${f.severity.toUpperCase().padEnd(5)} ${where}`)
     lines.push(`        ${oneLine(f.message, 110)}  [${f.id}]`)
   }
-  if (data.godFiles.length > 0) lines.push('Explain one: mushi audit explain <finding id>')
+  if (data.godFiles.length > 0) lines.push('Explain one: npx mushi-mushi audit explain <finding id>')
   return lines
 }
 

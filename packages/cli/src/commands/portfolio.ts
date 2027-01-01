@@ -98,7 +98,7 @@ function renderPortfolio(data: PortfolioData): string[] {
     lines.push(`           ${c.openReports} open report(s) · ${radar} · ${sdkLabel(c)} · ${release}`)
     if (c.error) lines.push(`           recipe could not be read: ${oneLine(c.error)}`)
   }
-  lines.push(`Repeated problems: ${data.repeatedGroups} · integration holes: ${data.holes}  (mushi portfolio findings)`)
+  lines.push(`Repeated problems: ${data.repeatedGroups} · integration holes: ${data.holes}  (npx mushi-mushi portfolio findings)`)
   return lines
 }
 
@@ -147,7 +147,7 @@ export function registerPortfolioCommands(program: Command): void {
     .description('Health, open reports, holes, SDK version and last release for each app')
     .option(ORG_HELP, ORG_DESC)
     .option('--page <n>', 'Page of apps (25 per page)', '1')
-    .option('--group <slug>', 'Only the apps in this project group (see `mushi portfolio groups list`)')
+    .option('--group <slug>', 'Only the apps in this project group (see `npx mushi-mushi portfolio groups list`)')
     .option('--json', 'Machine-readable JSON output')
     .action(async (opts: { org?: string; page: string; group?: string; json?: boolean }) => {
       const config = requireConfig()
@@ -211,7 +211,7 @@ export function registerPortfolioCommands(program: Command): void {
         console.log(JSON.stringify(result.data.groups, null, 2))
         return
       }
-      if (result.data.groups.length === 0) printLine('No groups yet. Add one: mushi portfolio groups add "Client work"')
+      if (result.data.groups.length === 0) printLine('No groups yet. Add one: npx mushi-mushi portfolio groups add "Client work"')
       for (const g of result.data.groups) printLine(`${g.slug.padEnd(24)} ${g.name}  (${g.project_ids.length} app${g.project_ids.length === 1 ? '' : 's'})  ${g.id}`)
     })
 

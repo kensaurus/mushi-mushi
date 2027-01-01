@@ -87,7 +87,7 @@ import {
   resolveCloudEndpoint,
   TEST_REPORT_FETCH_TIMEOUT_MS,
 } from './endpoint.js';
-import { MushiCliError } from './errors.js';
+import { MushiCliError, isUnreachable, unreachable } from './errors.js';
 import { checkFreshness } from './freshness.js';
 import { askCountVisits, countsVisits, snippetWith, visitSettingsIn, visitsNote, visitsSetting, type SnippetSetting } from './count-visits.js';
 import { findSdkUse, nextLayoutStep, unusedHint, type LayoutStep } from './sdk-use.js';
@@ -344,7 +344,7 @@ async function runInitAudit(cwd: string): Promise<void> {
   if (result.ready) {
     p.outro('Audit complete — setup looks healthy.');
   } else {
-    p.outro('Audit found issues — each FAIL line above has a → Fix hint. `mushi doctor --fix` applies the safe ones.');
+    p.outro('Audit found issues — each FAIL line above has a → Fix hint. `npx mushi-mushi doctor --fix` applies the safe ones.');
     process.exitCode = 1;
   }
 }
@@ -692,7 +692,9 @@ async function runBrowserSignIn(
   try {
     session = await startDeviceAuth(endpoint, ensureClientId(), preset?.projectId ?? options.projectId);
   } catch (err) {
-    startSpin.stop('Could not start browser sign-in.');
+    startSpin.stop(`Could not start browser sign-in${options.endpoint ? ` at ${endpoint}` : ''}.`);
+    // Without a connection a pasted key cannot be checked either, so there is nothing to ask for.
+    if (isUnreachable(err)) throw err;
     p.log.warn(err instanceof Error ? err.message : String(err));
     return 'not-approved';
   }
@@ -962,13 +964,9 @@ async function verifyCredentials(
   if (!result.ok && (result.error.code === 'NETWORK_ERROR' || result.error.code === 'TIMEOUT')) {
     // A request that never got an answer says nothing about the key; the
     // old message sent people to re-copy a key that was fine.
-    spinner.stop(`Could not reach ${endpoint}.`);
-    p.log.error(result.error.message);
+    spinner.stop(`The key could not be checked${options.endpoint ? ` at ${endpoint}` : ''}.`);
     p.log.warn('Setup did NOT complete: nothing was installed and no env vars were written.');
-    p.log.info(
-      'Check your network, proxy or VPN, or pass --endpoint <url> if you run a self-hosted backend, then re-run `npx mushi-mushi`.',
-    );
-    throw new MushiCliError('E_NETWORK', `Could not reach the Mushi API at ${endpoint} — nothing was changed.`, 'check your connection, then re-run the same command');
+    throw unreachable(result.error.message);
   }
 
   if (!result.ok) {
@@ -2096,7 +2094,7 @@ function warnIfWorkspaceRoot(cwd: string): void {
     `You appear to be at a workspace root (source: ${hint.source}). Mushi will install into the current directory, ` +
       'which has no framework dep. You probably meant one of these sub-packages:\n' +
       `${apps}\n` +
-      'Run `mushi init --cwd <path>` — or re-run the wizard from inside that package.',
+      'Run `npx mushi-mushi init --cwd <path>` — or re-run the wizard from inside that package.',
   );
 }
 

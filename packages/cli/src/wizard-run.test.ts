@@ -183,6 +183,21 @@ describe('a key the server does not accept', () => {
   })
 })
 
+describe('no connection', () => {
+  // Both ways in: the browser sign-in, and a key that was passed in.
+  it.each([['the sign-in', { projectId: undefined, apiKey: undefined }], ['a key', {}]])('%s says so, asks for no key and writes nothing', async (_way, flags) => {
+    vanillaApp()
+    vi.stubGlobal('fetch', async () => { throw new TypeError('fetch failed') })
+    await expect(wizard(flags)).rejects.toMatchObject({
+      code: 'E_NETWORK',
+      message: 'Could not reach Mushi Mushi. Check your connection and run the same command again.',
+      hint: undefined,
+    })
+    expect(existsSync(join(dir, '.env.local'))).toBe(false)
+    expect(h.spawned).toEqual([])
+  })
+})
+
 describe('what goes into the env file', () => {
   it('a project ID with a line break changes nothing: it would add settings of its own', async () => {
     vanillaApp()

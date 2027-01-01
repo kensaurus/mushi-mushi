@@ -93,7 +93,7 @@ Flags (forwarded to the wizard):
 Requires Node.js ${MIN_NODE_MAJOR} or newer.
 
 Docs:    https://kensaur.us/mushi-mushi/docs/
-Console: https://kensaur.us/mushi-mushi/`
+Console: https://mushi.kensaur.us`
 
 /**
  * Parse the wizard flags. A leading `init` token is tolerated (so

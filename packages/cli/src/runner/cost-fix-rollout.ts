@@ -94,7 +94,7 @@ export function renderRolloutPreview(p: RolloutPreview): string[] {
       lines.push(`  ${i.state === 'ready' ? '-' : ' '} ${i.workflowPath} ${i.kind}, ${saving}${state}`)
     }
   }
-  lines.push('', 'Open them with: mushi runner fix --all --apply')
+  lines.push('', 'Open them with: npx mushi-mushi runner fix --all --apply')
   return lines
 }
 
@@ -131,7 +131,7 @@ export function renderBundleResults(results: readonly BundleResult[]): string[] 
   const lines: string[] = []
   for (const r of results) {
     if (r.status === 'queued') {
-      lines.push(`${r.repo}: opening one draft PR with ${plural(r.jobs.length, 'fix', 'fixes')}. Follow it with: mushi runner fix-status --bundle ${r.bundleId}`)
+      lines.push(`${r.repo}: opening one draft PR with ${plural(r.jobs.length, 'fix', 'fixes')}. Follow it with: npx mushi-mushi runner fix-status --bundle ${r.bundleId}`)
     } else if (r.status === 'skipped') {
       lines.push(`${r.repo}: nothing to open.`)
     } else {
@@ -165,7 +165,7 @@ export function renderBundle(b: CostFixBundle): string[] {
         ? `${b.repo}: no pull request. Every fix was refused or is already in the workflow.`
         : b.status === 'failed'
           ? `${b.repo}: the pull request could not be opened.`
-          : `${b.repo}: opening the draft PR. Follow it with: mushi runner fix-status --bundle ${b.id}`
+          : `${b.repo}: opening the draft PR. Follow it with: npx mushi-mushi runner fix-status --bundle ${b.id}`
   const lines = [head]
   for (const j of b.items) lines.push(`  ${j.workflowPath} ${j.kind}: ${itemText(j)}`)
   if (b.measuredUsdPerMonth != null) lines.push(`Measured since the merge: about ${usd(b.measuredUsdPerMonth)} a month saved.`)

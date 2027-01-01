@@ -29,7 +29,7 @@ describe('mushi worker status prints the console\'s worker flags (ADR 0048 amend
       '     stage: commit',
       '     | commit: pnpm exec tsc --noEmit',
       '     -> Stop this run: in the console (Fixes → Progress → Workers), claim 30000001',
-      '     -> Open the report: mushi reports show r1',
+      '     -> Open the report: npx mushi-mushi reports show r1',
       '     -> Find it on the machine: ps -eo pid,etime,args',
       '   ! The Cursor account check timed out on alienware (for 15 min)',
       '     It did not answer in time.',

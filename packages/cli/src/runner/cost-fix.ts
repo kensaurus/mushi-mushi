@@ -60,7 +60,7 @@ export function renderCostFix(job: CostFixJob): string[] {
   switch (job.status) {
     case 'queued':
     case 'running':
-      lines.push(`Opening a draft PR for ${where}. Job ${job.id}.`, `Check it with: mushi runner fix-status ${job.id}`)
+      lines.push(`Opening a draft PR for ${where}. Job ${job.id}.`, `Check it with: npx mushi-mushi runner fix-status ${job.id}`)
       break
     case 'pr_opened':
       lines.push(`Draft PR for ${where}: ${job.prUrl ?? '(link pending)'}`)

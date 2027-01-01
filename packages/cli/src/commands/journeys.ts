@@ -90,7 +90,7 @@ function renderJourneys(data: JourneysData, findings: JourneyFinding[], opts: { 
   if (data.mapScan) {
     lines.push(`Site scan: ${data.mapScan.pageCount} page(s) of ${oneLine(data.mapScan.baseUrl, 80)}, ${fmtDate(data.mapScan.finishedAt ?? data.mapScan.createdAt)}`)
   } else {
-    lines.push('No site scan yet. Run: mushi journeys scan')
+    lines.push('No site scan yet. Run: npx mushi-mushi journeys scan')
   }
   if (data.scan?.status === 'running') lines.push('A scan is running; it usually takes a few minutes.')
   else if (data.scan?.status === 'failed' && data.scan.error) lines.push(`The last scan failed: ${oneLine(data.scan.error, 160)}`)
@@ -130,10 +130,10 @@ export function registerJourneysCommands(program: Command): void {
     .option('--json', 'Machine-readable JSON output (the whole map)')
     .addHelpText('after', `
 Examples:
-  mushi journeys
-  mushi journeys --days 90 --kind dead_end --prompts
-  mushi journeys scan --url https://example.com
-  mushi journeys record --hours 24 --sample 0.1`)
+  npx mushi-mushi journeys
+  npx mushi-mushi journeys --days 90 --kind dead_end --prompts
+  npx mushi-mushi journeys scan --url https://example.com
+  npx mushi-mushi journeys record --hours 24 --sample 0.1`)
     .action(async (opts: { projectId?: string; days: string; kind?: string; prompts?: boolean; json?: boolean }) => {
       if (!DAY_OPTIONS.includes(opts.days)) throw new MushiCliError('E_INVALID_INPUT', '--days must be 7, 30 or 90')
       if (opts.kind && !(JOURNEY_KINDS as readonly string[]).includes(opts.kind)) {
@@ -172,7 +172,7 @@ Examples:
       }
       const s = result.data.scan
       printLine(`Scan started for ${oneLine(s.baseUrl, 100)} [${s.id}].`)
-      printLine('It usually takes a few minutes. Then run: mushi journeys')
+      printLine('It usually takes a few minutes. Then run: npx mushi-mushi journeys')
     })
 
   journeys
@@ -185,8 +185,8 @@ Examples:
     .option('--json', 'Machine-readable JSON output')
     .addHelpText('after', `
 Examples:
-  mushi journeys record --hours 24 --sample 0.1
-  mushi journeys record --stop`)
+  npx mushi-mushi journeys record --hours 24 --sample 0.1
+  npx mushi-mushi journeys record --stop`)
     .action(async (opts: { projectId?: string; hours?: string; sample?: string; stop?: boolean; json?: boolean }) => {
       const body = recordingBody(opts)
       const config = requireConfig()
@@ -207,7 +207,7 @@ Examples:
         return
       }
       printLine(`Recording ${Math.round(r.sampleRate * 100)}% of visitors until ${fmtDate(r.until)}.`)
-      printLine("Only apps whose SDK uses trackSessions: 'on-demand' wait for this window. Read the results with: mushi journeys")
+      printLine("Only apps whose SDK uses trackSessions: 'on-demand' wait for this window. Read the results with: npx mushi-mushi journeys")
     })
 }
 
@@ -218,7 +218,7 @@ const RECORDING_MAX_HOURS = 168
 function recordingBody(opts: { hours?: string; sample?: string; stop?: boolean }): { hours: number; sample_rate?: number } {
   if (opts.stop && opts.hours !== undefined) throw new MushiCliError('E_INVALID_INPUT', 'Pass --hours or --stop, not both.')
   if (!opts.stop && opts.hours === undefined) {
-    throw new MushiCliError('E_INVALID_INPUT', 'Pass --hours <n> to record, or --stop.', 'e.g. mushi journeys record --hours 24 --sample 0.1')
+    throw new MushiCliError('E_INVALID_INPUT', 'Pass --hours <n> to record, or --stop.', 'e.g. npx mushi-mushi journeys record --hours 24 --sample 0.1')
   }
   const hours = opts.stop ? 0 : Number(opts.hours)
   if (!Number.isInteger(hours) || hours < 0 || hours > RECORDING_MAX_HOURS) {

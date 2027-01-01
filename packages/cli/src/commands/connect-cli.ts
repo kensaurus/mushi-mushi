@@ -8,7 +8,7 @@ export function registerConnectCommand(program: Command): void {
   program
     .command('connect')
     .description('Save credentials, merge env vars, wire Cursor MCP, optionally wait for SDK heartbeat')
-    .option('--api-key <key>', 'Mushi API key (mushi_…) saved to the CLI config — or set MUSHI_API_KEY to keep it out of shell history. Default: the key `npx mushi-mushi` or `mushi login` saved')
+    .option('--api-key <key>', 'Mushi API key (mushi_…) saved to the CLI config — or set MUSHI_API_KEY to keep it out of shell history. Default: the key `npx mushi-mushi` or `npx mushi-mushi login` saved')
     .option(
       '--sdk-key <key>',
       'Ingest-only (report:write) key for the SDK env vars — or set MUSHI_SDK_KEY. Default: the key saved for this project, else --api-key if it is ingest-only',
@@ -25,10 +25,10 @@ export function registerConnectCommand(program: Command): void {
     .option('--json', 'Machine-readable output')
     .addHelpText('after', `
 Examples:
-  mushi connect --wait                # after npx mushi-mushi: everything else is saved
-  MUSHI_API_KEY=mushi_xxx mushi connect --project-id <uuid> --endpoint https://<ref>.supabase.co/functions/v1/api --wait
-  mushi connect --api-key mushi_xxx --project-id <uuid> --endpoint <url> --no-ide
-  MUSHI_API_KEY=mushi_cli MUSHI_SDK_KEY=mushi_ingest mushi connect --project-id <uuid> --endpoint <url>
+  npx mushi-mushi connect --wait                # after npx mushi-mushi: everything else is saved
+  MUSHI_API_KEY=mushi_xxx npx mushi-mushi connect --project-id <uuid> --endpoint https://<ref>.supabase.co/functions/v1/api --wait
+  npx mushi-mushi connect --api-key mushi_xxx --project-id <uuid> --endpoint <url> --no-ide
+  MUSHI_API_KEY=mushi_cli MUSHI_SDK_KEY=mushi_ingest npx mushi-mushi connect --project-id <uuid> --endpoint <url>
 
 SDK env vars (VITE_ / NEXT_PUBLIC_ / EXPO_PUBLIC_ …) ship inside your app bundle,
 so connect only writes a key the backend confirms is ingest-only (report:write).
@@ -52,7 +52,7 @@ A key that can read reports is refused for .env.local; it still works for the CL
       // command the wizard prints works as it is.
       const apiKey = process.env.MUSHI_API_KEY ?? opts.apiKey ?? saved.apiKey
       if (!apiKey) {
-        printErrLine('No API key found. Run `npx mushi-mushi` or `mushi login` first, or set MUSHI_API_KEY (recommended) or pass --api-key <key>.')
+        printErrLine('No API key found. Run `npx mushi-mushi` or `npx mushi-mushi login` first, or set MUSHI_API_KEY (recommended) or pass --api-key <key>.')
         process.exit(1)
       }
       const projectId = opts.projectId ?? saved.projectId

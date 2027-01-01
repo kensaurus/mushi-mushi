@@ -69,23 +69,23 @@ export function registerUxCommands(program: Command): void {
   program
     .command('ux')
     .description('Find what is wrong on the screens of your app, and let your coding agent repair them (runs on this computer, uses @mushi-mushi/ux)')
-    .argument('[args...]', 'What to do: ui, audit, login and more; `mushi ux` alone lists them all')
+    .argument('[args...]', 'What to do: ui, audit, login and more; `npx mushi-mushi ux` alone lists them all')
     .allowUnknownOption()
     .helpOption(false)
     .addHelpText(
       'after',
       `
 Examples:
-  mushi ux                                      # everything it can do, with an example each
-  mushi ux ui                                   # the studio: pick agent and pages, watch each repair
-  mushi ux audit --url http://localhost:5173    # what is wrong with your running app; no AI, files nothing
-  mushi ux models --agent cursor                # models your Cursor account can use
-  mushi ux discover --url http://localhost:5173
-  mushi ux run --dev "pnpm dev --port {port}" --agent claude-code
-  mushi ux run --dev "pnpm dev --port {port}" --agent cursor --model <id from \`agent --list-models\`>
-  mushi ux fresh-eyes --url https://your-app.com --goal "get my first report" --dry-run
+  npx mushi-mushi ux                                      # everything it can do, with an example each
+  npx mushi-mushi ux ui                                   # the studio: pick agent and pages, watch each repair
+  npx mushi-mushi ux audit --url http://localhost:5173    # what is wrong with your running app; no AI, files nothing
+  npx mushi-mushi ux models --agent cursor                # models your Cursor account can use
+  npx mushi-mushi ux discover --url http://localhost:5173
+  npx mushi-mushi ux run --dev "pnpm dev --port {port}" --agent claude-code
+  npx mushi-mushi ux run --dev "pnpm dev --port {port}" --agent cursor --model <id from \`agent --list-models\`>
+  npx mushi-mushi ux fresh-eyes --url https://your-app.com --goal "get my first report" --dry-run
                                                 # a first-time visitor: time the path, file what stops them
-  mushi ux --help`,
+  npx mushi-mushi ux --help`,
     )
     .action((args: string[]) => {
       const { cmd, argv, shell } = uxCommandLine(args)

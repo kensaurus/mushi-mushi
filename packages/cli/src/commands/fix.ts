@@ -277,15 +277,15 @@ fixCmd
   .option('--project-id <id>', 'Project ID (overrides MUSHI_PROJECT_ID)')
   .addHelpText('after', `
 Examples:
-  mushi fix abc123 --agent cursor_cloud --wait
-  mushi fix abc123 --agent cursor_cloud --model composer-latest --no-auto-pr
-  mushi fix abc123 --agent claude_code
+  npx mushi-mushi fix abc123 --agent cursor_cloud --wait
+  npx mushi-mushi fix abc123 --agent cursor_cloud --model composer-latest --no-auto-pr
+  npx mushi-mushi fix abc123 --agent claude_code
 
   # A project with a frontend and a backend repo: send the fix to the backend
-  mushi fix abc123 --repo acme/app-backend
+  npx mushi-mushi fix abc123 --repo acme/app-backend
 
   # CI: fail the pipeline if the fix errors
-  mushi fix $REPORT_ID --agent cursor_cloud --wait && echo "Fix PR opened"`)
+  npx mushi-mushi fix $REPORT_ID --agent cursor_cloud --wait && echo "Fix PR opened"`)
   .action(async (reportId: string, opts: {
     agent: string
     model?: string
@@ -426,8 +426,8 @@ fixes
   .requiredOption('--report-id <id>', 'Report ID to follow')
   .action(async (opts: { reportId: string }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(1) }
-    if (!config.endpoint) { printErrLine('No endpoint configured. Run `mushi init`'); process.exit(1) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(1) }
+    if (!config.endpoint) { printErrLine('No endpoint configured. Run `npx mushi-mushi init`'); process.exit(1) }
     requireUuid(opts.reportId, '--report-id')
 
     // The stream belongs to the fix job, so ask the report which one is running.
@@ -512,8 +512,8 @@ fixes
   .option('--json', 'Machine-readable JSON output')
   .action(async (fixId: string, opts: { method: string; override?: boolean; wait?: boolean; json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(1) }
-    if (!config.endpoint) { printErrLine('No endpoint configured. Run `mushi init`'); process.exit(1) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(1) }
+    if (!config.endpoint) { printErrLine('No endpoint configured. Run `npx mushi-mushi init`'); process.exit(1) }
 
     if (opts.override) {
       printErrLine(
@@ -566,7 +566,7 @@ fixes
       } else {
         printErrLine('Merge failed:', result.error.message)
         if (result.error.code === 'REVIEW_HOLD') {
-          printErrLine(`Read the review: mushi fixes review ${fixId} --show. To merge anyway, override the hold in the Mushi console (with a reason).`)
+          printErrLine(`Read the review: npx mushi-mushi fixes review ${fixId} --show. To merge anyway, override the hold in the Mushi console (with a reason).`)
         }
       }
       process.exit(1)
@@ -624,8 +624,8 @@ fixes
   .option('--json', 'Machine-readable JSON output')
   .action(async (fixId: string, opts: { show?: boolean; json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(1) }
-    if (!config.endpoint) { printErrLine('No endpoint configured. Run `mushi init`'); process.exit(1) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(1) }
+    if (!config.endpoint) { printErrLine('No endpoint configured. Run `npx mushi-mushi init`'); process.exit(1) }
 
     const result = opts.show
       ? await apiCall<{ review?: CliFixReview }>(`/v1/admin/fixes/${fixId}/timeline`, config)
@@ -690,7 +690,7 @@ Docs: https://kensaur.us/mushi-mushi/docs/admin/verified-merge`)
       return
     }
     if (status === 'queued') {
-      printLine(`Re-check queued; its result is not in yet. See it in a few minutes: mushi fixes verify ${fixId}`)
+      printLine(`Re-check queued; its result is not in yet. See it in a few minutes: npx mushi-mushi fixes verify ${fixId}`)
       if (!verification) return
       printLine(`The result from before the re-check${evaluatedAt ? ` (${evaluatedAt})` : ''}:`)
     }
@@ -707,8 +707,8 @@ fixes
   .option('--json', 'Machine-readable JSON output')
   .action(async (fixId: string, opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(1) }
-    if (!config.endpoint) { printErrLine('No endpoint configured. Run `mushi init`'); process.exit(1) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(1) }
+    if (!config.endpoint) { printErrLine('No endpoint configured. Run `npx mushi-mushi init`'); process.exit(1) }
 
     const result = await apiCall<{
       check_run_status?: string | null
@@ -745,8 +745,8 @@ fixes
   .option('--json', 'Machine-readable JSON output')
   .action(async (fixId: string, opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(1) }
-    if (!config.endpoint) { printErrLine('No endpoint configured. Run `mushi init`'); process.exit(1) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(1) }
+    if (!config.endpoint) { printErrLine('No endpoint configured. Run `npx mushi-mushi init`'); process.exit(1) }
 
     const result = await apiCall<{ rerun?: Array<{ runId: number }>; headSha?: string }>(
       `/v1/admin/fixes/${fixId}/ci/rerun`,

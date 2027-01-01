@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MushiCliError } from './errors.js'
+import { MushiCliError, unreachable } from './errors.js'
 import { runWizardBin } from './wizard-bin.js'
 
 const failure = vi.hoisted(() => ({ with: null as Error | null }))
@@ -25,6 +25,12 @@ describe('a wizard that stops', () => {
     const { text, exit } = await stopped(new MushiCliError('E_AUTH_INVALID', 'The key was not accepted.', 'sign in with the browser'))
     expect(text).toContain('mushi-mushi: The key was not accepted.\n  → fix: sign in with the browser')
     expect(text).not.toContain('report it')
+    expect(exit).toBe(1)
+  })
+
+  it('without a connection says that, and not that it may be a bug', async () => {
+    const { text, exit } = await stopped(unreachable(new TypeError('fetch failed')))
+    expect(text).toBe('\nmushi-mushi: Could not reach Mushi Mushi. Check your connection and run the same command again.\n')
     expect(exit).toBe(1)
   })
 

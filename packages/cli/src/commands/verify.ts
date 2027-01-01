@@ -25,7 +25,7 @@ const VERIFY_WORKFLOW_PATH = '.github/workflows/mushi-verify.yml'
 export function registerVerifyCommands(program: Command): void {
   const verify = program
     .command('verify')
-    .description('Verified merge: the workflow that proves an agent fix with a test (see also `mushi fixes verify`)')
+    .description('Verified merge: the workflow that proves an agent fix with a test (see also `npx mushi-mushi fixes verify`)')
 
   verify
     .command('workflow')
@@ -35,8 +35,8 @@ export function registerVerifyCommands(program: Command): void {
     .option('--json', 'Machine-readable JSON output')
     .addHelpText('after', `
 Examples:
-  mushi verify workflow                              # print it
-  mushi verify workflow --out ${VERIFY_WORKFLOW_PATH}
+  npx mushi-mushi verify workflow                              # print it
+  npx mushi-mushi verify workflow --out ${VERIFY_WORKFLOW_PATH}
 
 The runner labels and test command come from the console: Settings → General →
 Fixes and CI → Verified merge. Docs: https://kensaur.us/mushi-mushi/docs/admin/verified-merge`)
@@ -47,7 +47,7 @@ Fixes and CI → Verified merge. Docs: https://kensaur.us/mushi-mushi/docs/admin
       if (!result.ok) die(result)
       const yaml = result.data?.yaml
       if (typeof yaml !== 'string' || !yaml.trim()) {
-        throw new MushiCliError('E_API_ERROR', 'The server sent no workflow.', 'Update the CLI (mushi upgrade) or copy it from the console: Settings → General → Fixes and CI → Verified merge.')
+        throw new MushiCliError('E_API_ERROR', 'The server sent no workflow.', 'Update the CLI (npx mushi-mushi upgrade) or copy it from the console: Settings → General → Fixes and CI → Verified merge.')
       }
       const text = yaml.endsWith('\n') ? yaml : `${yaml}\n`
       // Write only what is recognisably the Mushi verify workflow: a reply

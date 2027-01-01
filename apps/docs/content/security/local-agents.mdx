@@ -118,11 +118,11 @@ The sandbox never sees your own sign-in. Sign each agent in once:
 
 ```bash
 # Cursor: opens a sign-in link inside the sandbox
-mushi worker sandbox-login --agent cursor
+npx mushi-mushi worker sandbox-login --agent cursor
 
 # Claude Code: make a long-lived token, then hand it over
 claude setup-token
-mushi worker sandbox-login --agent claude
+npx mushi-mushi worker sandbox-login --agent claude
 ```
 
 The Claude Code token is kept in `~/.cache/mushi/sandbox/claude.token` (mode

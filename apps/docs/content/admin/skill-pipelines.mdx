@@ -71,26 +71,26 @@ When opened, the report detail page pre-selects the skill and prompts to start t
 
 ```bash
 # Browse the skill catalog
-mushi skills list
-mushi skills list --category workflow
-mushi skills list --search "fix bug"
+npx mushi-mushi skills list
+npx mushi-mushi skills list --category workflow
+npx mushi-mushi skills list --search "fix bug"
 
 # View full skill instructions
-mushi skills show workflow-fix-and-ship
+npx mushi-mushi skills show workflow-fix-and-ship
 
 # Trigger skill sync (after adding a new source)
-mushi skills sync
+npx mushi-mushi skills sync
 
 # Start a pipeline for a report
-mushi pipeline start <reportId> --skill workflow-fix-and-ship
-mushi pipeline start <reportId> --skill workflow-fix-and-ship --mode cloud
+npx mushi-mushi pipeline start <reportId> --skill workflow-fix-and-ship
+npx mushi-mushi pipeline start <reportId> --skill workflow-fix-and-ship --mode cloud
 
 # Watch a pipeline run and print the context packet
-mushi pipeline watch <runId>
+npx mushi-mushi pipeline watch <runId>
 
 # Check in a step (report your progress back to Mushi)
-mushi pipeline checkin <runId> --step 0 --status passed
-mushi pipeline checkin <runId> --step 1 --status failed --notes "Build failed: missing dep"
+npx mushi-mushi pipeline checkin <runId> --step 0 --status passed
+npx mushi-mushi pipeline checkin <runId> --step 1 --status failed --notes "Build failed: missing dep"
 ```
 
 ---
