@@ -364,7 +364,7 @@ function HomeToday() {
             <div className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="home-lead" data-first-section="">
               {/* Needs you (ADR 0069), one button per item. */}
               {needsYou && (!needsRowEmpty || attentionRow || otherApps) && (
-                <div data-first-section="" data-testid="home-needs-row">
+                <div data-first-section="" data-testid="home-needs-row" className="empty:hidden">
                   {!settled && !pageLeads ? <NeedsYouSkeleton /> : <NeedsYouCard
                     section={needsYou}
                     fixFirst={data.fixFirst}
