@@ -9,7 +9,7 @@
 
 import { REPORT_SOURCE_FILTER_OPTIONS } from './reportSourceKind'
 import { ORIGIN_FILTER_OPTIONS } from './reportOrigin'
-import { DONE_STATUS_HINT, DONE_STATUS_WORDS } from './doneWords'
+import { CAME_BACK_WORD, DONE_STATUS_HINT, DONE_STATUS_WORDS } from './doneWords'
 
 /** Stats shape from GET /v1/admin/stats that the quick-filter chips read. */
 export interface ReportStatusStats {
@@ -90,7 +90,7 @@ export function openChipNote(facets: Pick<ReportListFacets, 'openCount' | 'bySta
     [
       ['New', (by.new ?? 0) + (by.queued ?? 0)],
       ['Sorted', by.classified ?? 0],
-      ['Reopened', by.reopened ?? 0],
+      [CAME_BACK_WORD, by.reopened ?? 0],
     ] as const
   ).filter(([, v]) => v > 0)
   const fixing = by.fixing ?? 0
@@ -182,7 +182,7 @@ export const STATUS_CHIPS: ReadonlyArray<{
   // ADR 0139: "Live N / Confirmed M", never "Fixed": only a verified bug is proved to work.
   { value: 'fixed', label: DONE_STATUS_WORDS.fixed, tone: 'ok', hint: DONE_STATUS_HINT.fixed },
   { value: 'verified', label: DONE_STATUS_WORDS.verified, tone: 'ok', hint: DONE_STATUS_HINT.verified },
-  { value: 'reopened', label: 'Reopened', tone: 'warn' },
+  { value: 'reopened', label: CAME_BACK_WORD, tone: 'warn' },
   { value: 'dismissed', label: 'Dismissed', tone: 'default' },
 ]
 
@@ -246,7 +246,7 @@ const STATUS_FILTER_LABELS: Record<string, string> = {
   fixing: 'Fixing',
   fixed: DONE_STATUS_WORDS.fixed,
   verified: DONE_STATUS_WORDS.verified,
-  reopened: 'Reopened',
+  reopened: CAME_BACK_WORD,
   dismissed: 'Dismissed',
 }
 

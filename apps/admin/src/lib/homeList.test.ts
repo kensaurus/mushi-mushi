@@ -32,7 +32,7 @@ function list(over: Partial<HomeListInput> & { items?: NeedsYouItem[]; causes?: 
 }
 const RED = row('ci_red', { count: 3, text: '3 code checks fail on your main branch.', action: { label: 'See what failed', to: '/ci' } })
 const BUSY = {
-  items: [row('fixes_need_you', { count: 1, text: '1 bug needs you.' }), RED, row('worker_run_stuck:c1')],
+  items: [row('fixes_need_you', { count: 1, text: '1 bug needs your decision.' }), RED, row('worker_run_stuck:c1')],
   causes: [{ id: 'k', key: 'k', part: 'ai_keys', severity: 'critical', title: 'The key is used up.', detail: '', affects: 4, fix: { kind: 'one_click', label: 'Fix it', to: '/fix/k' } } as FixFirstItem],
   security: { data: SECURITY, failed: false },
   held: { kind: 'ready', counts: COUNTS } as HomeListInput['held'],
@@ -44,7 +44,7 @@ describe('one order for Home, the menu and All apps', () => {
     const menu = menuNeeds(home, SET_UP)
     expect(menu.map((n) => n.id)).toEqual(homeTasks(home.tasks).map((t) => t.id))
     expect(menu.map((n) => `${n.count ?? ''} ${n.words}`.trim())).toEqual([
-      '3 code checks fail', '8 security findings', '10 live fixes to read', 'The key is used up', '1 bug needs you', 'Thing worker_run_stuck:c1',
+      '3 code checks fail', '8 possible security problems', '10 live changes to read', 'The key is used up', '1 bug to decide in Fixes', 'Thing worker_run_stuck:c1',
     ])
   })
 
@@ -64,7 +64,7 @@ describe('one order for Home, the menu and All apps', () => {
   })
 
   it('leaves out what waits in another app, and puts an open setup step first as Home does', () => {
-    const elsewhere = [row('gate_other_apps', { text: '2 bugs need you in Shop.' })]
+    const elsewhere = [row('gate_other_apps', { text: '2 bugs need your decision in Shop.' })]
     expect(menuNeeds(list({ items: [RED], elsewhere }), SET_UP).map((n) => n.id)).toEqual(['ci_red'])
     const openStep = { id: 'sdk_installed', label: 'Install the SDK in your app', description: '', complete: false, required: true, cta_to: '/onboarding', cta_label: 'Install' } as SetupStep
     const setup = { ...SET_UP, openStep }

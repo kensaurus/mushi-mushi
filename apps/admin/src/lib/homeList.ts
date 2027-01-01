@@ -128,17 +128,17 @@ export interface MenuNeed {
   external?: boolean
 }
 
-/** The short names of Home's rows: the menu has room for a few words. A row without one keeps Home's sentence. */
+/** The short names of Home's rows, each with what you do there: the menu has room for a few words. A row without one keeps Home's sentence. */
 const SHORT: Readonly<Record<string, readonly [one: string, many: string]>> = {
   ci_red: ['code check fails', 'code checks fail'],
-  security_critical_not_started: ['critical security finding', 'critical security findings'],
-  security_high_not_started: ['serious security finding', 'serious security findings'],
-  security_not_started: ['security finding', 'security findings'],
+  security_critical_not_started: ['critical security problem', 'critical security problems'],
+  security_high_not_started: ['serious security problem', 'serious security problems'],
+  security_not_started: ['possible security problem', 'possible security problems'],
   security_fixes_waiting: ['security fix to merge', 'security fixes to merge'],
-  gate_held_ships: ['live fix to read', 'live fixes to read'],
-  fixes_need_you: ['bug needs you', 'bugs need you'],
-  approvals_waiting: ['request waits for your OK', 'requests wait for your OK'],
-  lessons_waiting: ['new rule to read', 'new rules to read'],
+  gate_held_ships: ['live change to read', 'live changes to read'],
+  fixes_need_you: ['bug to decide in Fixes', 'bugs to decide in Fixes'],
+  approvals_waiting: ['request needs your OK', 'requests need your OK'],
+  lessons_waiting: ['new rule needs your OK', 'new rules need your OK'],
   judge_agreement: ['', 'Check the diagnoses'],
   sdk_upgrade: ['', 'Update the Mushi Mushi SDK'],
   sdk_silent: ['', 'Your app sends nothing'],

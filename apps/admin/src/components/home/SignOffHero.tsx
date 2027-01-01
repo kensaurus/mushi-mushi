@@ -11,7 +11,7 @@ import { StatusGlyph } from '../signal/StatusGlyph'
 import { leadCount, SIGN_OFFS_PATH, signOffDetail, signOffHeadline, signOffProgress, type SignOffCountsState } from '../../lib/signOffs'
 import { factAttrs, heldReadLeast } from '../../lib/facts'
 
-const LABEL = 'Fixes nobody has read'
+const LABEL = 'Changes to read'
 
 export function SignOffHero({ state, projectId }: { state: SignOffCountsState; projectId: string }) {
   if (state.kind === 'pending') return <KpiTilePlaceholder label={LABEL} />
@@ -57,7 +57,7 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
       ) : null}
       {counts.unreviewed > 0 ? (
         <StackedShareBar
-          ariaLabel="Fixes that went live without an OK and nobody read"
+          ariaLabel="Changes to read"
           segments={[
             // The two parts of the number above, as the row of the list names them: 5 is 4 and 1.
             { key: 'high', label: 'high risk', value: lead - unknown, barClass: 'bg-sev-high', textClass: 'text-part-amber-1', glyph: '◆' },
@@ -66,7 +66,7 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
           ]}
         />
       ) : (
-        <p className="text-sm text-fg-secondary">No fix that went live without an OK waits for you.</p>
+        <p className="text-sm text-fg-secondary">You have read every change that went live without your OK.</p>
       )}
     </KpiTile>
   )

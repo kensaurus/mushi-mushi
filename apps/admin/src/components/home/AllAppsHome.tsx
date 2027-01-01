@@ -34,7 +34,7 @@ export function AllAppsHome() {
   const { user } = useAuth()
   // The team's role: the app opened last says nothing about the others in this list.
   const { role } = useActiveOrgRole()
-  usePublishPageContext({ route: '/dashboard', title: 'Home · All apps', summary: data ? `${data.counts.needs_you} bugs need you in all apps` : 'Loading Home…', questions: ['What needs me first?'] })
+  usePublishPageContext({ route: '/dashboard', title: 'Home · All apps', summary: data ? `${data.counts.needs_you} bugs need your decision in all apps` : 'Loading Home…', questions: ['What needs me first?'] })
   const today = data ? shippedToday(data) : null
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-home-all-apps">

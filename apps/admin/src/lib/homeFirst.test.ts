@@ -61,9 +61,9 @@ describe('the first task on Home', () => {
 
   it('says a security row as one sentence with its number', () => {
     const line = { open: 2, reproduced: 0, verified: 2, suspected: 0, notRated: 0, held: 0, beingFixed: 0, fixWaiting: 0, waitingForRelease: 0, notStarted: 2, notStartedHigh: 2 } satisfies SecurityLineData
-    expect(lead({ gates: securityNeeds(line, 'p1') })!.lead).toMatchObject({ headline: 'Start with the 2 high-severity security findings nobody has started.' })
-    expect(lead({ gates: securityNeeds({ ...line, notStarted: 1, notStartedHigh: 1 }, 'p1') })!.lead.headline).toBe('Start with the high-severity security finding nobody has started.')
+    expect(lead({ gates: securityNeeds(line, 'p1') })!.lead).toMatchObject({ headline: 'Start with the 2 high-severity security problems nobody has started.' })
+    expect(lead({ gates: securityNeeds({ ...line, notStarted: 1, notStartedHigh: 1 }, 'p1') })!.lead.headline).toBe('Start with the high-severity security problem nobody has started.')
     // Severities mixed: he says how many of the first kind, never that they are all.
-    expect(lead({ gates: securityNeeds({ ...line, open: 3, notStarted: 3, notStartedCritical: 1 }, 'p1') })!.lead).toMatchObject({ headline: 'Start with the critical security finding nobody has started.', facts: '1 other thing waits below.' })
+    expect(lead({ gates: securityNeeds({ ...line, open: 3, notStarted: 3, notStartedCritical: 1 }, 'p1') })!.lead).toMatchObject({ headline: 'Start with the critical security problem nobody has started.', facts: '1 other thing waits below.' })
   })
 })

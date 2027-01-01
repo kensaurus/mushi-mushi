@@ -16,6 +16,8 @@
 /** The word for a done bug below E4 (also read by evidenceClaims.ts). */
 export const LIVE_WORD = 'Live'
 export const CONFIRMED_WORD = 'Confirmed'
+/** A bug that is open again after its fix went live. */
+export const CAME_BACK_WORD = 'Came back'
 
 /** `reports.status` values that close a bug as fixed, and the word each shows. Only `verified` is E4. */
 export const DONE_STATUS_WORDS: Readonly<Record<'fixed' | 'resolved' | 'completed' | 'verified', string>> = {

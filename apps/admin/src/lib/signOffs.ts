@@ -197,7 +197,7 @@ export function leadCount(c: Pick<HeldCounts, 'highUnreviewed' | 'leadUnreviewed
 }
 
 /**
- * The hero's headline: "17 high-risk fixes went live without an OK, and nobody has read the change since".
+ * The hero's headline: "17 high-risk changes went live without your OK, and nobody has read them".
  * A fix with no stored file list counts with the high-risk ones and is named apart (heldRiskWords,
  * r8 #2a), so one count is never said two ways.
  */
@@ -205,9 +205,9 @@ export function signOffHeadline(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnkn
   const lead = leadCount(c)
   const unknown = Math.min(lead, c.riskUnknownUnreviewed ?? 0)
   const known = lead - unknown
-  const fixes = (n: number) => (n === 1 ? 'fix' : 'fixes')
+  const fixes = (n: number) => (n === 1 ? 'change' : 'changes')
   const what = [known > 0 ? `${known} high-risk ${fixes(known)}` : null, unknown > 0 ? `${unknown} ${fixes(unknown)} of unknown risk` : null].filter(Boolean).join(' and ')
-  return `${what} went live without an OK, and nobody has read the change since`
+  return `${what} went live without your OK, and nobody has read ${lead === 1 ? 'it' : 'them'}`
 }
 
 /**

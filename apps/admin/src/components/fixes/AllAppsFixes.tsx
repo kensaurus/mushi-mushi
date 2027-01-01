@@ -21,7 +21,7 @@ export function AllAppsFixes() {
   const { data, loading, error, reload, lastFetchedAt, isValidating } = useAllAppsNeedYou()
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
-  usePublishPageContext({ route: '/fixes', title: 'Fixes · All apps', summary: data ? `${data.counts.needs_you} bugs need you in all apps` : 'Loading fixes…', questions: ['Which bug should I decide first?'] })
+  usePublishPageContext({ route: '/fixes', title: 'Fixes · All apps', summary: data ? `${data.counts.needs_you} bugs need your decision in all apps` : 'Loading fixes…', questions: ['Which bug should I decide first?'] })
   return (
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-fixes-all-apps">
       <div className={TOP_LINE_CLASS.panes}>

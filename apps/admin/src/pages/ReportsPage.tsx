@@ -907,7 +907,7 @@ export function ReportsPage() {
   if (area) contextChips.push({ key: 'area', label: 'Area', value: area })
   if (reporterKind) contextChips.push({ key: 'reporter_kind', label: 'Written by', value: reporterKind === 'end_user' ? 'your users' : reporterKind })
   if (breakdownBy) contextChips.push({ key: 'breakdown_by', label: 'Breakdown', value: 'checked only' })
-  if (riskKind) contextChips.push({ key: 'risk_kind', label: 'Only', value: 'security findings' })
+  if (riskKind) contextChips.push({ key: 'risk_kind', label: 'Only', value: 'possible security problems' })
   if (auditFiled) contextChips.push({ key: 'audit_filed', label: 'Only', value: 'audit filings not sorted yet' })
   if (fixState) contextChips.push({ key: 'fix_state', label: 'Only', value: SECURITY_FIX_STATE_WORDS[fixState] })
 
