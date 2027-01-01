@@ -17,6 +17,9 @@
 // deadline) or a second failing check decides whether a suspect files
 // (ADR 0029). Settling runs on every poll, so a suspect is retried hourly.
 // See _shared/site-watch.ts.
+//
+// A watch Firecrawl could not check (no key, no credits) still gets one plain
+// request to its address, so Home can say whether the site answers.
 // ============================================================
 
 import { getServiceClient } from '../_shared/db.ts'
@@ -28,6 +31,7 @@ import { canDo, providerCannotMessage } from '../_shared/web-fetch-provider.ts'
 import { queueReportClassification } from '../_shared/report-classification.ts'
 import { runEdgeCanaries } from '../_shared/edge-canary.ts'
 import { SITE_WATCH_SENTENCE, siteWatchFailedSentence } from '../_shared/check-outcome.ts'
+import { checkFrontPage } from '../_shared/site-front-page.ts'
 import { scheduleCanaryOps } from '../_shared/ops-sources.ts'
 import {
   allocateConfirms,
@@ -75,6 +79,20 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/** Whether the watched address answers a plain request, kept beside the last check's counts. */
+async function recordFrontPage(db: ReturnType<typeof getServiceClient>, w: WatchRow): Promise<void> {
+  const frontPage = await checkFrontPage(w.base_url, { sleep, now: () => new Date() })
+  if (!frontPage) return
+  // Read again: a check read earlier in this run may have written new counts.
+  const { data, error } = await db.from('site_watches').select('last_summary').eq('id', w.id).maybeSingle()
+  if (error) throw new Error(`site_watches read failed: ${error.message}`)
+  const counts = (data as { last_summary?: Record<string, unknown> | null } | null)?.last_summary ?? {}
+  const { error: saveError } = await db.from('site_watches').update({ last_summary: { ...counts, frontPage } }).eq('id', w.id)
+  if (saveError) throw new Error(`site_watches update failed: ${saveError.message}`)
+}
+
 interface WatchRow {
   id: string
   project_id: string
@@ -117,18 +135,22 @@ Deno.serve(
     const results: Array<Record<string, unknown>> = []
     // Watches whose checks were read; they are settled after every watch is read.
     const ready: Array<{ w: WatchRow; line: Record<string, unknown>; confirmKey: string | null }> = []
+    // Watches Firecrawl could not check this time.
+    const notRun: WatchRow[] = []
     for (const w of (watches ?? []) as WatchRow[]) {
       const line: Record<string, unknown> = { projectId: w.project_id, checks: 0, filed: 0, resolved: 0, confirmScrapes: 0, dismissed: 0 }
       try {
         const fc = await resolveFirecrawl(db, w.project_id)
         if (!fc) {
           await db.from('site_watches').update({ last_error: SITE_WATCH_SENTENCE.noKey }).eq('id', w.id)
+          notRun.push(w)
           results.push({ ...line, status: 'no_key' })
           continue
         }
         // A Firecrawl the person hosts has no monitors: say so, and never send its key to the cloud.
         if (fc.provider && !canDo(fc.provider, 'monitor')) {
           await db.from('site_watches').update({ last_error: providerCannotMessage('monitor') }).eq('id', w.id)
+          notRun.push(w)
           results.push({ ...line, status: 'provider_cannot' })
           continue
         }
@@ -162,6 +184,7 @@ Deno.serve(
         }
         // A skipped or failed newest check is worth showing, not filing.
         const newest = checks[0]
+        if (newest?.status === 'skipped_no_credits') notRun.push(w)
         if (newest && (newest.status === 'failed' || newest.status === 'skipped_no_credits')) {
           await db
             .from('site_watches')
@@ -216,6 +239,7 @@ Deno.serve(
               : { last_error: pollErrorSentence(msg) },
           )
           .eq('id', w.id)
+        if (!lost && !notRun.includes(w)) notRun.push(w)
         plog.warn('site watch poll failed', { projectId: w.project_id, err: msg.slice(0, 300) })
         results.push({ ...line, status: 'error' })
       }
@@ -234,6 +258,11 @@ Deno.serve(
     } catch (err) {
       plog.warn('site watch confirm allocation failed', { err: String(err).slice(0, 300) })
     }
+    const frontPages = Promise.all(
+      notRun.map((w) =>
+        recordFrontPage(db, w).catch((err) => plog.warn('front page check failed', { projectId: w.project_id, err: String(err).slice(0, 300) })),
+      ),
+    )
     await Promise.all(
       ready.map(async ({ w, line, confirmKey }) => {
         const budget: ConfirmBudget = {
@@ -255,6 +284,7 @@ Deno.serve(
         }
       }),
     )
+    await frontPages
     // Edge canaries (ADR 0061): plain no-redirect requests, no Firecrawl.
     // Only on the hourly cron pass, so runs never overlap and a fail streak
     // counts hours; "Check now" (a projectId POST) leaves them alone.
@@ -264,7 +294,7 @@ Deno.serve(
         canaries = { ...(await runEdgeCanaries(db, {
           fetch,
           now: () => new Date(),
-          sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+          sleep,
           classify: deps.classify,
           // Ops hub: down / back up goes to the team's #alerts when its Slack bot is on.
           onTransition: (t) => scheduleCanaryOps(db as never, t),
