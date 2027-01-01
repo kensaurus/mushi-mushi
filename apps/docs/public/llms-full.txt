@@ -8328,7 +8328,7 @@ The floating launcher does these by default, with no configuration:
 | Behaviour | Default | Option |
 | --- | --- | --- |
 | On phones, `trigger: 'auto'` draws the edge tab, not the 52px button. If you shaped the button yourself (a left or right `anchor` or `inset`, `draggable`, or a word `triggerText`), it stays a button. | on | `mobileTrigger: 'auto'` or `'edge-tab'` |
-| Lifts above fixed or sticky bars that touch the bottom of the screen (tab bars, cookie strips). The panel and toasts lift with it. | on | `avoidFixedBars: false` |
+| Lifts above fixed or sticky bars that touch the bottom of the screen (tab bars, cookie strips), and above a fixed dock that floats just over it. The panel and toasts lift with it. | on | `avoidFixedBars: false` |
 | Fades while the page scrolls (the edge tab also slides most of the way off its edge) and comes back when scrolling stops | on | `tuckOnScroll: false` |
 | The edge tab can be dragged along its edge. The spot is saved for your site. | on | `draggable: false` |
 | A "Hide the bug button for this visit" link in the report panel. It lasts until the tab closes, also through `Mushi.show()` calls; `Mushi.open()` still opens the panel. | on | `dismissible: false` |
@@ -13530,6 +13530,20 @@ Mushi.init({
 
 React, Vue, Svelte and Angular take the same `widget` object through their
 provider or plugin.
+
+The widget itself speaks English, Japanese, Thai, Spanish and Chinese. German,
+French and Korean are files of their own, 5 to 6 kB gzipped each. Import the one
+you want anywhere in your app, before or after `Mushi.init()`:
+
+```ts
+import '@mushi-mushi/web/locales/de' // German
+import '@mushi-mushi/web/locales/fr' // French
+import '@mushi-mushi/web/locales/ko' // Korean
+```
+
+If the import is not found, add the package first: `npm install @mushi-mushi/web`.
+Without the import, people with that language see English. The `<script>` tag
+and React Native do not have these three yet.
 
 ### 3. In the console
 

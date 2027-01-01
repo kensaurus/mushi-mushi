@@ -12,6 +12,7 @@ import type {
 } from '@mushi-mushi/core';
 import { isPlausibleReporterEmail, reporterToastMessage, reporterToastReportId, type ReporterCopy } from '@mushi-mushi/core/reporter-ui';
 import { getLocale, type MushiLocale } from './i18n';
+import { LOCALE_ADDED } from './i18n/added';
 import type * as Views from './widget-views';
 import { getWidgetStyles } from './styles';
 import { TYPE_ICON_IDS } from './widget-icons';
@@ -343,7 +344,16 @@ export class MushiWidget {
     this.panel.append(this.regionEls.notice, this.regionEls.header, this.scroller, this.regionEls.footer, this.regionEls.brand, this.live);
     this.shadow.append(this.styleEl, this.panel);
     this.bindPanelEvents();
+    window.addEventListener(LOCALE_ADDED, this.onLocaleAdded);
   }
+
+  /** A language file came after the widget: draw everything again in it, an open toast too. */
+  private onLocaleAdded = (): void => {
+    this.triggerKey = this.bannerKey = '';
+    this.updateConfig();
+    this.toastAgain?.();
+  };
+  private toastAgain: (() => void) | null = null;
 
   /** Locale code for core's reporter copy; 'auto' resolves through the browser. */
   private resolveCopy(): ReporterCopy {
@@ -854,6 +864,7 @@ export class MushiWidget {
   }
 
   destroy(): void {
+    window.removeEventListener(LOCALE_ADDED, this.onLocaleAdded);
     window.removeEventListener('pointerup', this.onPointerRelease, true);
     window.removeEventListener('pointercancel', this.onPointerRelease, true);
     if (this.successTimer !== null) {
@@ -1052,21 +1063,27 @@ export class MushiWidget {
   private measureFixedBars(): number {
     // px that clears a bar docked at the viewport bottom, + 8px: a short fixed/sticky
     // element, or a flow child of a fixed full-height shell. Scroller content never counts.
+    // A fixed bar may also float above the edge (a dock with the phone's own strip under it)
+    // when it is wider than a button and reaches the corner our notice takes (380px + gutter).
     if (!this.config.avoidFixedBars || typeof document === 'undefined' || typeof document.elementsFromPoint !== 'function') return 0;
     const H = window.innerHeight;
     const W = window.innerWidth;
     if (!H || !W) return 0;
     const left = this.config.position.endsWith('left');
     const isBar = (r: DOMRect) => r.height > 0 && r.height <= H * 0.4 && r.top < H && r.bottom >= H - 4 && r.bottom <= H + 4;
+    const floats = (r: DOMRect) =>
+      r.height > 0 && r.height <= H * 0.4 && r.bottom <= H && r.bottom >= H - 74 && r.width >= 160 && (left ? r.left < 404 : r.right > W - 404);
     let barTop = H;
-    for (const x of [left ? 24 : W - 24, W / 2]) {
-      const hit = document.elementsFromPoint(x, H - 2).find((el) => el !== this.host && !this.host.contains(el));
+    // Up the edge in steps smaller than a bar.
+    for (const [x, y] of [left ? 24 : W - 24, W / 2].flatMap((x) => [2, 26, 50, 74].map((up) => [x, H - up] as const))) {
+      // Our own (the widget, the rewards question and badge) never push each other.
+      const hit = document.elementsFromPoint(x, y).find((el) => !el.getAttribute('id')?.startsWith('mushi-') && !this.host.contains(el));
       let flowBar: DOMRect | null = null;
       for (let el: Element | null = hit ?? null; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
         const cs = getComputedStyle(el);
         const r = el.getBoundingClientRect();
         if (cs.position === 'fixed' || cs.position === 'sticky') {
-          const bar = isBar(r) ? r : flowBar;
+          const bar = isBar(r) || (cs.position === 'fixed' && floats(r)) ? r : flowBar;
           if (bar) barTop = Math.min(barTop, bar.top);
           break;
         }
@@ -1470,7 +1487,20 @@ export class MushiWidget {
       this.clampedForClearance = this.barClearance;
     }
     // A bar that mounts late lifts an open toast with the launcher.
-    if (this.toastEl) this.applyInsetVars(this.toastEl);
+    if (this.toastEl) this.placeToast(this.toastEl);
+  }
+
+  /**
+   * The toast stands above the launcher, or in its place when none is shown. Where the app set
+   * that edge itself, the room stays: apps have placed the toast with it in mind.
+   */
+  private placeToast(toast: HTMLElement): void {
+    this.applyInsetVars(toast);
+    const { anchor, inset, position } = this.config;
+    const edge = position.startsWith('top') ? 'top' : 'bottom';
+    const own = anchor && Object.keys(anchor).length > 0 ? anchor[edge] : inset[edge];
+    const keep = this.triggerEl || own !== undefined || this.hostCssVar(`--mushi-${edge}`);
+    toast.style.setProperty('--_gap', keep ? '' : '0px');
   }
 
   private buildTrigger(effective: string): HTMLButtonElement {
@@ -2704,7 +2734,9 @@ export class MushiWidget {
    */
   async showUpdatesToast(reports: MushiReporterReport[]): Promise<boolean> {
     const toast = (await loadViews()).pickUpdateToast(reports, this.lang, this.rc.ui.toastReplied);
-    return toast ? this.showUpdateToast(toast) : false;
+    const shown = !!toast && this.showUpdateToast(toast);
+    if (shown) this.toastAgain = () => void this.showUpdatesToast(reports);
+    return shown;
   }
 
   /**
@@ -2728,7 +2760,9 @@ export class MushiWidget {
     const reportId = reporterToastReportId(updates);
     const row = reportId ? reports.find((r) => r.id === reportId) : undefined;
     const detail = row?.title ?? row?.summary ?? (reportId ? updates.latest[0]?.preview : undefined);
-    return this.showUpdateToast({ text: reporterToastMessage(updates, this.lang), reportId, detail, onSeen });
+    const shown = this.showUpdateToast({ text: reporterToastMessage(updates, this.lang), reportId, detail, onSeen });
+    if (shown) this.toastAgain = () => void this.showUpdatesFeedToast(updates, reports, onSeen);
+    return shown;
   }
 
   showUpdateToast(update: { text: string; reportId?: string | null; detail?: string; onSeen?: () => void }): boolean {
@@ -2769,13 +2803,16 @@ export class MushiWidget {
     dismiss.setAttribute('aria-label', this.locale.widget.close);
     dismiss.addEventListener('click', close);
     toast.append(text, view, dismiss);
-    this.applyInsetVars(toast);
+    // With no launcher nothing has measured since the page settled.
+    if (!this.triggerEl) this.barClearance = this.measureFixedBars();
+    this.placeToast(toast);
     this.shadow.insertBefore(toast, this.panel);
     this.toastEl = toast;
     return true;
   }
 
   removeToast(): void {
+    this.toastAgain = null;
     this.toastEl?.remove();
     this.toastEl = null;
   }

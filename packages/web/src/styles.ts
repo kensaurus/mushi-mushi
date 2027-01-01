@@ -645,8 +645,8 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-toast strong { font-weight: 600; }
     .mushi-toast small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--_muted); }
     .mushi-toast .mushi-btn { padding: 0 12px; }
-    .mushi-toast.bottom-right, .mushi-toast.bottom-left { bottom: calc(var(--mushi-bottom, ${gutter}px) + ${panelLauncherGap}px); }
-    .mushi-toast.top-right, .mushi-toast.top-left { top: calc(var(--mushi-top, ${gutter}px) + ${panelLauncherGap}px); }
+    .mushi-toast.bottom-right, .mushi-toast.bottom-left { bottom: calc(var(--mushi-bottom, calc(${gutter}px + env(safe-area-inset-bottom, 0px))) + var(--_gap, ${panelLauncherGap}px)); }
+    .mushi-toast.top-right, .mushi-toast.top-left { top: calc(var(--mushi-top, calc(${gutter}px + env(safe-area-inset-top, 0px))) + var(--_gap, ${panelLauncherGap}px)); }
     .mushi-toast.bottom-right, .mushi-toast.top-right, .mushi-toast.banner-top, .mushi-toast.banner-bottom { right: var(--mushi-right, ${gutter}px); }
     .mushi-toast.bottom-left, .mushi-toast.top-left { left: var(--mushi-left, ${gutter}px); }
     .mushi-toast.banner-top { top: calc(var(--mushi-banner-offset, ${bannerHeight}px) + 12px); }
