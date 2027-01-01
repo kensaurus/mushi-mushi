@@ -9,6 +9,7 @@ import { requestOpenProjectSwitcher, useProjectScopeMode } from '../../lib/proje
 import { faviconSourceFromProject } from '../../lib/resolveProjectDomain'
 import { useProjectSnapshots } from '../../lib/useProjectSnapshots'
 import type { SetupProject } from '../../lib/useSetupStatus'
+import { IconChevronRight } from '../icons'
 import { ProjectFavicon } from '../ProjectFavicon'
 import { HeaderContextChip, headerChipName } from '../ui/chrome'
 
@@ -28,6 +29,7 @@ export function MenuApp({ app, onOpen }: { app: SetupProject | null; onOpen: () 
           <span className="truncate">{name}</span>
         </span>
       }
+      trailing={<IconChevronRight className="size-3 shrink-0 rotate-90" />}
       onClick={() => {
         onOpen()
         requestOpenProjectSwitcher()
