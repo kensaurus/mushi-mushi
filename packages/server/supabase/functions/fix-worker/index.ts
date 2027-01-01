@@ -224,6 +224,8 @@ import { nativePlaybookForReport } from '../_shared/native-config-db.ts';
 import { withPlainWriting } from '../_shared/plain-writing.ts';
 import { guardProse } from '../_shared/prose-guard.ts';
 import { noPrErrorText } from '../_shared/cloud-agent-no-pr.ts';
+import { uploadRefusal } from '../_shared/fix-upload-guard.ts';
+import type { DependencyReportLike } from '../_shared/fix-verify.ts';
 import { applyNoPrVerdict } from '../_shared/no-pr-verdict.ts';
 import { sentryFixesTrailers, sentryShortIdsForReport } from '../_shared/sentry-resolve-back.ts';
 import { validateEdgeSpec } from '../_shared/spec-validation.ts';
@@ -1545,6 +1547,31 @@ Deno.serve(
         });
       }
 
+      // ---- 7b2. Nothing that runs by itself is pushed ------------------------
+      // The PR's checks run before a person has read it, so a change to CI,
+      // install scripts, hooks or the checks themselves stops here
+      // (fix-upload-guard.ts). `needs_human`: no automatic path tries it again.
+      const refusal = uploadRefusal(
+        prFiles.map((f) => {
+          const before = baseStates.get(f.path);
+          return { path: f.path, before: before?.kind === 'exists' ? before.contents : null, after: f.contents };
+        }),
+        report as DependencyReportLike,
+      );
+      if (refusal) {
+        return await blockFixAttempt(db, trace, dispatch, fixAttemptId, noPrErrorText({ category: 'needs_human', reason: refusal }), {
+          files_changed: prFiles.map((f) => f.path),
+          lines_changed: prLines,
+          summary: fix.summary,
+          rationale: fix.rationale,
+          llm_model: usedModel,
+          llm_input_tokens: inputTokens,
+          llm_output_tokens: outputTokens,
+          review_passed: false,
+          failure_category: 'needs_human',
+        });
+      }
+
       // ---- 7c. Size guard (ADR 0075 §6) ------------------------------------
       // A draft over the bar (_shared/fix-size-guard.ts) opens no PR: the
       // attempt fails with a plan to split it, kept in its error.
@@ -2791,7 +2818,8 @@ async function fixBranchesOfOtherReports(
  * so a human can read it, the dispatch and report say why, nothing touches
  * GitHub, and the response is a 200 because the guard did its job.
  * `validation_rejected` is in the fix_attempts.failure_category CHECK and in
- * EXPECTED_FAILURE_CATEGORIES, so this never pages Sentry.
+ * EXPECTED_FAILURE_CATEGORIES, so this never pages Sentry. `needs_human` is
+ * for a stop that another try would only repeat: no automatic path retries it.
  */
 async function blockFixAttempt(
   db: ReturnType<typeof getServiceClient>,
@@ -2803,10 +2831,10 @@ async function blockFixAttempt(
 ): Promise<Response> {
   rootLog.child('fix-worker').warn('Fix blocked before PR', { dispatchId: dispatch.id, reason });
   await completeAttempt(db, fixAttemptId, {
+    failure_category: 'validation_rejected',
     ...fields,
     status: 'failed',
     error: reason,
-    failure_category: 'validation_rejected',
   });
   await db
     .from('fix_dispatch_jobs')

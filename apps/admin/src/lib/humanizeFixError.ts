@@ -73,6 +73,16 @@ export function humanizeFixError(
       raw,
     };
   }
+  // The fix was stopped before the upload (_shared/fix-upload-guard.ts). Another try asks for the same
+  // change, so there is no Retry.
+  if (m.includes('never uploads that by itself')) {
+    return {
+      title: 'This fix wanted to change files that Mushi Mushi never uploads by itself.',
+      hint: 'They decide what your CI, installs or checks run. Nothing was pushed. Details names the files; if you want the change, make it yourself.',
+      severity: 'hard',
+      raw,
+    };
+  }
   if (category === 'needs_human' || m.startsWith('agent says this needs a person')) {
     // Its own words: it asked for nothing (agent-request.ts), so there is no decision to look for.
     if (/\bneeds from you: nothing\b/.test(m)) {

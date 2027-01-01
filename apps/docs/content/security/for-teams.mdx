@@ -90,12 +90,24 @@ Details: [Prompt-injection defence](/security/prompt-injection).
 
 - Agent pull requests open as **drafts**. An AI reviewer and a second
   reviewer from a different model family read each one.
-- Fixed rules refuse any agent PR that:
-  - deletes or weakens tests;
-  - changes CI configuration;
-  - changes git hooks (husky, lefthook, pre-commit);
-  - changes test-runner configuration or lockfiles;
-  - touches a path you mark as protected.
+- **Before the upload.** Mushi Mushi never uploads a fix or test it wrote
+  itself if it changes any of these:
+  - CI configuration;
+  - git hooks (husky, lefthook, pre-commit) or install scripts;
+  - test-runner, lint or type-check configuration;
+  - lockfiles.
+
+  The fix stops and names the files. One exception: a fix for a security
+  finding may change the file that the finding is about.
+- **Before the merge.** Mushi Mushi does not merge an agent PR by itself if it
+  does any of the above, deletes or weakens tests, or touches a path you mark
+  as protected. It waits for a person.
+- **Agents that push by themselves.** Cursor and GitHub cloud agents, and
+  agents on your own machines, push their own branches. Mushi Mushi can refuse
+  the merge, but not the upload.
+- **Your tests run before a person has read the PR.** Keep passwords and keys
+  out of workflows that run on branches and pull requests, or put them behind
+  a required approval. New code and tests run there too, whoever wrote them.
 - Every agent PR carries the GitHub label `ai-generated` and an
   "AI-generated" line in its description. Agent commits carry an
   AI-generated trailer, so people reviewing your history can always tell.

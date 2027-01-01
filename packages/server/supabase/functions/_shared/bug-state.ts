@@ -563,6 +563,8 @@ export function verdictLine(category: string, error?: string | null, reportText?
       if (ALREADY_DONE.test(notes)) return ALREADY_DONE_LINE
       return 'The coding agent found nothing in the code to change. Read the evidence and decide.'
     default: {
+      // Stopped before the upload (fix-upload-guard.ts NEVER_UPLOADS): the sentence names the files.
+      if (notes.includes('never uploads that by itself')) return 'The fix wanted to change files that Mushi Mushi never uploads by itself. Make that change yourself, or close the bug.'
       if (ALREADY_DONE.test(notes)) return ALREADY_DONE_LINE
       if (THIN_EVIDENCE.test(notes)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
       if (LARGER_TASK.test(notes)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'

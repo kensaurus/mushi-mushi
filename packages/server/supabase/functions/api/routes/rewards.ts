@@ -73,6 +73,9 @@ declare const Deno: { env: { get(name: string): string | undefined } }
 
 const rlog = log.child('rewards-routes')
 
+/** Where a sign-in provider keeps its public keys: the same rule when it is added and when it is changed. */
+export const jwksUrlField = z.string().url().refine((u) => u.startsWith('https://'), 'JWKS URL must be HTTPS')
+
 // ─── Zod schemas ─────────────────────────────────────────────
 
 const activityEventSchema = z.object({
@@ -2289,7 +2292,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   const identityProviderCreateSchema = z.object({
     project_id: z.string().uuid(),
     provider: z.enum(['apple', 'google', 'supabase', 'custom']),
-    jwks_url: z.string().url().refine((u) => u.startsWith('https://'), 'JWKS URL must be HTTPS'),
+    jwks_url: jwksUrlField,
     audience: z.string().max(256).optional().nullable(),
     issuer: z.string().max(256).optional().nullable(),
     enabled: z.boolean().default(true),
@@ -2356,7 +2359,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     const patchSchema = z.object({
-      jwks_url: z.string().url().optional(),
+      jwks_url: jwksUrlField.optional(),
       audience: z.string().max(256).nullable().optional(),
       issuer: z.string().max(256).nullable().optional(),
       enabled: z.boolean().optional(),
