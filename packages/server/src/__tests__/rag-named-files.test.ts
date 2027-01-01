@@ -10,7 +10,7 @@ import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 vi.mock('../../supabase/functions/_shared/embeddings.ts', () => ({ createEmbedding: async () => [1] }))
 
 import { getRelevantCodeWithReason, rerankCodeContext } from '../../supabase/functions/_shared/rag.ts'
-import { namedFiles } from '../../supabase/functions/_shared/report-seeds.ts'
+import { sourceNamedByReport } from '../../supabase/functions/_shared/report-seeds.ts'
 
 const APP = 'p1'
 let similar: string[] = []
@@ -66,7 +66,7 @@ describe('files the report names', () => {
     expect(paths(await search(db, ['src/pay/Button.tsx']))).toEqual(similar.slice(0, 5))
   })
   it('are read from the words of the report, never from its last diagnosis', () => {
-    expect(namedFiles({ summary: 'Pay fails', description: 'Tap in src/pay/Button.tsx does nothing', component: 'src/pay/api.ts', stage2_analysis: { rootCause: 'src/guess.ts' } } as never))
+    expect(sourceNamedByReport({ summary: 'Pay fails', description: 'Tap in src/pay/Button.tsx does nothing', component: 'src/pay/api.ts', stage2_analysis: { rootCause: 'src/guess.ts' } } as never))
       .toEqual(['src/pay/Button.tsx', 'src/pay/api.ts'])
   })
 })
@@ -76,7 +76,7 @@ it.each([
   ['api/routes/report-agent-context.ts', 1], ['api/routes/skills.ts', 1],
 ])('%s hands the names to the search', (file, times) => {
   const src = readFileSync(new URL(`../../supabase/functions/${file}`, import.meta.url), 'utf8')
-  expect(src.match(/named: namedFiles\(/g)).toHaveLength(times)
+  expect(src.match(/named: sourceNamedByReport\(/g)).toHaveLength(times)
 })
 
 describe('tests and docs', () => {

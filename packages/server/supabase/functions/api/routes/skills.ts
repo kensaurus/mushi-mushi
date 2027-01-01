@@ -31,7 +31,7 @@ import { claimTenantRateLimit, logTenantContext, tenantContextFromHono } from '.
 import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts'
 import { withReadTimes } from '../../_shared/index-age.ts'
 import { getRelevantCode } from '../../_shared/rag.ts'
-import { namedFiles } from '../../_shared/report-seeds.ts'
+import { sourceNamedByReport } from '../../_shared/report-seeds.ts'
 import { reportForModel, textForModel } from '../../_shared/report-for-model.ts'
 import { composeRunPacket, resolveChain } from '../../_shared/skill-packet.ts'
 import { packetForStep, packetsForHandout, type HandoutStep } from '../../_shared/skill-packet-handout.ts'
@@ -779,7 +779,7 @@ function skillsRoutes() {
         try {
           const ragFiles = await getRelevantCode(db(), projectId, {
             symptom: report.summary as string,
-            named: namedFiles(report),
+            named: sourceNamedByReport(report),
           })
           reportContext.ragFiles = (await withReadTimes(db(), projectId, ragFiles.slice(0, 5))).map((f) => ({
             path: f.filePath,

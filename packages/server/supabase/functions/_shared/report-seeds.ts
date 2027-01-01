@@ -110,7 +110,7 @@ export async function resolveReportSeeds(
 }
 
 /** The source files a report's own words name. Its diagnosis is left out: a new one must not search for the old one's guess. */
-export function namedFiles(report: { summary?: unknown; description?: unknown; component?: unknown }): string[] {
+export function sourceNamedByReport(report: { summary?: unknown; description?: unknown; component?: unknown }): string[] {
   const text = (v: unknown) => (typeof v === 'string' ? v : null)
   return filesNamedByReport({ summary: text(report.summary), description: text(report.description), component: text(report.component) })
 }

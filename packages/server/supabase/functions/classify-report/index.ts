@@ -18,7 +18,7 @@ import { errorForLog } from '../_shared/log-error.ts';
 import { logDbFailure } from '../_shared/error-codes.ts';
 import { getAvailableTags, formatTagsForPrompt, applyTags } from '../_shared/ontology.ts';
 import { getRelevantCodeWithReason, formatCodeContext, rerankCodeContext } from '../_shared/rag.ts';
-import { namedFiles } from '../_shared/report-seeds.ts';
+import { sourceNamedByReport } from '../_shared/report-seeds.ts';
 import { getPromptForStage } from '../_shared/prompt-ab.ts';
 import {
   buildStage2UserPrompt,
@@ -462,7 +462,7 @@ Deno.serve(
         // what comes back is the app's own code. A new diagnosis leaves out what the last one wrote.
         getRelevantCodeWithReason(db, projectId, {
           ...extraction,
-          named: namedFiles(report.stage2_analysis ? { description: report.description } : report),
+          named: sourceNamedByReport(report.stage2_analysis ? { description: report.description } : report),
         }),
         getAvailableTags(db, projectId),
         // v2 inventory grounding (whitepaper §4.7). Reads SDK hints from

@@ -127,7 +127,7 @@ import {
   materializeFixFiles,
 } from '../_shared/fix-edits.ts';
 import { matchFramePathsToTree } from '../_shared/sentry-frames.ts';
-import { namedFiles } from '../_shared/report-seeds.ts';
+import { sourceNamedByReport } from '../_shared/report-seeds.ts';
 import { codeIsRead, keepReadable, loadCodeReading, partlyOff } from '../_shared/code-index-use.ts';
 import { canonicalPrUrl } from '../_shared/pr-substance.ts';
 import { enqueueFixReview } from '../_shared/fix-review-db.ts';
@@ -776,7 +776,7 @@ Deno.serve(
         symptom: (report.summary as string | undefined) ?? (report.description as string | undefined)?.slice(0, 200) ?? '',
         action: (report.user_intent as string | undefined) ?? '',
         component: (report.component as string | undefined) ?? '',
-        named: namedFiles(report),
+        named: sourceNamedByReport(report),
       });
       let codeFiles = ragResult.files;
       // A combined fix (ADR 0111): each report searches with its own words and page; the files take turns.
@@ -2380,7 +2380,7 @@ async function dispatchToCloudAgent(
           '',
         action: (report.user_intent as string | undefined) ?? '',
         component: (report.component as string | undefined) ?? '',
-        named: namedFiles(report),
+        named: sourceNamedByReport(report),
       });
       // The index is project-wide: hint only files attributable to the
       // target repo (a sibling repo's preview would point the agent astray).

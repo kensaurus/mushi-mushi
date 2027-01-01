@@ -30,7 +30,7 @@ interface CodeQuery {
   symptom?: string
   action?: string
   component?: string
-  /** Files the report names (namedFiles in report-seeds.ts). Only paths the index holds come back, never this text. */
+  /** Files the report names (sourceNamedByReport in report-seeds.ts). Only paths the index holds come back, never this text. */
   named?: readonly string[]
 }
 
