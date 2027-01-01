@@ -146,8 +146,8 @@ describe('landing cinematic copy SSOT', () => {
     // cannot answer prompts). That run prints the code and sends a test report itself.
     expect(LANDING_SETUP_PROMPT).toContain('npx mushi-mushi --yes')
     // REGRESSION (docs newcomer test, 2027-01-01): nothing told the AI to add the printed code, and in Next.js
-    // the button shows only once app/layout.tsx uses it. `npx mushi-mushi test` sent a second canned report, which
-    // the server takes for the project's first real one (first-report.ts), so the person's own could miss its full diagnosis.
+    // the button shows only once app/layout.tsx uses it. `npx mushi-mushi test` would send a
+    // second canned report: the setup already sent one.
     for (const prompt of [LANDING_SETUP_PROMPT, landingCopy('ja').LANDING_SETUP_PROMPT, read('content', 'quickstart', 'index.mdx')]) {
       expect(prompt).toContain('app/layout.tsx')
       expect(prompt).toContain('npx mushi-mushi doctor')

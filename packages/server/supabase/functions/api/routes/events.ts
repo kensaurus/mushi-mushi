@@ -41,6 +41,7 @@ import type { Variables } from '../types.ts';
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { readBodyCapped } from '../../_shared/read-body-capped.ts';
 import { resolveEndUser } from '../../_shared/end-user-resolver.ts';
 import { reporterKeyOrNull } from '../../_shared/reporter-token.ts';
@@ -111,7 +112,7 @@ async function loadProjectEventNames(
   // Fail open on a read error: the cap guards cardinality, not security, and
   // a stale cache must not turn into dropped events.
   const names = new Set<string>(error ? [] : ((data as string[] | null) ?? []));
-  if (error) log.warn('events: event-name lookup failed', { err: error.message, projectId });
+  if (error) log.warn('events: event-name lookup failed', { err: errorForLog(error), projectId });
   projectEventNames.set(projectId, { names, at: Date.now() });
   return names;
 }
@@ -368,7 +369,7 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
       projectId,
       clientIp((name) => c.req.header(name)),
       { scope: 'product_events', perProjectPerMinute: EVENT_BATCHES_PER_MINUTE, perIpPerMinute: EVENT_BATCHES_PER_IP_PER_MINUTE },
-      (scope, err) => log.error('events: rate-limit claim failed — failing closed', { err, scope }),
+      (scope, err) => log.error('events: rate-limit claim failed — failing closed', { err: err == null ? err : errorForLog(err), scope }),
     );
     if (budget === 'limited') {
       c.header('Retry-After', '60');
@@ -422,7 +423,7 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
         });
         endUserId = resolved?.id ?? null;
       } catch (err) {
-        log.warn('events: resolveEndUser failed', { err: err instanceof Error ? err.message : String(err) });
+        log.warn('events: resolveEndUser failed', { err: errorForLog(err) });
       }
     }
 
@@ -435,7 +436,7 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
         p_end_user_id: endUserId,
         p_traits: personTraits,
       });
-      if (traitErr) log.warn('events: trait merge failed', { err: traitErr.message, projectId });
+      if (traitErr) log.warn('events: trait merge failed', { err: errorForLog(traitErr), projectId });
     }
 
     const receivedAtMs = Date.now();
@@ -498,7 +499,7 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
         .from('product_events')
         .upsert(rows, { onConflict: 'project_id,dedup_key', ignoreDuplicates: true, count: 'exact' });
       if (error) {
-        log.warn('events: insert failed', { err: error.message, projectId, rows: rows.length });
+        log.warn('events: insert failed', { err: errorForLog(error), projectId, rows: rows.length });
         return c.json({ ok: false, error: { code: 'INSERT_FAILED', message: 'could not store events' } }, 500);
       }
       accepted = count ?? rows.length;
@@ -512,7 +513,7 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
         .eq('project_id', projectId)
         .eq('anon_id', anonKey)
         .is('end_user_id', null);
-      if (bfErr) log.warn('events: identify backfill failed', { err: bfErr.message, projectId });
+      if (bfErr) log.warn('events: identify backfill failed', { err: errorForLog(bfErr), projectId });
     }
 
     const identifies = batch.events.length - storable.length;

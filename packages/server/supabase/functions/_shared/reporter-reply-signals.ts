@@ -20,6 +20,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { dispatchPluginEventDetached } from './plugins.ts'
 import { reportHeld } from './team-card-gate.ts'
 import { notifyTeamReporterReply } from './team-notify.ts'
@@ -65,7 +66,7 @@ export async function claimReporterReplySlot(
   }
   replyLog.error('reporter reply rate limit check failed — failing closed', {
     projectId,
-    err: error.message,
+    err: errorForLog(error),
   })
   return { ok: false, reason: 'error', retryAfterSeconds: 30 }
 }
@@ -81,7 +82,7 @@ async function projectConsoleUsers(db: SupabaseClient, projectId: string): Promi
     db.from('project_members').select('user_id').eq('project_id', projectId),
     db.from('projects').select('owner_id, name').eq('id', projectId).maybeSingle(),
   ])
-  if (memberErr) replyLog.warn('project_members_load_failed', { projectId, err: memberErr.message })
+  if (memberErr) replyLog.warn('project_members_load_failed', { projectId, err: errorForLog(memberErr) })
   const ids = new Set<string>()
   for (const m of (members ?? []) as Array<{ user_id: string }>) ids.add(m.user_id)
   const owner = (project as { owner_id?: string | null } | null)?.owner_id
@@ -108,11 +109,11 @@ export async function announceReporterReply(db: SupabaseClient, input: ReporterR
   if (!held) dispatchPluginEventDetached(db, projectId, 'report.reporter_replied', {
     report: { id: reportId },
     comment: { id: commentId, body: excerpt, author_kind: 'reporter' },
-  }).catch((e) => replyLog.warn('plugin dispatch failed', { event: 'report.reporter_replied', err: String(e) }))
+  }).catch((e) => replyLog.warn('plugin dispatch failed', { event: 'report.reporter_replied', err: errorForLog(e) }))
 
   const tasks: Promise<unknown>[] = [
     held ? Promise.resolve() : notifyTeamReporterReply(db, projectId, reportId, excerpt).catch((e) =>
-      replyLog.warn('team reply notification failed', { reportId, err: String(e) }),
+      replyLog.warn('team reply notification failed', { reportId, err: errorForLog(e) }),
     ),
     (async () => {
       const { ids: users, name } = await projectConsoleUsers(db, projectId)
@@ -125,12 +126,12 @@ export async function announceReporterReply(db: SupabaseClient, input: ReporterR
           tag: `report-reply-${reportId}`,
         })
         if (res.error && res.error !== 'no_subscriptions' && res.error !== 'push_not_configured') {
-          replyLog.warn('admin push failed', { userId, err: res.error })
+          replyLog.warn('admin push failed', { userId, err: errorForLog(res.error) })
         }
       }
-    })().catch((e) => replyLog.warn('admin push failed', { reportId, err: String(e) })),
+    })().catch((e) => replyLog.warn('admin push failed', { reportId, err: errorForLog(e) })),
     reopenIfNotReproducible(db, projectId, reportId).catch((e) =>
-      replyLog.error('not_reproducible reopen failed', { reportId, err: String(e) }),
+      replyLog.error('not_reproducible reopen failed', { reportId, err: errorForLog(e) }),
     ),
   ]
   await Promise.all(tasks)

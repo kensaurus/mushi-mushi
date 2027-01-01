@@ -14,6 +14,7 @@
 
 import type { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { postTeamNote } from '../../_shared/reporter-comms.ts'
 import { checkIngestQuota } from '../../_shared/quota.ts'
 import { queueReportClassification } from '../../_shared/report-classification.ts'
@@ -48,7 +49,7 @@ export async function auditFiledLastHour(db: Db, projectId: string, now: Date): 
     .eq('merged', false)
     .gte('filed_at', new Date(now.getTime() - 3_600_000).toISOString())
   if (error) {
-    mlog.warn('audit cap unreadable', { projectId, err: error.message })
+    mlog.warn('audit cap unreadable', { projectId, err: errorForLog(error) })
     return null
   }
   return count ?? 0
@@ -65,7 +66,7 @@ export async function codeAuditBacklog(db: Db, projectId: string): Promise<{ ope
     db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', projectId).eq('source', 'code_audit').is('parent_report_id', null).in('status', [...CODE_AUDIT_OPEN_STATUSES]).is('signal_expired_at', null),
   ])
   if (open.error) {
-    mlog.warn('code-audit backlog unreadable', { projectId, err: open.error.message })
+    mlog.warn('code-audit backlog unreadable', { projectId, err: errorForLog(open.error) })
     return null
   }
   return { open: open.count ?? 0, cap: codeAuditOpenCap((settings.data as { code_audit_open_cap?: unknown } | null)?.code_audit_open_cap) }
@@ -197,7 +198,7 @@ export async function fileAuditFinding(
     const { error: keyErr } = prior
       ? await db.from('code_audit_keys').update(keyRow).eq('id', prior.id)
       : await db.from('code_audit_keys').insert({ project_id: projectId, audit_key: key, file: f.file, rule: f.rule, ...keyRow })
-    if (keyErr && keyErr.code !== '23505') mlog.warn('audit key not stored for a merged finding', { projectId, err: keyErr.message })
+    if (keyErr && keyErr.code !== '23505') mlog.warn('audit key not stored for a merged finding', { projectId, err: errorForLog(keyErr) })
     return { ok: true, outcome: parentFixed ? 'regressed' : 'merged', reportId: parent.id, queuedLaneId: null }
   }
 
@@ -270,7 +271,7 @@ export async function fileAuditFinding(
     await (prior ? db.from('code_audit_keys').update({ filed_at: new Date(0).toISOString() }).eq('id', keyId) : db.from('code_audit_keys').delete().eq('id', keyId))
     // reports_code_audit_open_pattern_uniq: another worker opened this pattern a moment ago; the next pass adds the screen.
     if (repErr.code === '23505') return { ok: false, code: 'DUPLICATE', message: 'Another worker filed this pattern a moment ago.', status: 409 }
-    mlog.error('code audit report not stored', { projectId, err: repErr.message })
+    mlog.error('code audit report not stored', { projectId, err: errorForLog(repErr) })
     return { ok: false, code: 'DB_ERROR', message: 'The report could not be stored.', status: 500 }
   }
   await db.from('code_audit_keys').update({ report_id: reportId }).eq('id', keyId)
@@ -278,7 +279,7 @@ export async function fileAuditFinding(
   await db.from('code_audit_deferred').delete().eq('project_id', projectId).eq('pattern_key', patternKey)
   await queueReportClassification(db, reportId, projectId)
   await db.from('usage_events').insert({ project_id: projectId, event_name: 'reports_ingested', quantity: 1, metadata: { report_id: reportId, source: 'code_audit' } }).then(({ error }) => {
-    if (error) mlog.warn('usage event insert failed', { reportId, err: error.message })
+    if (error) mlog.warn('usage event insert failed', { reportId, err: errorForLog(error) })
   })
 
   // A new code-audit finding is a machine guess (ADR 0075 §7): it waits on the
@@ -412,7 +413,7 @@ export async function applyRecheck(
         authorName: 'Local worker',
         body: `Closed by the audit lane recheck: ${res.reason} (checked on ${body.base} at ${body.sha.slice(0, 9)}). If the same problem comes back, this report reopens as a regression.`,
       })
-      if (!note.ok) mlog.warn('recheck note not saved', { reportId: r.id, err: note.error })
+      if (!note.ok) mlog.warn('recheck note not saved', { reportId: r.id, err: errorForLog(note.error) })
       continue
     }
     const rejected = meta.fix_rejected as { count?: number; rechecked?: unknown } | undefined

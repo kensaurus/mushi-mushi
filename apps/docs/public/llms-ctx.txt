@@ -374,11 +374,13 @@ reported a bug" to "fixed in my editor", and to set Mushi Mushi up in one prompt
 | `propose_setup` | Send one setup plan for you to approve in the console |
 | `use_mushi` | Which tools to use for a task |
 | `find_tools` | Search every other tool by keyword |
-| `enable_toolset` | Turn on a group of tools (for example `qa` or `fixes`) |
+| `enable_toolset` | Turn on a group of tools (for example `qa` or `fixes`); on the hosted server it gives the address to use |
 
 The other tools stay off until you need them. Ask the agent to *"find the
-Mushi tool for QA stories"*: it calls `find_tools`, then `enable_toolset`, and
-your editor picks up the new tools without a restart. To start with more, set
+Mushi tool for QA stories"*: on the hosted server `find_tools` answers
+with the server address that has it, and you put that address in your editor and
+reconnect. On a local server the agent calls `enable_toolset` and your editor picks
+up the new tools without a restart. To start a local server with more, set
 `MUSHI_FEATURES` in the server's env block (for example `core,qa`, or `all`
 for every tool). The full list is in [MCP tools](/sdks/mcp-tools).
 
@@ -395,8 +397,9 @@ After setup, run:
 npx mushi-mushi setup --ide cursor --with-rules
 ```
 
-This writes a `.cursorrules` file that tells Cursor to call `get_fix_context`
-before writing a fix and `submit_fix_result` after. Download the template:
+This adds rules to `.cursorrules` that tell Cursor to call `get_fix_context`
+before writing a fix and `submit_fix_result` after. Your own rules in that file
+stay as they are. Download the template:
 [cursor.cursorrules](/integrations/cursor.cursorrules)
 
 ## Troubleshooting
@@ -425,13 +428,12 @@ Do you build with an AI editor? Paste this into Cursor (now Grok Build), Claude 
 AI editor that can run commands. It adds the code for you:
 
 ```text
-Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
-`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
-I approve it in my browser. If it prints code, add that code to the file it
-names and make sure the app uses it. In Next.js, wrap {children} in
-app/layout.tsx with the new <Providers>. Then run `npx mushi-mushi doctor` and
-tell me which files you changed and what doctor says.
+Add Mushi Mushi to this app.
+In the project folder, first run `npx mushi-mushi --dry-run --yes` and tell me what it will change.
+Then run `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while I approve it in my browser.
+If it prints code, add that code to the file it names and make sure the app uses it.
+In Next.js, wrap {children} in app/layout.tsx with the new <Providers>.
+Then run `npx mushi-mushi doctor` and tell me which files you changed and what doctor says.
 ```
 
 Or do it yourself. Run this in your app's folder:
@@ -444,8 +446,8 @@ It opens your browser once, where you sign in or make a free account. Then it in
 package and writes your settings. In most apps the last part is yours: it prints a few lines of
 code for you to paste.
 
-**Next.js needs two files.** The terminal prints `app/providers.tsx`. The button appears only
-after `app/layout.tsx` uses it: [copy both files](/quickstart/react#nextjs-app-router).
+**Next.js needs two files.** The terminal prints both, `app/providers.tsx` and `app/layout.tsx`. The
+button appears only after the second one uses the first: [see both files](/quickstart/react#nextjs-app-router).
 Another kind of app? [Pick it below](#pick-your-framework).
 
 Now start your app, or restart it if it was running, and open it in your browser.
@@ -741,9 +743,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
-`npx mushi-mushi` prints only the first file. It does not change your app's code, and its
-checklist ticks the code as added once the first file is there. Without the second file there is
-no button.
+`npx mushi-mushi` does not change these files for you. From version 0.57.0 of the CLI it prints
+both, with the paths of your app, and its checklist ticks the code only when a layout (or
+`pages/_app`) really uses the first file. Until then the line says "added, not yet used", and
+there is no button.
 
 Keep callbacks such as `beforeSend` inside `providers.tsx`, because a Server
 Component cannot pass functions to a client one.

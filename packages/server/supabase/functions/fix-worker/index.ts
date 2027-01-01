@@ -159,6 +159,7 @@ import { firecrawlSearch, type FirecrawlSearchResult } from '../_shared/firecraw
 import { knownIssueQuery, knownIssuesSearchEnabled } from '../_shared/known-issues.ts';
 import { createTrace } from '../_shared/observability.ts';
 import { log as rootLog, type Logger } from '../_shared/logger.ts';
+import { errorForLog } from '../_shared/log-error.ts';
 import { answerFault } from '../_shared/model-answer.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { FIX_EFFORT, FIX_FALLBACK } from '../_shared/models.ts';
@@ -339,7 +340,7 @@ Deno.serve(
     if (dispatchErr || !dispatch) {
       log.warn('Dispatch not found or not in queued state', {
         dispatchId: body.dispatchId,
-        err: dispatchErr?.message,
+        err: dispatchErr ? errorForLog(dispatchErr) : undefined,
       });
       return new Response(JSON.stringify({ ok: false, error: 'Dispatch not in queued state' }), {
         status: 409,
@@ -491,7 +492,7 @@ Deno.serve(
       const { error: kidsErr } = await db
         .from('fix_attempts')
         .insert(togetherIds.map((reportId) => ({ report_id: reportId, project_id: dispatch.project_id, agent: requestedAgent, status: 'running', combined_into: fixAttemptId })));
-      if (kidsErr) log.error('combined fix: the other reports\' attempts were not stored', { fixAttemptId, err: kidsErr.message });
+      if (kidsErr) log.error('combined fix: the other reports\' attempts were not stored', { fixAttemptId, err: errorForLog(kidsErr) });
     }
 
     try {
@@ -590,7 +591,7 @@ Deno.serve(
             },
           })
           .eq('id', dispatch.id);
-        if (snapErr) log.warn('autofix budget snapshot not stored', { dispatchId: dispatch.id, err: snapErr.message });
+        if (snapErr) log.warn('autofix budget snapshot not stored', { dispatchId: dispatch.id, err: errorForLog(snapErr) });
       }
 
       if (!budget.allowed) {
@@ -926,7 +927,7 @@ Deno.serve(
       } catch (err) {
         log.warn('fix_corpus retrieval failed (non-fatal)', {
           reportId: dispatch.report_id,
-          err: err instanceof Error ? err.message : String(err),
+          err: errorForLog(err),
         });
         pastFixesSpan.end({ error: String(err).slice(0, 200) });
       }
@@ -1708,7 +1709,7 @@ Deno.serve(
         prUrl,
       });
       if (!reviewQueued.queued) {
-        log.warn('AI review not queued for the fix PR (non-fatal)', { fixAttemptId, err: reviewQueued.error });
+        log.warn('AI review not queued for the fix PR (non-fatal)', { fixAttemptId, err: errorForLog(reviewQueued.error) });
       }
 
       await db
@@ -1750,13 +1751,13 @@ Deno.serve(
           previousStatus: previousReportStatus,
           newStatus: 'fixing',
         }).catch((e) =>
-          log.warn('Reporter notification failed', { reportId: dispatch.report_id, err: String(e) }),
+          log.warn('Reporter notification failed', { reportId: dispatch.report_id, err: errorForLog(e) }),
         );
       }
       // A combined fix (ADR 0111): every other report goes to Fixing with this PR, and its reporter hears it.
       if (togetherIds.length) {
         await moveCombinedReportsToFixing(db, fixAttemptId, { url: prUrl, branch: prResult.branch }, (n) =>
-          notifyReportStatusTransition(db, n).catch((e) => log.warn('Reporter notification failed', { reportId: n.reportId, err: String(e) })),
+          notifyReportStatusTransition(db, n).catch((e) => log.warn('Reporter notification failed', { reportId: n.reportId, err: errorForLog(e) })),
         );
       }
 
@@ -1778,7 +1779,7 @@ Deno.serve(
           summary: fix.summary,
         },
       }).catch((e) =>
-        log.warn('Plugin dispatch failed', { event: 'fix.proposed', err: String(e) }),
+        log.warn('Plugin dispatch failed', { event: 'fix.proposed', err: errorForLog(e) }),
       );
 
       // Team channels (Slack thread / Discord / Teams): the draft-PR link,
@@ -1788,7 +1789,7 @@ Deno.serve(
         prNumber: prResult.number,
         branch: prResult.branch,
       }).catch((e) =>
-        log.warn('Team fix notification failed', { event: 'fix_pr_opened', err: String(e) }),
+        log.warn('Team fix notification failed', { event: 'fix_pr_opened', err: errorForLog(e) }),
       );
 
       // Loop-closure (deferred-6): multi-repo coordination. If the project
@@ -1822,7 +1823,7 @@ Deno.serve(
       } catch (err) {
         log.warn('cross-repo span check failed (non-fatal)', {
           fixAttemptId,
-          err: err instanceof Error ? err.message : String(err),
+          err: errorForLog(err),
         });
       }
 
@@ -1854,7 +1855,7 @@ Deno.serve(
             (err: unknown) => {
               log.warn('post_pr synthetic_runs insert failed (non-fatal)', {
                 fixAttemptId,
-                err: String(err),
+                err: errorForLog(err),
               });
             },
           );
@@ -1878,7 +1879,7 @@ Deno.serve(
         });
         if (usageErr) {
           log.warn('usage_events fixes_attempted insert failed (non-fatal)', {
-            err: usageErr.message,
+            err: errorForLog(usageErr),
             projectId: dispatch.project_id,
           });
         }
@@ -1965,13 +1966,13 @@ Deno.serve(
           error: errMsg.slice(0, 500),
           failureCategory,
         },
-      }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.failed', err: String(e) }));
+      }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.failed', err: errorForLog(e) }));
 
       void notifyTeamFixEvent(db, dispatch.project_id, dispatch.report_id, 'fix_failed', {
         error: errMsg.slice(0, 500),
         failureCategory,
       }).catch((e) =>
-        log.warn('Team fix notification failed', { event: 'fix_failed', err: String(e) }),
+        log.warn('Team fix notification failed', { event: 'fix_failed', err: errorForLog(e) }),
       );
 
       await trace.end();
@@ -2200,7 +2201,7 @@ async function markCrossRepoSpan(
   if (coordErr || !coord) {
     log.warn('fix_coordinations insert failed (non-fatal)', {
       fixAttemptId,
-      err: coordErr?.message,
+      err: coordErr ? errorForLog(coordErr) : undefined,
     });
     return;
   }
@@ -2278,7 +2279,7 @@ async function markCrossRepoSpan(
     } catch (err) {
       log.warn('cross-repo PR comment failed (non-fatal)', {
         prUrl,
-        err: err instanceof Error ? err.message : String(err),
+        err: errorForLog(err),
       });
     }
   }
@@ -2391,7 +2392,7 @@ async function dispatchToCloudAgent(
     } catch (err) {
       log.warn('RAG context unavailable for cloud agent (non-fatal)', {
         reportId: (report.id as string | undefined) ?? dispatch.report_id,
-        err: err instanceof Error ? err.message : String(err),
+        err: errorForLog(err),
       });
     }
     // A dependency advisory: name its manifests and lockfiles, which no RAG hit finds (F31).
@@ -2515,13 +2516,13 @@ async function dispatchToCloudAgent(
       agent: requestedAgent,
       externalAgentId,
       prUrl,
-    }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.requested', err: String(e) }));
+    }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.requested', err: errorForLog(e) }));
 
     if (typeof dispatchMeta.source !== 'string') {
       void notifyTeamFixEvent(db, dispatch.project_id, dispatch.report_id, 'fix_dispatched', {
         branch,
       }).catch((e) =>
-        log.warn('Team fix notification failed', { event: 'fix_dispatched', err: String(e) }),
+        log.warn('Team fix notification failed', { event: 'fix_dispatched', err: errorForLog(e) }),
       );
     }
   };
@@ -2740,7 +2741,7 @@ async function loadPriorAttemptsBlock(db: ReturnType<typeof getServiceClient>, l
       (t) => sanitizeForLLM(t).text,
     );
   } catch (err) {
-    log.warn('earlier attempts unavailable for the agent prompt (non-fatal)', { reportId, err: err instanceof Error ? err.message : String(err) });
+    log.warn('earlier attempts unavailable for the agent prompt (non-fatal)', { reportId, err: errorForLog(err) });
     return '';
   }
 }

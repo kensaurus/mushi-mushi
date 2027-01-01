@@ -17,6 +17,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import {
@@ -103,7 +104,7 @@ async function runAggregator(): Promise<{
     .limit(BATCH_SIZE) as { data: PendingPayout[] | null; error: unknown }
 
   if (error) {
-    plog.error('fetch_pending_failed', { error: String(error) })
+    plog.error('fetch_pending_failed', { error: errorForLog(error) })
     return stats
   }
 
@@ -135,7 +136,7 @@ async function runAggregator(): Promise<{
     try {
       stripeAccount = await retrieveConnectAccount(cfg, account.stripe_connect_account_id)
     } catch (err) {
-      plog.warn('stripe_account_retrieve_failed', { payoutId: payout.id, error: String(err) })
+      plog.warn('stripe_account_retrieve_failed', { payoutId: payout.id, error: errorForLog(err) })
       stats.skipped++
       continue
     }
@@ -157,7 +158,7 @@ async function runAggregator(): Promise<{
     }) as { data: PayoutClaim | null; error: { message: string } | null }
 
     if (claimErr || !claim) {
-      plog.error('payout_claim_failed', { payoutId: payout.id, error: claimErr?.message ?? 'no answer' })
+      plog.error('payout_claim_failed', { payoutId: payout.id, error: errorForLog(claimErr ?? 'no answer') })
       stats.skipped++
       continue
     }
@@ -202,7 +203,7 @@ async function runAggregator(): Promise<{
       }).eq('id', payout.id)
       // The money moved; the row stays 'processing' (never picked again, so
       // never paid twice). Page with the transfer id so it can be recorded.
-      if (paidErr) plog.error('payout_paid_record_failed', { payoutId: payout.id, transferId: transfer.id, error: paidErr.message })
+      if (paidErr) plog.error('payout_paid_record_failed', { payoutId: payout.id, transferId: transfer.id, error: errorForLog(paidErr) })
 
       stats.paid++
       plog.info('payout_paid', { payoutId: payout.id, transferId: transfer.id, amountCents })
@@ -213,7 +214,7 @@ async function runAggregator(): Promise<{
         stripe_failure_code: errMsg.slice(0, 256),
         idempotency_key: idempotencyKey,
       }).eq('id', payout.id)
-      if (failedErr) plog.error('payout_failed_record_failed', { payoutId: payout.id, error: failedErr.message })
+      if (failedErr) plog.error('payout_failed_record_failed', { payoutId: payout.id, error: errorForLog(failedErr) })
 
       stats.failed++
       plog.error('payout_failed', { payoutId: payout.id, error: errMsg })

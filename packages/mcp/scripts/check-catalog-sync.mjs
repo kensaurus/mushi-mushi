@@ -479,16 +479,21 @@ console.log(`\n── Check 6: Server instructions + use_mushi intents ───
   /** The single-quoted string items of the `[ … ].join(' ')` array that follows `anchor`. */
   const joinedStrings = (source, anchor) => {
     const body = source.split(anchor)[1]?.split('].join(')[0]
-    return body === undefined ? null : [...body.matchAll(/^\s*'((?:[^'\\]|\\.)*)',?\s*$/gm)].map((m) => m[1]).join(' ')
+    return body === undefined ? null : [...body.matchAll(/^\s*'((?:[^'\\]|\\.)*)',?\s*$/gm)].map((m) => m[1])
   }
   const stdioInstructions = joinedStrings(canonicalContent, 'export const MUSHI_SERVER_INSTRUCTIONS = [')
   const hostedInstructions = joinedStrings(hostedContent, 'const SERVER_INSTRUCTIONS = [')
-  if (!stdioInstructions || !hostedInstructions) {
+  // The last line says how to get more tools. enable_toolset works only on the
+  // local server: the hosted one cannot change a session and gives an address.
+  const shared = (lines) => lines.slice(0, -1).join(' ')
+  if (!stdioInstructions?.length || !hostedInstructions?.length) {
     fail('Could not read MUSHI_SERVER_INSTRUCTIONS (catalog.ts) or SERVER_INSTRUCTIONS (functions/mcp/index.ts)')
-  } else if (stdioInstructions !== hostedInstructions) {
+  } else if (hostedInstructions.join(' ').includes('enable_toolset')) {
+    fail('Hosted SERVER_INSTRUCTIONS sends the agent to enable_toolset, which cannot change a hosted session')
+  } else if (shared(stdioInstructions) !== shared(hostedInstructions)) {
     fail('Hosted SERVER_INSTRUCTIONS differs from MUSHI_SERVER_INSTRUCTIONS in catalog.ts — copy the catalog lines over')
   } else {
-    info(`server instructions identical on both transports (${stdioInstructions.length} chars)`)
+    info(`server instructions identical on both transports but for the line on more tools (${stdioInstructions.join(' ').length} and ${hostedInstructions.join(' ').length} chars)`)
   }
 
   /** key → tool list for every `key: { label: '…', tools: [ … ]` entry after `anchor`. */

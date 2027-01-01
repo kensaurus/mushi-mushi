@@ -37,6 +37,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { getServiceClient } from '../_shared/db.ts';
 import { log } from '../_shared/logger.ts';
+import { errorForLog } from '../_shared/log-error.ts';
 import { CI_UPKEEP_GATE, UPKEEP_GATE } from '../_shared/gate-ids.ts';
 import { withSentry } from '../_shared/sentry.ts';
 import { safeErrorResponse } from '../_shared/safe-error.ts';
@@ -208,7 +209,7 @@ async function loadProjectsToReconcile(db: SupabaseClient): Promise<ProjectRow[]
     .select('id, project_settings!inner(inventory_v2_enabled)')
     .eq('project_settings.inventory_v2_enabled', true);
   if (error) {
-    rlog.warn('projects load failed', { error: error.message });
+    rlog.warn('projects load failed', { error: errorForLog(error) });
     return [];
   }
   return (data ?? []).map((row) => ({ id: row.id as string }));
@@ -431,7 +432,7 @@ async function reconcileProject(db: SupabaseClient, projectId: string): Promise<
       .update({ metadata: newMeta })
       .eq('id', action.id);
     if (updErr) {
-      rlog.warn('graph_node update failed', { actionId: action.id, error: updErr.message });
+      rlog.warn('graph_node update failed', { actionId: action.id, error: errorForLog(updErr) });
       continue;
     }
     const evidence = collectEvidence(action.id, hasApiEdge.has(action.id), ctx);
@@ -455,7 +456,7 @@ async function reconcileProject(db: SupabaseClient, projectId: string): Promise<
   if (transitions.length > 0) {
     const { error: histErr } = await db.from('status_history').insert(transitions);
     if (histErr) {
-      rlog.warn('status_history insert failed', { projectId, error: histErr.message });
+      rlog.warn('status_history insert failed', { projectId, error: errorForLog(histErr) });
     }
   }
 
@@ -547,7 +548,7 @@ async function alertOnRegressions(
           rlog.warn('regression triage report insert failed (non-fatal)', {
             projectId,
             actionId: action.id,
-            error: reportErr.message,
+            error: errorForLog(reportErr),
           });
         } else {
           // Fan out report.created so plugin-jira / plugin-linear can
@@ -560,7 +561,7 @@ async function alertOnRegressions(
           }).catch((e) =>
             rlog.warn('plugin dispatch failed for regression', {
               actionId: action.id,
-              err: String(e),
+              err: errorForLog(e),
             }),
           );
         }
@@ -585,7 +586,7 @@ async function alertOnRegressions(
       rlog.warn('regression alert side-effect failed (non-fatal)', {
         projectId,
         actionId: action.id,
-        err: err instanceof Error ? err.message : String(err),
+        err: errorForLog(err),
       });
     }
   }
@@ -644,7 +645,7 @@ async function handler(req: Request): Promise<Response> {
         aggregate.toWired += s.toWired;
         aggregate.toUnknown += s.toUnknown;
       } catch (err) {
-        rlog.error('project reconcile failed', { project_id: proj.id, error: String(err) });
+        rlog.error('project reconcile failed', { project_id: proj.id, error: errorForLog(err) });
       }
     }
 
@@ -656,7 +657,7 @@ async function handler(req: Request): Promise<Response> {
     });
   } catch (err) {
     await cron.fail(err);
-    rlog.error('reconcile.failed', { error: String(err) });
+    rlog.error('reconcile.failed', { error: errorForLog(err) });
     return safeErrorResponse({ code: 'RECONCILE_FAILED', status: 500 });
   }
 }

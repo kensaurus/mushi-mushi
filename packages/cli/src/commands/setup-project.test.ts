@@ -16,6 +16,7 @@ import type * as ConsoleUrlModule from '../console-url.js'
 import type * as KeychainModule from '../keychain.js'
 import { runInit } from '../init.js'
 import { errorReply, okReply, runCli, TEST_CONFIG, TEST_ENDPOINT, TEST_PROJECT_ID, type Responder } from '../test-harness.js'
+import { registerAccountCommands } from './account.js'
 import { registerSetupCommands } from './setup.js'
 
 const OTHER = '22222222-3333-4444-8555-666666666666'
@@ -68,7 +69,7 @@ afterEach(() => {
 })
 
 /** A server where the approval always works, for an account with `projects`. */
-function server(projects: Array<{ id: string; name: string }>, keyFor = TEST_PROJECT_ID): Responder {
+function server(projects: Array<{ id: string; name: string }>, keyFor: string | null = TEST_PROJECT_ID): Responder {
   return ({ path, method }) => {
     if (path === '/v1/cli/auth/device/start') {
       return okReply({ device_code: 'dc', user_code: 'AAAA-BBBB', verification_uri: 'https://console.test/cli-auth', expires_in: 600, interval: 1 })
@@ -78,8 +79,9 @@ function server(projects: Array<{ id: string; name: string }>, keyFor = TEST_PRO
     if (path === '/v1/cli/projects') return okReply({ projects: projects.map((p) => ({ ...p, slug: p.name })) })
     const mint = /^\/v1\/cli\/projects\/([^/]+)\/keys$/.exec(path)
     if (mint) return projects.some((p) => p.id === mint[1]) ? okReply({ key: 'mushi_minted_key' }) : errorReply(404, 'NOT_FOUND', 'Project not found')
-    if (path === '/v1/sync/ingest-setup') return okReply({ project_id: keyFor, project_name: 'Blog' })
-    if (path === '/v1/admin/mcp/projects') return okReply({ projects })
+    // As the api does: a key for one app is told about that app only, an account key about all.
+    if (path === '/v1/sync/ingest-setup') return keyFor ? okReply({ project_id: keyFor, project_name: projects.find((p) => p.id === keyFor)?.name ?? 'Blog' }) : errorReply(403, 'ORG_KEY_NOT_ALLOWED', 'refused')
+    if (path === '/v1/admin/mcp/projects') return okReply({ projects: keyFor ? projects.filter((p) => p.id === keyFor) : projects })
     return okReply({})
   }
 }
@@ -170,6 +172,37 @@ describe('mushi setup: which project', () => {
   })
 })
 
+describe('mushi setup --all-projects', () => {
+  const APPS = [{ id: TEST_PROJECT_ID, name: 'Shop' }, { id: OTHER, name: 'Blog' }]
+  const entries = () => Object.keys((JSON.parse(readFileSync(entryFile(), 'utf8')) as { mcpServers: object }).mcpServers)
+
+  it('with a key for one app says that only that app was added, and how to add the rest', async () => {
+    saved.config = { ...TEST_CONFIG }
+    for (const more of [['--dry-run'], []]) {
+      const run = await setup(['--all-projects', ...more], server(APPS))
+      expect(run.exitCode).toBe(0)
+      expect(run.stdout).toContain('opens only Shop, so no other app')
+      expect(run.stdout).toContain('mushi login --api-key <account key>')
+    }
+    expect(entries()).toEqual(['mushi-shop'])
+  })
+
+  it('after the command it names, adds every app and says nothing more', async () => {
+    saved.config = { ...TEST_CONFIG }
+    const account = server(APPS, null)
+    const refused: Responder = (call) => (call.path === '/v1/sync/whoami' ? errorReply(403, 'ORG_KEY_NOT_ALLOWED', 'refused') : account(call))
+    const login = await runCli(registerAccountCommands, ['login', '--api-key', 'mushi_account_key'], refused)
+    expect(login.stdout).toContain('Account key')
+    expect(login.stderr).not.toContain('verification failed')
+    expect(saved.config.apiKey).toBe('mushi_account_key')
+    const run = await setup(['--all-projects'], server(APPS, null))
+    expect(run.exitCode).toBe(0)
+    expect(entries().sort()).toEqual(['mushi-blog', 'mushi-shop'])
+    expect(run.stdout).toContain('Added 2 mushi-* server entries (Shop, Blog)')
+    expect(run.stdout).not.toContain('opens only')
+  })
+})
+
 describe('approved, but the project belongs to another account', () => {
   const mine = [{ id: OTHER, name: 'Blog' }]
 
@@ -208,5 +241,77 @@ describe('approved, but the project belongs to another account', () => {
     const { out, error } = await wizard((call) => (call.path === '/v1/cli/auth/device/token' ? { status: 400, body: { error: 'access_denied' } } : ok(call)))
     expect(out).not.toContain('Approved.')
     expect(error).toContain("Browser sign-in didn't complete")
+  })
+})
+
+describe('mushi setup: the note for coding agents', () => {
+  const agents = () => join(dir, 'AGENTS.md')
+  const OWN = '# Rules\n\nNever push on a Friday.\n'
+  beforeEach(() => { saved.config = { ...TEST_CONFIG }; writeFileSync(agents(), OWN) })
+
+  it('adds it once, names this project and keeps what was there', async () => {
+    await setup([], server([]))
+    const once = readFileSync(agents(), 'utf8')
+    expect(once.startsWith(OWN)).toBe(true)
+    expect(once).toContain('get_fix_context')
+    expect(once).toContain(TEST_PROJECT_ID)
+    await setup([], server([]))
+    expect(readFileSync(agents(), 'utf8')).toBe(once)
+  })
+
+  it('writes nothing with --no-agent-note or --dry-run, signed in or not', async () => {
+    await setup(['--no-agent-note'], server([]))
+    const dry = await setup(['--dry-run'], server([]))
+    expect(dry.stdout).toContain('mushi:start')
+    saved.config = { endpoint: TEST_ENDPOINT }
+    const signedOut = await setup(['--dry-run'], server([]))
+    expect(signedOut.stdout).toContain('mushi:start')
+    expect(readFileSync(agents(), 'utf8')).toBe(OWN)
+  })
+
+  const withRules = (ide: string, ...more: string[]) => {
+    saved.config = { ...TEST_CONFIG }
+    return runCli(registerSetupCommands, ['setup', '--ide', ide, '--with-rules', '--no-agent-note', ...more], server([{ id: TEST_PROJECT_ID, name: 'shop' }]))
+  }
+  const RULES_HEAD = '# Mushi Mushi — evolution-loop coding rules'
+
+  it.each([['cursor', '.cursorrules'], ['claude', join('.claude', 'rules', 'mushi.md')]])('--with-rules for %s keeps what a person wrote in %s, before and after ours', async (ide, file) => {
+    const path = join(dir, file)
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, 'Use tabs.\n')
+    await withRules(ide)
+    const once = readFileSync(path, 'utf8')
+    expect(once.startsWith('Use tabs.\n')).toBe(true)
+    expect(once).toContain(RULES_HEAD)
+    writeFileSync(path, `${once.replace('## Before writing a fix', '## Old words')}\nNever touch billing.\n`)
+    await withRules(ide)
+    const twice = readFileSync(path, 'utf8')
+    expect(twice).toBe(`${once}\nNever touch billing.\n`)
+    expect(twice.split(RULES_HEAD)).toHaveLength(2)
+  })
+
+  it('--with-rules puts markers around the text an older version wrote, once; a dry run writes nothing', async () => {
+    const path = join(dir, '.cursorrules')
+    await withRules('cursor', '--dry-run')
+    expect(existsSync(path)).toBe(false)
+    await withRules('cursor')
+    const marked = readFileSync(path, 'utf8')
+    const unmarked = marked.split('\n').filter((l) => !/mushi:(start|end)/.test(l)).join('\n')
+    writeFileSync(path, `${unmarked}Mine.\n`)
+    for (let run = 0; run < 2; run++) {
+      await withRules('cursor')
+      expect(readFileSync(path, 'utf8')).toBe(`${marked}Mine.\n`)
+    }
+    const windows = (text: string) => text.replace(/\n/g, '\r\n')
+    writeFileSync(path, windows(`${unmarked}Mine.\n`))
+    await withRules('cursor')
+    expect(readFileSync(path, 'utf8')).toBe(windows(`${marked}Mine.\n`))
+  })
+
+  it('names no project when every project is wired', async () => {
+    await setup(['--all-projects'], server([{ id: TEST_PROJECT_ID, name: 'Shop' }, { id: OTHER, name: 'Blog' }]))
+    const text = readFileSync(agents(), 'utf8')
+    expect(text).toContain('mushi:start')
+    expect(text).not.toContain('projectId')
   })
 })

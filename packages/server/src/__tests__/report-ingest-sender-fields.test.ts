@@ -38,7 +38,7 @@ vi.mock('../../supabase/functions/_shared/funnel-steps.ts', () => ({ emitFunnelS
 vi.mock('../../supabase/functions/api/shared.ts', () => ({ dbError: () => new Response() }))
 
 const { ingestReport } = await import('../../supabase/functions/api/helpers.ts')
-const { isNonRealReport } = await import('../../supabase/functions/_shared/first-report.ts')
+const { canBeFirstReport, isEarlyRealReport, isNonRealReport } = await import('../../supabase/functions/_shared/first-report.ts')
 
 async function ingest(over: Record<string, unknown> = {}, userToken?: string): Promise<Record<string, any>> {
   const res = await ingestReport(db as never, P, {
@@ -293,5 +293,29 @@ describe('whose report it is', () => {
   it('a report by the person signed in, or one that names nobody, is linked to them', async () => {
     expect((await ingest({ metadata: { user: { id: 'person-b' } } }, 'token-of-b')).end_user_id).toBe(B)
     expect((await ingest({}, 'token-of-b')).end_user_id).toBe(B)
+  })
+})
+
+describe('a `mushi test` from a CLI that does not mark its report yet', () => {
+  const from = (url: string, metadata?: Record<string, unknown>) => ingest({
+    metadata,
+    description: `Sent from ${url}`,
+    environment: { userAgent: 'mushi-cli/0.56.3', platform: 'linux', language: 'en', viewport: { width: 0, height: 0 }, url, referrer: '', timestamp: new Date().toISOString(), timezone: 'UTC' },
+  })
+
+  it('is stored as a test, so the next report still gets the first full diagnosis', async () => {
+    const test = await from('cli://test')
+    const real = await from('https://example.com/checkout')
+    expect(canBeFirstReport(test.custom_metadata)).toBe(false)
+    expect(isEarlyRealReport([test, real] as never, real.id)).toBe(true)
+    expect(isEarlyRealReport([test, real] as never, test.id)).toBe(false)
+  })
+
+  it.each(['cli://test2', 'cli://test/x', 'https://example.com/?from=cli://test', 'CLI://TEST'])('only that exact address: %s counts as before', async (url) => {
+    expect(canBeFirstReport((await from(url)).custom_metadata)).toBe(true)
+  })
+
+  it('a source that the sender named stays', async () => {
+    expect((await from('cli://test', { source: 'captureException' })).custom_metadata.source).toBe('captureException')
   })
 })

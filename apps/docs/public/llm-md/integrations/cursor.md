@@ -32,6 +32,10 @@ sign-in the first time the agent calls Mushi Mushi. If the CLI has no saved logi
 yet, the command signs you in through your browser first. If the file already
 exists, the command merges the block without overwriting other entries.
 
+It also adds a short note in `AGENTS.md` or `CLAUDE.md` that tells your coding agent when to use Mushi Mushi.
+Your own text stays; the note sits between two `mushi:start` / `mushi:end` lines,
+and deleting those lines and what is between them removes it. `--no-agent-note` leaves it out.
+
 Self-hosted, or a machine with no browser? Log in with a key, then write a
 local entry instead:
 
@@ -53,7 +57,7 @@ fixes. (**Settings → AI keys** is for your own LLM keys, not Mushi Mushi keys.
 npx mushi-mushi setup --ide cursor --with-rules
 ```
 
-Writes `.cursorrules` with rules telling the agent to:
+Adds rules to `.cursorrules`, between two marker lines, and keeps what you wrote there. They tell the agent to:
 1. Call `get_fix_context` before writing a fix
 2. Check the lesson library for patterns
 3. Call `submit_fix_result` after pushing a branch

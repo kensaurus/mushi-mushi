@@ -14,7 +14,7 @@ import * as p from './prompts.js';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
   detectFramework,
   detectPackageManager,
@@ -90,6 +90,7 @@ import {
 import { MushiCliError } from './errors.js';
 import { checkFreshness } from './freshness.js';
 import { askCountVisits, countsVisits, snippetWith, visitSettingsIn, visitsNote, visitsSetting, type SnippetSetting } from './count-visits.js';
+import { findSdkUse, nextLayoutStep, unusedHint, type LayoutStep } from './sdk-use.js';
 import { ENTRY_CANDIDATES, findSdkImport, injectSnippet, markerBlock, MUSHI_MARKER_START } from './snippet-inject.js';
 import { askWhatIsWrong, diagnosisText, githubMissing, waitForDiagnosis } from './wizard-own-report.js';
 import { appCheckIn, milestoneLines, wizardMilestones, wizardOutro, type WizardEvidence } from './wizard-milestones.js';
@@ -282,16 +283,18 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
 
   const report = await maybeSendReport(credentials, { ...options, endpoint, consoleBase }, before, !isServerFramework(framework.id));
 
-  const imported = await findSdkImport(cwd);
+  // Read again: the person may have pasted the code while the wizard waited.
+  const use = await findSdkUse(cwd, framework.id);
+  const layout = framework.id === 'next' ? await nextLayoutStep(cwd) : null;
   const milestones = wizardMilestones({
     install,
     settings: {
       ok: framework.id === 'angular' ? hasAngularSettings(readAngularSettings(cwd)) : hasSettings(cwd, env.file, envVars),
       file: env.file,
     },
-    code: imported
-      ? { file: relative(cwd, imported.file).replace(/\\/g, '/') }
-      : { pasteInto: snippet.kind === 'manual' ? snippet.target : snippet.file },
+    code: use
+      ? use.used ? { file: use.file } : { unused: unusedHint(use.file, layout) }
+      : { pasteInto: `${snippet.kind === 'manual' ? snippet.target : snippet.file}${layout ? `; then, ${layout.what}` : ''}` },
     appCheckIn: appCheckIn(connected ?? before, ignoreSeenAt),
     startApp: isServerFramework(framework.id)
       ? 'start your server and send the sample bug above'
@@ -1344,11 +1347,13 @@ export type SnippetPlan =
       settings: readonly SnippetSetting[];
     }
   /** The app already imports the SDK (a starter, or a hand-made setup): nothing to add. */
-  | { kind: 'present'; file: string }
+  | { kind: 'present'; file: string; /** Imported, but nothing starts it. */ unused?: true; layout?: LayoutStep }
   | {
       kind: 'manual';
       /** Where to paste the snippet, from its first comment line. */
       target: string;
+      /** Next.js: the second edit, without which no button shows. */
+      layout?: LayoutStep;
     };
 
 /**
@@ -1391,6 +1396,11 @@ export async function planSnippetInjection(
   framework: Framework,
   answered: readonly SnippetSetting[] = [],
 ): Promise<SnippetPlan> {
+  if (framework.id === 'next') {
+    const use = await findSdkUse(cwd, 'next');
+    const layout = (await nextLayoutStep(cwd)) ?? undefined;
+    return use ? { kind: 'present', file: use.file, layout } : { kind: 'manual', target: layout?.providers ?? snippetTarget(framework, cwd), layout };
+  }
   const candidates = ENTRY_CANDIDATES[framework.id] ?? [];
   const imported = await findSdkImport(cwd);
   const { readFile } = await import('node:fs/promises');
@@ -1417,14 +1427,15 @@ export async function planSnippetInjection(
       settings,
     };
   }
-  if (imported) return { kind: 'present', file: relative(cwd, imported.file).replace(/\\/g, '/') };
+  const use = await findSdkUse(cwd, framework.id);
+  if (use) return { kind: 'present', file: use.file, ...(use.used ? {} : { unused: true as const }) };
   return { kind: 'manual', target: snippetTarget(framework, cwd) };
 }
 
 /** What happened to the init snippet, for the next-steps checklist. */
 export type SnippetOutcome =
-  | { kind: 'written' | 'present'; file: string }
-  | { kind: 'manual'; target: string };
+  | { kind: 'written' | 'present'; file: string; unused?: true; layout?: LayoutStep }
+  | { kind: 'manual'; target: string; layout?: LayoutStep };
 
 /**
  * Put the init snippet in the entry file when that is safe (see
@@ -1439,7 +1450,13 @@ export async function applySnippetPlan(
 ): Promise<SnippetOutcome> {
   if (plan.kind === 'manual') return plan;
   if (plan.kind === 'present') {
-    p.log.info(`${plan.file} already uses Mushi Mushi, so your code was left alone.`);
+    p.log.info(
+      plan.layout
+        ? `${plan.file} has the code of Mushi Mushi, but ${plan.layout.file} does not use it yet.`
+        : plan.unused
+          ? `${plan.file} imports Mushi Mushi, but nothing starts it yet. The code for that is below.`
+          : `${plan.file} already uses Mushi Mushi, so your code was left alone.`,
+    );
     return plan;
   }
   if (plan.unchanged) {
@@ -1499,7 +1516,11 @@ async function maybeInjectSnippet(
   });
   if (outcome.kind === 'manual' && (options.yes || !isInteractive())) {
     // The one edit left for a human (or the AI editor that ran --yes).
-    p.log.info(`One edit left: paste the "Add this to your app" snippet below (${outcome.target}).`);
+    p.log.info(
+      outcome.layout
+        ? `Two edits left: both are below (${outcome.target}, then ${outcome.layout.file}).`
+        : `One edit left: paste the "Add this to your app" snippet below (${outcome.target}).`,
+    );
   }
   return { outcome, settings };
 }
@@ -1510,9 +1531,15 @@ function printNextSteps(
   settings: readonly SnippetSetting[] = [],
   ownServer = false,
 ): void {
-  if (snippet.kind !== 'present') {
-    p.note(snippetWith(framework, settings, ownServer), snippet.kind === 'written' ? `Added to ${snippet.file}:` : 'Add this to your app:');
+  if (snippet.kind !== 'present' || snippet.unused) {
+    const code = snippetWith(framework, settings, ownServer);
+    p.note(
+      // Name the file this app needs: a new `app` folder next to `src/app` would hide every page of it.
+      snippet.layout ? code.replace(/^\/\/ .*/, `// ${snippet.layout.providers}`) : code,
+      snippet.kind === 'written' ? `Added to ${snippet.file}:` : 'Add this to your app:',
+    );
   }
+  if (snippet.layout) p.note(snippet.layout.code, 'The button does not show until you do this:');
 
   p.log.info('To let your editor read the reports: npx mushi-mushi setup');
 }
@@ -1526,7 +1553,7 @@ async function maybeOfferConnect(
 
   const answer = await p.confirm({
     message:
-      'Set up Cursor and wait for your app to check in? (writes .cursor/mcp.json; waits up to 2 minutes while you start your app)',
+      'Set up Cursor and wait for your app to check in? (writes .cursor/mcp.json and a short note in AGENTS.md or CLAUDE.md; waits up to 2 minutes while you start your app)',
     initialValue: false,
   });
   if (p.isCancel(answer) || !answer) return null;
@@ -1956,7 +1983,13 @@ export function planInitDryRun(input: DryRunInput): string[] {
   }
 
   if (input.snippet.kind === 'present') {
-    lines.push(`Snippet: ${input.snippet.file} already uses Mushi Mushi; no change.`);
+    lines.push(
+      input.snippet.layout
+        ? `Snippet: ${input.snippet.file} is there, but ${input.snippet.layout.file} does not use it yet; you add that by hand.`
+        : input.snippet.unused
+          ? `Snippet: ${input.snippet.file} imports Mushi Mushi but does not start it; you add the printed code by hand.`
+          : `Snippet: ${input.snippet.file} already uses Mushi Mushi; no change.`,
+    );
   } else if (input.snippet.kind === 'inject') {
     lines.push(
       input.snippet.unchanged
@@ -1965,7 +1998,7 @@ export function planInitDryRun(input: DryRunInput): string[] {
             asked,
     );
   } else {
-    lines.push(`Snippet: not edited automatically; you paste it in (${input.snippet.target}).`);
+    lines.push(`Snippet: not edited automatically; you paste it in (${input.snippet.target}${input.snippet.layout ? `, then ${input.snippet.layout.file}` : ''}).`);
   }
 
   const isNew = input.snippet.kind === 'manual' || (input.snippet.kind === 'inject' && !input.snippet.alreadyInjected);
@@ -1977,7 +2010,7 @@ export function planInitDryRun(input: DryRunInput): string[] {
     );
   }
 
-  if (!options.yes) lines.push('Cursor: offer to write .cursor/mcp.json and wait for your app to check in.');
+  if (!options.yes) lines.push('Cursor: offer to write .cursor/mcp.json and a short note in AGENTS.md or CLAUDE.md, and wait for your app to check in.');
   if (options.sendTestReport !== false) {
     lines.push(
       options.yes

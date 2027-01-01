@@ -29,6 +29,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { firecrawlBatchScrapeOwnSite, firecrawlBatchStatus, firecrawlMapOwnSite } from '../../_shared/firecrawl.ts'
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
@@ -281,7 +282,7 @@ async function projectAccess(c: Ctx, db: Db): Promise<{ projectId: string; role:
 export async function readJourneys(db: Db, projectId: string, days: number, now = new Date()): Promise<JourneysResponse> {
   // A running scan moves on here: the batch is checked and, once Firecrawl
   // has finished, its pages are saved before the map below reads them.
-  await advanceScan(db, projectId, now).catch((err) => log.warn('journeys: scan check failed', { projectId, err: err instanceof Error ? err.message : String(err) }))
+  await advanceScan(db, projectId, now).catch((err) => log.warn('journeys: scan check failed', { projectId, err: errorForLog(err) }))
   // The session window every page uses: today and the days before, from UTC midnight (app-sessions.ts).
   const since = sessionWindowStartIso(days, now)
   const until = new Date(now.getTime() + 5 * 60_000).toISOString()
@@ -336,15 +337,15 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
     ).then((r) => ({ ok: true as const, ...r }), (err: unknown) => ({ ok: false as const, err })),
   ])
   // Before the recording migration lands the columns are missing; the map still loads.
-  if (recordingRes.error) log.warn('journeys: recording read failed', { projectId, err: recordingRes.error.message })
+  if (recordingRes.error) log.warn('journeys: recording read failed', { projectId, err: errorForLog(recordingRes.error) })
   if (latestRes.error) throw latestRes.error
   if (doneRes.error) throw doneRes.error
   // The watch is optional; without it the map just has no broken pages.
-  if (brokenRes.error) log.warn('journeys: site_watch_pages read failed', { projectId, err: brokenRes.error.message })
+  if (brokenRes.error) log.warn('journeys: site_watch_pages read failed', { projectId, err: errorForLog(brokenRes.error) })
 
   // Each visit's first page plus its page views (journey-map.ts withEntryPages, review r8 #13). Without
   // the session rows (an older self-host, a failed read) the map is the page views alone, as before.
-  if (!visitsRes.ok) log.warn('journeys: visit entries read failed', { projectId, err: visitsRes.err instanceof Error ? visitsRes.err.message : String(visitsRes.err) })
+  if (!visitsRes.ok) log.warn('journeys: visit entries read failed', { projectId, err: errorForLog(visitsRes.err) })
   const entries = visitsRes.ok ? visitsRes.rows : []
   // Review r9 NEW 5: long visits that recorded one page mean page changes are not arriving. Once they
   // arrive again, the map counts from there: the visits before stay incomplete.
@@ -403,7 +404,7 @@ async function readPageChanges(db: Db, projectId: string, entries: VisitEntryRow
         .range(lo, hi),
     { what: 'end_user_sessions', maxRows: OLDER_VISITS },
   ).catch((err: unknown) => {
-    log.warn('journeys: older visits read failed', { projectId, err: err instanceof Error ? err.message : String(err) })
+    log.warn('journeys: older visits read failed', { projectId, err: errorForLog(err) })
     return null
   })
   if (!older) return own

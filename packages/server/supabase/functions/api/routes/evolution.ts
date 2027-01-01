@@ -26,6 +26,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts'
 import { resolveLlmKeySources, type LlmProvider } from '../../_shared/byok.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
 import { enumerateAccessibleProjectIds } from '../shared.ts'
 import type { Variables } from '../types.ts'
@@ -58,7 +59,7 @@ async function projectByokConfigured(pid: string): Promise<boolean | null> {
     // platform key to someone who does have BYOK.
     log.warn('privacy-status key lookup failed', {
       projectId: pid,
-      error: err instanceof Error ? err.message : 'lookup failed',
+      error: errorForLog(err),
     })
     return null
   }

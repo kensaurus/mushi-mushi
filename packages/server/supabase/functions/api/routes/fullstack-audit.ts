@@ -28,6 +28,7 @@ import { loadLatestGateRuns } from '../../_shared/latest-gate-runs.ts'
 import { resolveSupabasePat, getSupabaseAdvisors, getLogs, listTables } from '../../_shared/supabase-mcp-client.ts'
 import { resolveOwnedProject } from '../shared.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { isInventoryDogfoodUser, resolvePlanForScope } from '../../_shared/entitlements.ts'
 import { parseInventoryYaml } from '../../_shared/inventory.ts'
@@ -147,7 +148,7 @@ export async function readFullstackAuditStats(db: Db, projectId: string): Promis
   try {
     latest = await loadLatestGateRuns(db, projectId, GATE_IDS)
   } catch (err) {
-    alog.warn('audit stats: gate_runs read failed', { projectId, err: err instanceof Error ? err.message : String(err) })
+    alog.warn('audit stats: gate_runs read failed', { projectId, err: errorForLog(err) })
     return unknownStats('The recent check runs could not be read.')
   }
   const lastRunAt = newestRunAt(latest)
@@ -168,7 +169,7 @@ export async function readFullstackAuditStats(db: Db, projectId: string): Promis
     )
     const bad = errRes.error ?? warnRes.error
     if (bad || typeof errRes.count !== 'number' || typeof warnRes.count !== 'number') {
-      alog.warn('audit stats: gate_findings count failed', { projectId, err: bad?.message ?? 'no count returned' })
+      alog.warn('audit stats: gate_findings count failed', { projectId, err: bad ? errorForLog(bad) : 'no count returned' })
       return unknownStats('The open findings could not be counted.', lastRunAt)
     }
     errorCount = errRes.count
@@ -207,7 +208,7 @@ async function subtractDismissed(db: Db, projectId: string, latestByGate: Map<st
     .eq('allowlisted', true)
     .limit(MAX_DISMISSED_ROWS)
   if (error) {
-    alog.warn('audit: dismissed findings read failed; showing stored counts', { projectId, err: error.message })
+    alog.warn('audit: dismissed findings read failed; showing stored counts', { projectId, err: errorForLog(error) })
     return
   }
   const dismissed = new Map<string, number>()
@@ -331,7 +332,7 @@ export async function readLatestGateRuns(
     await subtractDismissed(db, projectId, latestByGate)
     return { ok: true, runs: read.rows, latestByGate, truncated: read.truncated }
   } catch (err) {
-    alog.warn('audit: gate_runs read failed', { projectId, err: err instanceof Error ? err.message : String(err) })
+    alog.warn('audit: gate_runs read failed', { projectId, err: errorForLog(err) })
     return { ok: false, message: 'The gate runs of the last 7 days could not be read.' }
   }
 }
@@ -350,7 +351,7 @@ async function readCurrentInventoryApp(
     .eq('is_current', true)
     .maybeSingle()
   if (error) {
-    alog.warn('audit: inventory read failed', { projectId, err: error.message })
+    alog.warn('audit: inventory read failed', { projectId, err: errorForLog(error) })
     return { state: 'unknown' }
   }
   if (!data) return { state: 'none' }
@@ -497,7 +498,7 @@ export function registerFullstackAuditRoutes(parent: Hono<{ Variables: Variables
         .maybeSingle(),
     ])
     if (settingsRes.error) {
-      alog.warn('audit: project_settings read failed', { projectId, err: settingsRes.error.message })
+      alog.warn('audit: project_settings read failed', { projectId, err: errorForLog(settingsRes.error) })
       readErrors.push('The project settings could not be read, so whether a backend is linked is unknown.')
     }
     const settings = settingsRes.data as {

@@ -52,6 +52,7 @@ import { reporterKeyOrNull } from '../../_shared/reporter-token.ts'
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 import { exportSubjectData } from '../../_shared/report-objects.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import {
   stripeFromEnv,
   createConnectAccount,
@@ -335,7 +336,7 @@ async function claimStrictLimit(
   })
   if (!error) return 'ok'
   if ((error.message ?? '').includes('rate_limit_exceeded')) return 'limited'
-  rlog.error('activity_rate_limit_claim_failed', { scope, error: error.message })
+  rlog.error('activity_rate_limit_claim_failed', { scope, error: errorForLog(error) })
   return 'unavailable'
 }
 
@@ -676,7 +677,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('external_user_id', user_id)
       .maybeSingle()
     if (existingErr) {
-      rlog.error('end_user_lookup_failed', { projectId, error: existingErr.message })
+      rlog.error('end_user_lookup_failed', { projectId, error: errorForLog(existingErr) })
       return c.json({ ok: false, error: { code: 'END_USER_RESOLVE_FAILED', message: 'Could not resolve end user' } }, 503)
     }
 
@@ -717,7 +718,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
           opted_in,
         )
         if (saved.error !== null) {
-          rlog.error('consent_write_failed', { projectId, error: saved.error })
+          rlog.error('consent_write_failed', { projectId, error: errorForLog(saved.error) })
           return c.json({ ok: false, error: { code: 'CONSENT_WRITE_FAILED', message: 'Could not save consent' } }, 503)
         }
         answer = saved.answer
@@ -756,7 +757,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         accepted++
         if (countsAsQuestStep(award)) steps.push(event)
       } catch (err) {
-        rlog.warn('award_failed', { action: event.action, error: String(err) })
+        rlog.warn('award_failed', { action: event.action, error: errorForLog(err) })
       }
     }
 
@@ -864,7 +865,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       how: s.data.consent?.how ?? 'app',
     })
     if (saved.error !== null) {
-      rlog.error('consent_write_failed', { projectId, error: saved.error })
+      rlog.error('consent_write_failed', { projectId, error: errorForLog(saved.error) })
       return c.json({ ok: false, error: { code: 'CONSENT_WRITE_FAILED', message: 'Could not save consent' } }, 503)
     }
 
@@ -1010,7 +1011,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       const { identity, ...rest } = project
       return c.json({ ok: true, data: { ...((identity ?? {}) as Record<string, unknown>), project: rest } })
     } catch (err) {
-      rootLog.error('sdk_me_export_failed', { projectId, err: String(err).slice(0, 200) })
+      rootLog.error('sdk_me_export_failed', { projectId, err: errorForLog(err) })
       return c.json({ ok: false, error: { code: 'EXPORT_FAILED', message: 'Export failed. Retry shortly.' } }, 500)
     }
   })
@@ -1156,7 +1157,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         kyc_status: 'in_progress',
       })
       if (saveErr) {
-        rootLog.error('payout_account_save_failed', { projectId, endUserId: eu.id, stripeAccountId, err: saveErr.message })
+        rootLog.error('payout_account_save_failed', { projectId, endUserId: eu.id, stripeAccountId, err: errorForLog(saveErr) })
         return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Could not save the payout account. Retry shortly.' } }, 500)
       }
     }
@@ -1171,7 +1172,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .update({ onboarding_url_expires_at: new Date(link.expires_at * 1000).toISOString() })
       .eq('end_user_id', eu.id)
     // The link works without the stored expiry; say so in the logs and answer.
-    if (expiryErr) rootLog.warn('payout_onboard_expiry_save_failed', { projectId, endUserId: eu.id, err: expiryErr.message })
+    if (expiryErr) rootLog.warn('payout_onboard_expiry_save_failed', { projectId, endUserId: eu.id, err: errorForLog(expiryErr) })
 
     return c.json({
       ok: true,
@@ -2022,7 +2023,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     })
     if (vaultErr) {
       rlog.warn('vault_store_secret failed for reward webhook; signing will fall back to env var', {
-        webhookId, error: vaultErr.message,
+        webhookId, error: errorForLog(vaultErr),
       })
     } else if (typeof vaultId === 'string') {
       vaultSecretId = vaultId
@@ -2452,7 +2453,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     // route then read the total and wrote it back plus the points again:
     // every bonus counted twice, and two awards at once could lose one.
     const { data: pts, error: ptsErr } = await db.from('end_user_points').select('total_points').eq('end_user_id', endUser.id).maybeSingle()
-    if (ptsErr) rlog.warn('bonus_total_read_failed', { endUserId: endUser.id, err: ptsErr.message })
+    if (ptsErr) rlog.warn('bonus_total_read_failed', { endUserId: endUser.id, err: errorForLog(ptsErr) })
     const newTotal = pts?.total_points ?? null
 
     return c.json({ ok: true, data: { end_user_id: endUser.id, points_awarded: parsed.data.points, new_total: newTotal } })

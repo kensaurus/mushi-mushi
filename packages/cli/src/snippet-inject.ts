@@ -10,11 +10,9 @@
  *      are never auto-edited — rewriting a user's component tree is how
  *      wizards break apps.
  *
- *   2. `findSdkImport` — source-level verifier used by `mushi doctor`:
- *      detects whether any source file actually imports `mushi-mushi` or
- *      `@mushi-mushi/*`,
- *      so "installed the package but never added the snippet" stops looking
- *      identical to a fully wired app.
+ *   2. `findSdkImport` — detects whether any source file actually imports
+ *      `mushi-mushi` or `@mushi-mushi/*`, so the wizard never adds a second
+ *      init. Whether the app also uses it: sdk-use.ts.
  */
 
 import { readFile, readdir } from 'node:fs/promises'
@@ -87,7 +85,7 @@ export async function findSdkImport(cwd: string): Promise<{ file: string } | nul
 /** The first source file whose text matches, in the same places and with the same limits. */
 export async function findInSource(
   cwd: string,
-  matches: (content: string, name: string) => boolean,
+  matches: (content: string, name: string, path: string) => boolean,
 ): Promise<{ file: string } | null> {
   let scanned = 0
 
@@ -109,7 +107,7 @@ export async function findInSource(
         scanned += 1
         try {
           const content = await readFile(join(dir, entry.name), 'utf8')
-          if (matches(content, entry.name)) {
+          if (matches(content, entry.name, join(dir, entry.name))) {
             return { file: join(dir, entry.name) }
           }
         } catch {
@@ -136,7 +134,7 @@ export async function findInSource(
     if (name !== 'index.html' && (/\.config\./.test(name) || !SOURCE_EXTS.has(name.slice(name.lastIndexOf('.'))))) continue
     try {
       const content = await readFile(join(cwd, name), 'utf8')
-      if (matches(content, name)) {
+      if (matches(content, name, join(cwd, name))) {
         return { file: join(cwd, name) }
       }
     } catch {

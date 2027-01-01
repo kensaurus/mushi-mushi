@@ -11,6 +11,7 @@ import { closeDecision, recordFixDecision, type Decider } from './fix-decisions.
 import { closedUnmergedReportStatus, PR_CLOSED_UNMERGED_LABEL, shouldRevertReportOnPrClose, type FoldedInto } from './fix-loop-status.ts';
 import { forEachCombinedChild } from './fix-together-fanout.ts';
 import { log } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { dispatchPluginEventDetached } from './plugins.ts';
 import { isUpkeepFix } from './upkeep-link-db.ts';
 
@@ -124,7 +125,7 @@ async function closeUnmergedBookkeeping(
     .select('id')
     .maybeSingle();
   if (closeErr) {
-    log.error('fix_attempts pr_state=closed update failed', { fixAttemptId: attempt.id, err: closeErr.message });
+    log.error('fix_attempts pr_state=closed update failed', { fixAttemptId: attempt.id, err: errorForLog(closeErr) });
   }
   let unsaved = closeErr ?? undefined;
   const justClosed = !!closedRow || meta.combinedLead?.justClosed === true;
@@ -143,7 +144,7 @@ async function closeUnmergedBookkeeping(
       payload: { state: 'closed', merged: false, source: meta.source },
     });
     if (eventErr && eventErr.code !== '23505') {
-      log.error('fix_events insert failed for closed PR', { fixAttemptId: attempt.id, err: eventErr.message });
+      log.error('fix_events insert failed for closed PR', { fixAttemptId: attempt.id, err: errorForLog(eventErr) });
     }
   }
 
@@ -153,7 +154,7 @@ async function closeUnmergedBookkeeping(
     .eq('id', attempt.report_id)
     .eq('project_id', attempt.project_id)
     .maybeSingle();
-  if (reportErr) log.error('report read after closed PR failed', { reportId: attempt.report_id, err: reportErr.message });
+  if (reportErr) log.error('report read after closed PR failed', { reportId: attempt.report_id, err: errorForLog(reportErr) });
   unsaved ??= reportErr ?? undefined;
   if (!report) return { justClosed, reportStatus: null, unsaved };
 
@@ -167,7 +168,7 @@ async function closeUnmergedBookkeeping(
 
   if (othersErr) {
     // Another fix may be running: the report stays where it is.
-    log.error('other fixes of the report could not be read after closed PR', { reportId: attempt.report_id, err: othersErr.message });
+    log.error('other fixes of the report could not be read after closed PR', { reportId: attempt.report_id, err: errorForLog(othersErr) });
     return { justClosed, reportStatus: report.status, unsaved: unsaved ?? othersErr };
   }
 
@@ -194,7 +195,7 @@ async function closeUnmergedBookkeeping(
       .maybeSingle();
     if (keepErr) {
       // Its fix goes on in the batch: the report does not leave Fixing for a note that was not saved.
-      log.error('folded-PR note on report failed', { reportId: attempt.report_id, err: keepErr.message });
+      log.error('folded-PR note on report failed', { reportId: attempt.report_id, err: errorForLog(keepErr) });
       return { justClosed, reportStatus: report.status, foldedInto: fold, unsaved: unsaved ?? keepErr };
     }
     if (kept) {
@@ -210,7 +211,7 @@ async function closeUnmergedBookkeeping(
         payload: { state: 'closed', merged: false, folded_into: fold.number, folded_into_url: fold.url, source: meta.source },
       });
       if (eventErr && eventErr.code !== '23505') {
-        log.error('fix_events insert failed for folded PR', { fixAttemptId: attempt.id, err: eventErr.message });
+        log.error('fix_events insert failed for folded PR', { fixAttemptId: attempt.id, err: errorForLog(eventErr) });
       }
       return { justClosed, reportStatus: 'fixing', foldedInto: fold, unsaved };
     }
@@ -236,7 +237,7 @@ async function closeUnmergedBookkeeping(
     .select('id')
     .maybeSingle();
   if (revertErr) {
-    log.error('report revert after closed PR failed', { reportId: attempt.report_id, err: revertErr.message });
+    log.error('report revert after closed PR failed', { reportId: attempt.report_id, err: errorForLog(revertErr) });
     return { justClosed, reportStatus: report.status, unsaved: unsaved ?? revertErr };
   }
   if (!reverted) return { justClosed, reportStatus: report.status, unsaved };
@@ -246,7 +247,7 @@ async function closeUnmergedBookkeeping(
     report: { id: attempt.report_id, status: nextStatus },
     previousStatus: 'fixing',
     actor: { kind: 'system' },
-  }).catch((e) => log.warn('Plugin dispatch failed', { event: 'report.status_changed', err: String(e) }));
+  }).catch((e) => log.warn('Plugin dispatch failed', { event: 'report.status_changed', err: errorForLog(e) }));
 
   return { justClosed, reportStatus: nextStatus, unsaved };
 }

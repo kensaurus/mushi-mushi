@@ -421,7 +421,8 @@ describe('a backlog row', () => {
     expect((await findBacklog(join(dir, 'short'), 'docs/TODO.md')).missing[0]).toMatch(/only part of the history/)
   })
   it('is closed with the commit that did the work, and nothing is run for it', async () => {
-    expect(await close((c) => `done in ${c.done.slice(0, 12)}`)).toMatchObject({ outcome: 'ok', numbers: { files: 1, lines: 2 }, after: { tests: null, found: { backlog: 0 } } })
+    // The whole id: a short one of digits only (1 in 280 here) is not read as a commit.
+    expect(await close((c) => `done in ${c.done}`)).toMatchObject({ outcome: 'ok', numbers: { files: 1, lines: 2 }, after: { tests: null, found: { backlog: 0 } } })
   })
   it.each<[string, (c: { done: string; old: string }) => string, RegExp]>([
     ['without a commit', () => 'done', /names no commit/],

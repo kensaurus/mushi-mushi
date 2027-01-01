@@ -49,6 +49,7 @@ import { DISCORD_NO_MENTIONS, escapeMrkdwn, oneLine, slackCode, slackCodeBlock, 
 import { contextLine, mrkdwn } from './slack-rich.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { isOperatorProject } from './operator-gate.ts'
 import { noAnswer } from './no-answer.ts'
 import { NO_LINK_PREVIEWS } from './ops-slack.ts'
@@ -539,7 +540,7 @@ async function postToSlack(webhookUrl: string, body: object): Promise<void> {
       slackLog.error('Webhook non-2xx', { status: res.status, body: text.slice(0, 400) })
     }
   } catch (err) {
-    slackLog.error('Webhook delivery failed', { err: String(err) })
+    slackLog.error('Webhook delivery failed', { err: errorForLog(err) })
   }
 }
 
@@ -934,7 +935,7 @@ export async function sendDiscordNotification(
     slackLog.warn('discord webhook error', { status: res.status, body: body.slice(0, 200) })
     return { ok: false, error: `HTTP ${res.status}` }
   } catch (err) {
-    slackLog.warn('discord webhook got no answer', { err: String(err) })
+    slackLog.warn('discord webhook got no answer', { err: errorForLog(err) })
     return { ok: false, error: noAnswer('Discord', err, { address: true }) }
   }
 }
