@@ -200,8 +200,21 @@ export function consoleTimeSpan(oldest: string, newest: string, opts: { now?: Da
 export function reportHeadline(raw: string): string {
   const text = trackerIdLast(raw)
   const at = text.indexOf(' — ')
-  if (at < 20) return text
-  return text.slice(0, at).replace(/[.;:,]\s*$/, '')
+  if (at < 20) return packageFirst(text)
+  return packageFirst(text.slice(0, at).replace(/[.;:,]\s*$/, ''))
+}
+
+const SECURITY_HOLE = /^Known security (holes?) in (.+): upgrade to (\S+)$/
+
+/**
+ * The daily dependency check titles every bug "Known security hole in ws 7.5.14: upgrade to
+ * 7.5.16" (server vuln-watch.ts), so a cut list showed eight rows that began alike and ended
+ * before the version (console walk, 2027-01-01). For display the package and what to do lead:
+ * "ws 7.5.14 → 7.5.16: known security hole". Any other title is left as it is.
+ */
+export function packageFirst(title: string): string {
+  const m = SECURITY_HOLE.exec(title)
+  return m ? `${m[2]} → ${m[3]}: known security ${m[1]}` : title
 }
 
 /**

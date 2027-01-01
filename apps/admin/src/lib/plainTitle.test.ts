@@ -40,6 +40,7 @@ describe('plainTitle', () => {
     expect(bugTitle('Small icon-only controls are hard to identify — The controls are small icons')).toBe('Small icon-only controls are hard to identify')
     expect(bugTitle('Across 12 pages, the copy control is an icon only. — The control is an icon')).toBe('Across 12 pages, the copy control is an icon only')
     expect(bugTitle('A — b')).toBe('A — b')
+    expect(bugTitle('Known security hole in ws 7.5.14: upgrade to 7.5.16')).toBe('ws 7.5.14 → 7.5.16: known security hole')
     expect(plainTitle('release: b10 — density, Cursor lanes')).toBe('release: b10 — density, Cursor lanes')
   })
 
