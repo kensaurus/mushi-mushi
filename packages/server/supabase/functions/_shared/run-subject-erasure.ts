@@ -9,6 +9,7 @@
 import type { getServiceClient } from './db.ts';
 import { anotherAppOnHold, IDENTITY_KEPT, isLegalHoldError, LEGAL_HOLD_MESSAGE, legalHoldFor, queueErasureForHold } from './legal-hold.ts';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { removeStoredFiles } from './storage-remove.ts';
 import { deleteQueuedTraces, type DeleteTraces, type TraceOutcome, tracesWaitingText, traceQueueReady } from './trace-deletions.ts';
 
@@ -82,7 +83,7 @@ export async function runSubjectErasure(
 ): Promise<EraseSubjectResult> {
   if (!opts.despiteHold && (await legalHoldFor(db, projectId)).held) {
     await queueErasureForHold(db, { projectId, subjectId: sub, source: opts.source, requestId: opts.requestId, eraseIdentity }).catch((err) =>
-      log.error('erase_subject_hold_queue_failed', { projectId, err: String(err).slice(0, 200) }),
+      log.error('erase_subject_hold_queue_failed', { projectId, err: errorForLog(err) }),
     );
     log.info('erase_subject_waiting_legal_hold', { projectId });
     return fail(409, 'LEGAL_HOLD', LEGAL_HOLD_MESSAGE);
@@ -95,7 +96,7 @@ export async function runSubjectErasure(
     db.rpc('erase_subject_extras', { p_project_id: projectId, p_external_user_id: sub }),
   ]);
   if (targetsErr || extrasErr) {
-    log.error('erase_subject_targets_failed', { projectId, error: (targetsErr ?? extrasErr)?.message });
+    log.error('erase_subject_targets_failed', { projectId, error: errorForLog(targetsErr ?? extrasErr) });
     return fail(500, 'ERASE_FAILED', "Could not list the subject's stored files.");
   }
 
@@ -118,7 +119,7 @@ export async function runSubjectErasure(
       if ((await deps.deleteObject(db, projectId, path)) !== false) removed++;
     } catch (err) {
       failed++;
-      log.warn('erase_subject_object_delete_failed', { projectId, err: String(err) });
+      log.warn('erase_subject_object_delete_failed', { projectId, err: errorForLog(err) });
     }
   }
   const audio = (x.voice_audio_paths ?? []).filter((p) => typeof p === 'string' && p.length > 0);
@@ -126,7 +127,7 @@ export async function runSubjectErasure(
     const { error: audioErr } = await removeStoredFiles(db, VOICE_AUDIO_BUCKET, audio);
     if (audioErr) {
       failed += audio.length;
-      log.warn('erase_subject_voice_audio_delete_failed', { projectId, err: audioErr.message });
+      log.warn('erase_subject_voice_audio_delete_failed', { projectId, err: errorForLog(audioErr) });
     }
   }
   if (failed > 0) {
@@ -149,7 +150,7 @@ export async function runSubjectErasure(
     return fail(409, 'LEGAL_HOLD', LEGAL_HOLD_MESSAGE);
   }
   if (error) {
-    log.error('erase_subject_failed', { projectId, error: error.message });
+    log.error('erase_subject_failed', { projectId, error: errorForLog(error) });
     return fail(500, 'ERASE_FAILED', 'Stored files are deleted, but the rest could not be erased. Retry to finish.');
   }
 
@@ -158,7 +159,7 @@ export async function runSubjectErasure(
   if (keepIdentity || result.identity === IDENTITY_KEPT) {
     result.identity = IDENTITY_KEPT;
     await queueErasureForHold(db, { projectId, subjectId: sub, source: opts.source, eraseIdentity: true }).catch((err) =>
-      log.error('erase_subject_hold_queue_failed', { projectId, err: String(err).slice(0, 200) }),
+      log.error('erase_subject_hold_queue_failed', { projectId, err: errorForLog(err) }),
     );
   }
 

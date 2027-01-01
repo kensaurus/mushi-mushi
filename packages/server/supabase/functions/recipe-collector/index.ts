@@ -23,6 +23,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { designScanDue, refreshRecipeSnapshot, runDesignDeviance } from '../_shared/design-plane.ts'
@@ -138,7 +139,7 @@ async function handler(req: Request): Promise<Response> {
     try {
       await collectOrgPortfolio(db, orgId)
     } catch (err) {
-      clog.error('portfolio rules failed', { orgId, err: String(err) })
+      clog.error('portfolio rules failed', { orgId, err: errorForLog(err) })
     }
   }
   await db.rpc('recipe_observations_prune', { p_days: 90 }).then(() => {}, () => {})
@@ -172,7 +173,7 @@ async function handler(req: Request): Promise<Response> {
           }),
       })
     } catch (err) {
-      clog.error('llm cost reconciliation failed', { err: String(err) })
+      clog.error('llm cost reconciliation failed', { err: errorForLog(err) })
     }
   }
   clog.info('recipe collection complete', { total: ids.length, collected: batch.length, stores })

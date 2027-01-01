@@ -15,6 +15,7 @@
 
 import type { PostgrestError, SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { dbDiagnosticMessage, logDbFailure } from './error-codes.ts'
 import { createNotification, buildNotificationMessage } from './notifications.ts'
 import { readProjectOrganizationId } from './project-org.ts'
@@ -110,7 +111,7 @@ async function loadProjectRules(
   if (error) ({ data, error } = await read())
 
   if (error) {
-    rlog.warn('load_rules_failed', { projectId, error: error.message })
+    rlog.warn('load_rules_failed', { projectId, error: errorForLog(error) })
     // Return empty map — callers fall back to legacy table.
     return new Map()
   }
@@ -183,7 +184,7 @@ export async function awardReportPointsOnce(db: SupabaseClient, projectId: strin
     const given = data as { awarded?: boolean; points?: number } | null
     return given?.awarded === true ? given.points ?? 0 : null
   } catch (err) {
-    rlog.warn('report_points_award_failed', { projectId, reportId, action, error: String(err) })
+    rlog.warn('report_points_award_failed', { projectId, reportId, action, error: errorForLog(err) })
     return null
   }
 }
@@ -411,7 +412,7 @@ export async function awardPointsForEndUser(
     .select(`${REWARDS_CONSENT_COLUMNS}, jwt_verified_at`)
     .eq('id', endUserId)
     .maybeSingle()
-  if (personErr) rlog.warn('consent_read_failed', { action, error: personErr.message })
+  if (personErr) rlog.warn('consent_read_failed', { action, error: errorForLog(personErr) })
   if (personErr || !mayEarn(rewardsAnswer(person as RewardsConsentRow | null), action)) {
     return { pointsAwarded: 0, totalPoints: 0, rejectedReason: personErr ? 'consent_unread' : 'not_opted_in', tierChanged: false }
   }
@@ -534,13 +535,13 @@ export async function awardPointsForEndUser(
         points: pointsAwarded,
         reportId,
       },
-    ).then(undefined, (err: unknown) => rlog.warn('notification_failed', { error: String(err) }))
+    ).then(undefined, (err: unknown) => rlog.warn('notification_failed', { error: errorForLog(err) }))
   }
 
   // 8. Also keep legacy reporter_reputation in sync
   if (reporterTokenHash) {
     awardPoints(db, projectId, reporterTokenHash, { action }).then(undefined, (err: unknown) =>
-      rlog.warn('legacy_rep_sync_failed', { error: String(err) }),
+      rlog.warn('legacy_rep_sync_failed', { error: errorForLog(err) }),
     )
   }
 
