@@ -20,6 +20,7 @@ import { addSkillOutcomes, type SkillArmRow } from './model-router-skill-arm.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resolveLlmKeys } from './byok.ts'
 import { listCursorModelsV1, type CursorModelInfo } from './cursor-cloud.ts'
+import { canReach, loadCursorReach } from './cursor-repo-reach.ts'
 import { capsOf, storedUsage, type CursorPool, type CursorUsage } from './cursor-usage.ts'
 import { noDearerModel, priceLlmCall } from './llm-cost.ts'
 import { log } from './logger.ts'
@@ -213,6 +214,18 @@ interface PoolKey {
 }
 
 /**
+ * The keys whose last repo list has none of the app's linked repos: every agent they start for it
+ * would fail. A key that was never listed, or an app with no linked repo, holds nothing back.
+ */
+async function keysThatSeeNoRepo(db: SupabaseClient, projectId: string, ids: string[]): Promise<Set<string>> {
+  const reach = await loadCursorReach(db, ids)
+  if (!reach.size) return new Set()
+  const { data } = await db.from('project_repos').select('repo_url').eq('project_id', projectId)
+  const repos = ((data ?? []) as Array<{ repo_url: string | null }>).map((r) => r.repo_url)
+  return new Set(repos.length ? ids.filter((id) => repos.every((url) => canReach(reach.get(id) ?? null, url) === false)) : [])
+}
+
+/**
  * The accounts the router may spend for this app, in the app's key order. `named`: only that key
  * (a person chose who pays for this fix). Otherwise active pool keys with spend-down on, not used
  * up; `prefer` (the writer's payer) goes first when it qualifies. `anyActive` (the writer, whose
@@ -235,9 +248,10 @@ export async function routerAccounts(db: SupabaseClient, projectId: string, opts
   if (error) return []
   const rows = new Map(((data ?? []) as Array<Record<string, unknown>>).map((r) => [String(r.id), r]))
   const keyOf = new Map(pool.filter((p) => p.keyId).map((p) => [p.keyId!, p.key]))
+  const blind = opts.named ? new Set<string>() : await keysThatSeeNoRepo(db, projectId, ids)
   const usable = (id: string, requireSpendDown: boolean) => {
     const r = rows.get(id)
-    if (!r || r.status !== 'active') return false
+    if (!r || r.status !== 'active' || blind.has(id)) return false
     if (typeof r.exhausted_until === 'string' && Date.parse(r.exhausted_until) > now.getTime()) return false
     return !requireSpendDown || r.spend_down_enabled === true
   }

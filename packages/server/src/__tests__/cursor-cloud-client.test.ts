@@ -66,6 +66,10 @@ describe('buildCreateAgentV1Body', () => {
     expect(body).not.toHaveProperty('target')
   })
 
+  it('without a repo sends no repos and never asks for a pull request', () => {
+    expect(buildCreateAgentV1Body({ prompt: 'x', autoCreatePR: true })).toEqual({ prompt: { text: 'x' }, autoCreatePR: false })
+  })
+
   it('defaults autoCreatePR to true and omits optional keys', () => {
     const body = buildCreateAgentV1Body({ prompt: 'x', repoUrl: 'https://github.com/o/r' })
     expect(body).toEqual({ prompt: { text: 'x' }, repos: [{ url: 'https://github.com/o/r' }], autoCreatePR: true })

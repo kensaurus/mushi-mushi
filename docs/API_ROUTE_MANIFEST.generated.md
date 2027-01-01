@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-30 · **1167** routes, 30 middleware, 541 forwarders.
+> Generated: 2027-01-01 · **1169** routes, 30 middleware, 541 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -32,7 +32,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 629 |
+| `jwtAuth` | 631 |
 | `jwtOrApiKey` | 1 |
 | `public` | 65 |
 | `requireAuth` | 27 |
@@ -43,14 +43,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | --- | ---: |
 | `adminOrApiKey` | 376 |
 | `apiKey` | 63 |
-| `jwt` | 663 |
+| `jwt` | 665 |
 | `public` | 56 |
 | `service` | 9 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 51 |
-| `checked` | 972 |
+| `checked` | 974 |
 | `delegated` | 2 |
 | `key` | 54 |
 | `none` | 36 |
@@ -61,7 +61,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1054 |
+| `internal` | 1056 |
 | `public` | 113 |
 
 ## Routes by path
@@ -615,6 +615,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | DELETE | `/v1/admin/projects/:id/membership` | `jwtAuth` | jwt | checked | the caller's project_members row | internal | api | `packages/server/supabase/functions/api/routes/organizations.ts` |
 | PUT | `/v1/admin/projects/:id/north-star-baseline` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | POST | `/v1/admin/projects/:id/ops-key` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, mintOpsKey | public | api-more | `packages/server/supabase/functions/api/routes/ops.ts` |
+| POST | `/v1/admin/projects/:id/patch-runs` | `jwtAuth` | jwt | checked | allowed, open, safety | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
+| POST | `/v1/admin/projects/:id/patch-runs/read` | `jwtAuth` | jwt | checked | allowed, open | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/pq-readiness` | `jwtAuth` | jwt | checked | access, allowed, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pq-readiness.ts` |
 | POST | `/v1/admin/projects/:id/pq-readiness/run` | `jwtAuth` | jwt | checked | access, allowed, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pq-readiness.ts` |
 | GET | `/v1/admin/projects/:id/pr-checks` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |

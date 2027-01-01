@@ -133,6 +133,7 @@ const GUARDED_BY: Record<string, { file: string; asks: RegExp }> = {
   // fix-worker/index.ts runs these gates (runFixGates) before any agent starts; see safety-stops.test.ts.
   '_shared/agent-adapters.ts': { file: 'fix-worker/fix-gates.ts', asks: /safetyCheck\(db, dispatch\.project_id, 'fix'/ },
   '_shared/plugins.ts': { file: '_shared/plugins.ts', asks: /safetyCheck\(d, p, 'fix'/ },
+  'api/routes/patch-runs.ts': { file: 'api/routes/patch-runs.ts', asks: /safety: safetyCheck,[\s\S]*?await deps\.safety\(o\.db, o\.projectId, 'fix'\)\n\s*if \(!safety\.allowed\) return[\s\S]*?await createCursorAgentV1\(/ },
   'merge-queue/index.ts': { file: 'merge-queue/worker.ts', asks: /const safety = await deps\.safety\(db, row\.project_id\)[\s\S]*?deps\.createAgent\(/ },
   'review-followup/index.ts': { file: 'review-followup/index.ts', asks: /const safety = await d\.safety\(db, row\.project_id\)[\s\S]*?const onHold = await held\(\)\n\s*if \(onHold\) return onHold[\s\S]*?d\.createAgent\(/ },
   'story-mapper/index.ts': { file: 'story-mapper/index.ts', asks: /safetyCheck\(db, project_id, 'fix'[\s\S]*?api\.cursor\.com\/v0\/agents/ },
@@ -157,6 +158,7 @@ const ASKS_NO_AGENT: Record<string, RegExp> = {
   // The first bug's agent starts in fix-worker after its gates; each later one asks again.
   '_shared/fix-per-bug-db.ts': /await safetyCheck\(db, row\.project_id, 'fix', \{ tryAgain: true \}\)\n\s*const refused = safety\.allowed \? \(await noAgentStart\(db, row\.project_id\)\)\?\.reason : safety\.reason[\s\S]*?if \(!why\) \{\n\s*try \{\n\s*return \(await startStep\(/,
   '_shared/skill-audit-steps-db.ts': /await safetyCheck\(db, run\.project_id, 'fix'[\s\S]*?if \(!safety\.allowed\) return[\s\S]*?await noAgentStart\(db, run\.project_id\)\n\s*if \(noAgent\) return[\s\S]*?await deps\.start\(\{/,
+  'api/routes/patch-runs.ts': /noAgent: noAgentStart,[\s\S]*?await deps\.noAgent\(o\.db, o\.projectId\)\n\s*if \(noAgent\) return[\s\S]*?await createCursorAgentV1\(/,
   'api/routes/work.ts': /noAgentReason\(db, /,
   'api/routes/local-followups.ts': /noAgentReason\(db, attempt\.project_id\)/,
 }
