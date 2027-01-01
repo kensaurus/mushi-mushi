@@ -105,8 +105,8 @@ export function PlaceMenu({ places, here, foot, folds = false, projectId = null,
   const [byHand, setByHand] = useState<NavParentId | 'none' | null>(null)
   const open = (folds ? byHand : null) ?? here
   const home = places.find((p) => p.id === 'home')
-  // A closed step names its pages where there is room: no step is open, or the menu is a phone's.
-  const named = folds || open === null || open === 'home'
+  // While no step is open there is room for the names of the pages.
+  const named = open === null || open === 'none' || open === 'home'
   return (
     <div data-testid="place-menu" data-place={here ?? undefined}>
       {home ? <Rows groups={home.groups} inStep={false} {...rows} /> : null}

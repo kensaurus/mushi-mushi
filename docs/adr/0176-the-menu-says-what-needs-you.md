@@ -23,7 +23,7 @@ its own things stood, and none said where a bug goes next.
    narrow menu and the browser tab show how many things there are. A read that failed says so.
 2. **Failing code checks on the main branch come first**, on Home, in the menu and on All apps. No fix can be trusted
    until they pass. The order is one list, `apps/admin/src/lib/homeFirst.ts`.
-3. **A closed step is its name**, and where no step is open (Home, All apps) and on a phone also the names of its
+3. **A closed step is its name**, and while no step is open (Home, All apps, and a phone's menu with every step shut) also the names of its
    pages: "What went live · Alarms". Newcomers did not find Alarms behind the bare word "Ship". The open step shows the pages of a normal day. Its other pages stand under "More: 5
    pages you open now and then". "More" opens by hand. The page you are on is never
    hidden in it: it stands over it. So with the longest step open the five steps and Settings are in view on a screen of 900 px;

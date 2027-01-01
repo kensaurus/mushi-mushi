@@ -109,11 +109,12 @@ describe('the names under a closed step', () => {
     expect(names('settings')).toBeNull()
   })
 
-  it('leave when a step is open, and stay in the menu of a phone', () => {
+  it('leave when a step is open, and come back on a phone when it is shut by hand', () => {
     draw('catch')
     expect(JOURNEY_STEPS.map(names)).toEqual([null, null, null, null, null])
     draw('catch', { folds: true })
-    expect(names('catch')).toBeNull()
+    expect(names('ship')).toBeNull()
+    act(() => box.querySelector<HTMLButtonElement>('[data-testid="nav-place-toggle-catch"]')!.click())
     expect(names('ship')).toBe('What went live · Alarms')
   })
 })
