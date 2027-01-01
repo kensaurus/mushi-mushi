@@ -58,7 +58,7 @@ describe('DatabaseHealthPane', () => {
     const text = container.textContent ?? ''
     expect(text).toContain('Needs you')
     // REGRESSION (2027-01-01): two apps showed the same numbers and neither said why.
-    expect(container.querySelector('[data-testid="database-shared"]')?.textContent).toBe('This app, Garden log and Night bus use one database. Each of them shows these same numbers.')
+    expect(container.querySelector('[data-testid="database-shared"]')?.textContent).toBe('Garden log and Night bus use this database too, with these same numbers.')
     expect(text).toContain('1.9 GB of 10 GB recommended (Micro, 1 GB memory, about $10/mo)')
     expect(text).toContain('18 of 60 in use')
     expect(text).toContain('Fix the 1 error first')
@@ -83,6 +83,8 @@ describe('DatabaseHealthPane', () => {
   it('says it when nobody knows whether the database is shared', () => {
     render({ projectRef: 'r', sharedWith: null, health: HEALTH })
     expect(container.querySelector('[data-testid="database-shared"]')?.textContent).toContain('could not read')
+    render({ projectRef: 'r', sharedWith: ['Night bus'], health: HEALTH })
+    expect(container.querySelector('[data-testid="database-shared"]')?.textContent).toBe('Night bus uses this database too, with these same numbers.')
     render({ projectRef: 'r', sharedWith: [], health: HEALTH })
     expect(container.querySelector('[data-testid="database-shared"]')).toBeNull()
   })

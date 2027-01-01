@@ -183,7 +183,7 @@ describe('buildCheckCardViews', () => {
     const drafts = buildCheckCardViews(input({
       inventory: { hasInventory: false, draftProposals: 2, openFindings: 0, regressed: 0, topPriority: 'discovery_ready' },
     }), NOW)['/inventory']
-    expect(drafts).toMatchObject({ state: 'findings', chip: '2 drafts to read', wrong: '2 drafts of this list wait for you to read', setupTo: null })
+    expect(drafts).toMatchObject({ state: 'findings', chip: '2 drafts to read', wrong: 'Read them to start the list', setupTo: null })
 
     const clear = buildCheckCardViews(input({
       inventory: { hasInventory: true, openFindings: 0, regressed: 0, lastGateRunAt: RECENT, topPriority: 'clear' },
