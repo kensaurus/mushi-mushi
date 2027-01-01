@@ -511,6 +511,12 @@ schema drops, large deletes):
 5. Verify the restored state with `information_schema` queries or
    `select_advisors(type: 'error')` via the Supabase MCP.
 
+**Never practise with "Restore to a new project" as it is.** That copy is binary and
+takes the scheduled jobs with it: "These jobs start running as soon as the restore
+completes" ([Supabase docs](https://supabase.com/docs/guides/platform/clone-project),
+read 2027-01-01). Ours send messages and start fixes. Practise with a logical dump
+restored into a database that has no way out to the internet.
+
 **From PITR (only if the add-on is turned on):**
 
 1. Open **Dashboard → Database → Backups → Point in Time**.
