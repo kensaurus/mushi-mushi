@@ -159,6 +159,12 @@ describe('checksView / conflictPrompt / queueLine', () => {
     expect(checksView([gate], required)).toMatchObject({ pending: 0, failed: [] })
     expect(checksView([{ ...gate, conclusion: 'failure' }], required).failed).toEqual(['gate'])
   })
+  it('a "no test" note is not CI: with nothing else on the commit, nothing tested it', () => {
+    const job = { name: 'Mushi verify run', status: 'completed', conclusion: 'success' }
+    const note = (conclusion: string) => checksView([job, { name: VERIFY_CHECK_NAME, status: 'completed', conclusion }])
+    expect(nothingTested(note('neutral'))).toBe(true)
+    expect(nothingTested(note('success'))).toBe(false)
+  })
   it('holds only on the checks the base branch requires, when it names any (glot.it trains, 2026-11-25)', () => {
     const required = new Set(['gate'])
     const v3 = 'v3 mobile visual regression (PR)'

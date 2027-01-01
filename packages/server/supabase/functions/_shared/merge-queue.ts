@@ -261,7 +261,10 @@ export function checksView(
         pending++
         stopped.push(r.name ?? 'a check')
       }
-      if (r.conclusion !== 'skipped') ran.push(r.name ?? 'a check')
+      // "Mushi verify" shows that something was tested only when it is green. Its job is
+      // always green, also for a pull request with no test.
+      const noProof = r.name === 'Mushi verify run' || (r.name === 'Mushi verify' && r.conclusion !== 'success')
+      if (r.conclusion !== 'skipped' && !noProof) ran.push(r.name ?? 'a check')
     }
   }
   // A commit status (Vercel, Netlify, an old CI) that reported a result is
