@@ -1,5 +1,14 @@
 # @mushi-mushi/react-native
 
+## 0.30.5
+
+### Patch Changes
+
+- 3468194: A report sent while the app's API key is rejected is now kept on the phone, as on the web. It arrives once the key works again. Before, the form said it was not sent, and nothing kept it. Now the person reads that it is saved and will be sent when the key is fixed. `submitReport()` answers `queued: true` with `failureKind: 'credentials'`.
+- Updated dependencies [3468194]
+  - @mushi-mushi/core@1.53.0
+  - @mushi-mushi/web@1.53.0
+
 ## 0.30.4
 
 ### Patch Changes
