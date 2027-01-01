@@ -55,6 +55,11 @@ const ACTION_ERROR_COPY: Record<string, string> = {
 
 const OPAQUE_CODES = new Set(['DB_ERROR', 'RPC_ERROR', 'INTERNAL', 'INTERNAL_ERROR', 'NETWORK_ERROR'])
 
+/** What to do when a retry does not help. Only an error that has a code asks you to quote one. */
+function ifItKeepsFailing(code: string | undefined): string {
+  return code ? 'If it keeps failing, quote the error code when you report a bug.' : 'If it keeps failing, report a bug and say what you pressed.'
+}
+
 function looksLikeSlug(value: string): boolean {
   return /^[A-Za-z][A-Za-z0-9_]{2,63}$/.test(value) && value.includes('_')
 }
@@ -250,7 +255,7 @@ export function humanizeApiError(
     case 'INTERNAL_ERROR':
       return {
         title: 'Something went wrong on our side.',
-        hint: 'The failure was logged. Retry in a moment; if it keeps failing, quote the error code when you report a bug.',
+        hint: `The failure was logged. Retry in a moment. ${ifItKeepsFailing(code)}`,
         severity: 'soft',
         action: { label: 'Retry', target: { kind: 'retry' } },
         code: code || undefined,
@@ -485,7 +490,7 @@ export function humanizeApiError(
   if (opts.action) {
     return {
       title: `Could not ${opts.action}.`,
-      hint: 'Try again in a moment. If it keeps failing, quote the error code when you report a bug.',
+      hint: `Try again in a moment. ${ifItKeepsFailing(code)}`,
       severity: 'soft',
       action: { label: 'Retry', target: { kind: 'retry' } },
       code: code || undefined,
@@ -495,7 +500,7 @@ export function humanizeApiError(
 
   return {
     title: GENERIC_LOAD_TITLE,
-    hint: message || 'Retry in a moment. If it keeps failing, quote the error code when you report a bug.',
+    hint: message || `Retry in a moment. ${ifItKeepsFailing(code)}`,
     severity: 'soft',
     action: { label: 'Retry', target: { kind: 'retry' } },
     code: code || undefined,

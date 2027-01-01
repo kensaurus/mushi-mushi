@@ -12,7 +12,8 @@
  *                       `eb_primary`, `experience->>source`, `experience->>intent` and the stored
  *                       `reporter_kind` (whose reports: promise-health.ts inAudience). So the
  *                       breakdown coverage here and on Home is one number.
- *   report_repair       repairs or "fixed" notices in the last 30 days (the view, 20261215100000)
+ *   report_repair       repairs or "fixed" notices in the last 30 days (the view, 20261215100000), and which of
+ *                       their bugs are live or confirmed: shipped-bugs.ts, which the four-step line reads too
  *   fix supervision     loadFixSupervision (fix-supervision.ts), the Fixes queue's own numbers,
  *                       plus which shipped fixes were high risk and whether a person read each
  *                       first (the same rule, summarizeSupervision). Risk is the stored contract's
@@ -39,23 +40,22 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
-import { isBugFix, UPKEEP_REPORT_SOURCE } from './upkeep-link.ts'
+import { isBugFix } from './upkeep-link.ts'
 import { reportWindowStartIso } from './report-list-filters.ts'
 import { readRageCounts, readSessionVitals, SESSION_WEEK_DAYS } from './app-sessions.ts'
 import { projectsWithoutVisits } from './count-visits.ts'
-import { readLookedAgain, type LookedAgain } from './looked-again.ts'
+import { readShipped } from './shipped-bugs.ts'
 import { laneForKind } from './report-signal.ts'
 import { loadFixSupervision, loadVerifiedIds, summarizeSupervision } from './fix-supervision.ts'
 import { storedBreakdownAgreed } from './judge-breakdown.ts'
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from './judge-agreement.ts'
 import { fixRisk } from './expectation-contract.ts'
-import { OWN_DISPLAYS_DAYS, sourceSplit, type HealthCloseRow, type HealthRageSessions, type HealthRepairRow, type HealthReportRow, type HealthShipRow, type HealthVisitVitals, type OwnDisplaysInput, type PromiseHealthInputs } from './promise-health.ts'
+import { OWN_DISPLAYS_DAYS, sourceSplit, type HealthCloseRow, type HealthRageSessions, type HealthReportRow, type HealthShipRow, type HealthVisitVitals, type OwnDisplaysInput, type PromiseHealthInputs } from './promise-health.ts'
 import { HOLD_DECISION_COLUMNS, HOLD_DECISION_TABLE, holdDecisionFromRow, type HoldDecision } from './fold-holds.ts'
 
 const DAY_MS = 86_400_000
 const REPORT_DAYS = 7
-const REPAIR_DAYS = 30
 const SUPERVISION_DAYS = 30
 const CLOSE_DAYS = 30
 const SESSION_DAYS = SESSION_WEEK_DAYS
@@ -89,61 +89,6 @@ async function readReports(db: SupabaseClient, projectId: string, since: string)
     if (page.length < PAGE) break
   }
   return rows
-}
-
-async function readRepair(db: SupabaseClient, projectId: string, since: string): Promise<{ rows: HealthRepairRow[]; fromCode: { live: HealthRepairRow[]; confirmed: number } } | null> {
-  const { data, error } = await db
-    .from('report_repair')
-    .select('report_id, initiator, path, visibility, repaired_at, shipped_at, live_at, told_fixed_at')
-    .eq('project_id', projectId)
-    .or(`repaired_at.gte.${since},told_fixed_at.gte.${since}`)
-    .limit(5000)
-  if (error) return null
-  const rows = (data ?? []) as HealthRepairRow[]
-  // A finding worked out from code is in no promise's count (ADR 0143): nobody ran into it, so fixing it
-  // repairs nobody's experience. The same goes for upkeep. Unreadable: nothing is counted rather than counting it.
-  const inferred = new Set<string>()
-  const fromCode = new Map<string, string>()
-  const ids = [...new Set(rows.map((r) => r.report_id).filter((v): v is string => !!v))]
-  for (const part of chunk(ids, ID_CHUNK)) {
-    const { data: found, error: readError } = await db.from('reports').select('id, status, known_by').in('id', part).or(`known_by.eq.inferred,custom_metadata->>source.eq.${UPKEEP_REPORT_SOURCE}`)
-    if (readError) return null
-    for (const r of (found ?? []) as Array<{ id: string; status?: string; known_by?: string | null }>) {
-      inferred.add(r.id)
-      if (r.known_by === 'inferred' && r.status) fromCode.set(r.id, r.status)
-    }
-  }
-  // Their shipped fixes, for Home only: a finding that was reopened or closed otherwise is in neither number.
-  const shipped = rows.filter((r) => r.report_id && r.shipped_at && Date.parse(r.shipped_at) >= Date.parse(since) && (r.path === 'agent_fix' || r.path === 'owner_fix'))
-  const withStatus = (...of: string[]) => shipped.filter((r) => of.includes(fromCode.get(r.report_id!) ?? ''))
-  return {
-    rows: rows.filter((r) => !r.report_id || !inferred.has(r.report_id)),
-    fromCode: { live: withStatus('fixed', 'resolved'), confirmed: withStatus('verified').length },
-  }
-}
-
-/**
- * ADR 0139: the shipped reports a person or a re-check confirmed, by their status now (`verified`; a
- * reopen moves it off). Live 2026-12-16: `reports.verified_at` was never written (the team's and the
- * re-checks' routes set the status only), so a time read counted 0 of 74. Value: verified_at when the
- * reporter's own route wrote it, else ''.
- */
-async function readVerifiedAt(db: SupabaseClient, repair: readonly HealthRepairRow[]): Promise<Map<string, string> | null> {
-  const ids = [...new Set(repair.filter((r) => r.report_id && r.shipped_at).map((r) => r.report_id as string))]
-  const out = new Map<string, string>()
-  for (const part of chunk(ids, ID_CHUNK)) {
-    const { data, error } = await db.from('reports').select('id, verified_at').in('id', part).eq('status', 'verified')
-    if (error) return null
-    for (const r of (data ?? []) as Array<{ id: string; verified_at: string | null }>) out.set(r.id, r.verified_at ?? '')
-  }
-  return out
-}
-
-/** The shipped, live fixes nobody confirmed, and what looked at each again since (looked-again.ts). */
-async function readUnconfirmed(db: SupabaseClient, projectId: string, repair: readonly HealthRepairRow[], verified: ReadonlyMap<string, string>): Promise<Map<string, LookedAgain>> {
-  const live = new Map<string, string>()
-  for (const r of repair) if (r.report_id && r.shipped_at && r.live_at && !verified.has(r.report_id)) live.set(r.report_id, r.live_at)
-  return live.size > 0 ? await readLookedAgain(db, projectId, live) : new Map()
 }
 
 /**
@@ -500,9 +445,9 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
   const t = now.getTime()
   const iso = (days: number) => new Date(t - days * DAY_MS).toISOString()
   const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
-  const [reports, repairRead, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, visitVitals, ownDisplays, highRiskFines, ownerTargets, heldAgedOut, withoutVisits] = await Promise.all([
+  const [reports, shipped, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, visitVitals, ownDisplays, highRiskFines, ownerTargets, heldAgedOut, withoutVisits] = await Promise.all([
     safe(readReports(db, projectId, reportWindowStartIso(REPORT_DAYS, now)), null),
-    safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
+    readShipped(db, projectId, now),
     safe(loadFixSupervision(db, projectId, now), null),
     safe(readHighRisk(db, projectId, iso(SUPERVISION_DAYS), t), { high: null, lastAt: null }),
     // The grader's window, as the Judge header and the diagnosis agreement (review r8 follow-up).
@@ -520,23 +465,10 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     safe(readHeldAgedOut(db, projectId, iso(SUPERVISION_DAYS)), null),
     projectsWithoutVisits(db, [projectId]),
   ])
-  const repair = repairRead?.rows ?? null
-  const verifiedAt = repair ? await safe(readVerifiedAt(db, repair), null) : null
-  const codeLive = repairRead?.fromCode.live ?? []
-  // One rule for "came back": a finding from code that was seen again after its fix is not live either.
-  // If one of the two reads fails, both are left out: Home then says it could not count, never a part.
-  const [again, codeAgain] = await Promise.all([
-    repair && verifiedAt ? safe(readUnconfirmed(db, projectId, repair, verifiedAt), null) : null,
-    safe(readUnconfirmed(db, projectId, codeLive, new Map()), null),
-  ])
   return {
     reports,
     reportsWindowDays: REPORT_DAYS,
-    repair,
-    repairWindowDays: REPAIR_DAYS,
-    verifiedAt,
-    lookedAgain: codeAgain ? again : null,
-    shippedFromCode: repairRead && codeAgain ? { live: codeLive.filter((r) => codeAgain.get(r.report_id!) !== 'came_back').length, confirmed: repairRead.fromCode.confirmed } : null,
+    ...shipped,
     supervision,
     highRisk: high.high,
     decisionsLastAt: high.lastAt,

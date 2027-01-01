@@ -214,6 +214,6 @@ describe('ReportPdcaStory fix step after a pull request merged without the fix',
 
   it('an attempt someone stopped keeps its own words', () => {
     const stopped = { ...withdrawn, error: 'Cancelled by operator.' } as ReportFixAttempt
-    expect(buildStoryNodes(report({ status: 'classified', fix_attempts: [stopped] }), idle).do.headline).toBe('Fix attempt recorded')
+    expect(buildStoryNodes(report({ status: 'classified', fix_attempts: [stopped] }), idle).do.headline).toBe('The fix was cancelled. Press "Start a fix" to begin again')
   })
 })

@@ -43,7 +43,7 @@ import {
   type SummaryRow,
 } from '../components/cost/types'
 import { SpendList, TaskName } from '../components/cost/SpendList'
-import { formatSpendUsd, usesPlatformKeysOnly } from '../lib/costView'
+import { formatSpendUsd } from '../lib/costView'
 import { AI_SPEND_TABS as TABS } from '../lib/pageTabs'
 
 function isTabId(value: string | null): value is CostTabId {
@@ -155,18 +155,11 @@ export function CostPage() {
 
   const spend = useMemo(() => spendByTask(summary), [summary])
 
-  const criticalCount =
-    (stats.totalCalls === 0 ? 1 : 0) +
-    (stats.spendSpike24h ? 1 : 0) +
-    stats.failedCalls24h +
-    (usesPlatformKeysOnly(stats) ? 1 : 0)
-
   usePublishPageContext({
     route: '/cost',
     title: `${activeMeta.label} · LLM Cost`,
     about: activeMeta.description,
     filters: { tab: active, project_id: activeProjectId ?? undefined },
-    criticalCount,
   })
 
   const tabOptions = useMemo(

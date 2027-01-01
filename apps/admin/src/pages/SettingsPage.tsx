@@ -59,7 +59,7 @@ import { savedFixBranchInvalid } from '../components/settings/fixBranchField';
 import { SettingsList } from '../components/settings/SettingsRow';
 import { DeveloperDetails, SettingsFold } from '../components/ui/DeveloperDetails';
 import { ByokPoolProvider, useByokPool } from '../components/settings/ByokPoolContext';
-import { hasWorkingPoolKey, summarizeKeys, type KeySummary } from '../components/settings/keyStatus';
+import { summarizeKeys, type KeySummary } from '../components/settings/keyStatus';
 import {
   EMPTY_SETTINGS_STATS,
   SETTINGS_TAB_IDS,
@@ -195,13 +195,6 @@ function SettingsPageBody({
     if (!byokEnabled || !pool.data) return null;
     return summarizeKeys(pool.data.keys ?? [], pool.data.legacyKeys ?? []);
   }, [byokEnabled, pool.data]);
-  const hasAnthropicKey = useMemo(() => {
-    if (!pool.data) return stats.byokAnthropicConfigured || !statsRead;
-    return (
-      hasWorkingPoolKey(pool.data.keys ?? [], 'anthropic') ||
-      (pool.data.legacyKeys ?? []).some((k) => k.provider_slug === 'anthropic')
-    );
-  }, [pool.data, stats.byokAnthropicConfigured, statsRead]);
 
   const reloadAll = useCallback(() => {
     reloadStats();
@@ -227,18 +220,11 @@ function SettingsPageBody({
   // of them waits for that or it scrolls before the card exists.
   useScrollToHash(!entitlements.loading && !poolPending && (active !== 'general' || generalLoaded));
 
-  const criticalCount =
-    (keySummary ? keySummary.attention + keySummary.expiring : stats.byokKeysFailing) +
-    (!hasAnthropicKey ? 1 : 0) +
-    (statsRead && !stats.sdkConfigEnabled ? 1 : 0) +
-    (keySummary ? keySummary.checking : stats.byokKeysUntested);
-
   usePublishPageContext({
     route: '/settings',
     title: `${SETTINGS_TAB_LABELS[active]} · Settings`,
     about: SETTINGS_TAB_DESCRIPTIONS[active],
     filters: { tab: active, project_id: activeProjectId ?? undefined },
-    criticalCount,
   });
 
   // What each tab needs from the person, beside its name: a tab never carries another tab's notice.

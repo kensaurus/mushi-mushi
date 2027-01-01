@@ -5,7 +5,7 @@
  *          counts them; this file types the answer and says it in words.
  *
  * One number, one name (ADR 0075 batch 2, review §4.11):
- *   - "N bugs need you"  counts.needs_you: bugs whose status is Needs you, Ready to
+ *   - "N bugs need your decision"  counts.needs_you: bugs whose status is Needs you, Ready to
  *                 review or Fix failed, and serious bugs a person reported that wait for a decision. Home, the Fixes queue and the sidebar
  *                 badge all show this number.
  *   - "bugs fixed by a Mushi Mushi fix in the last 30 days"  counts.done: bugs whose
@@ -17,6 +17,7 @@
 import { bugLook, type BugLook } from './bugLook'
 import { agentQuestion, type BugState } from './bugState'
 import type { ProposedFixSource } from './proposedFix'
+import { CAME_BACK_WORD } from './doneWords'
 import { consoleDate } from './format'
 import { mushiFixedLine } from './numberNames'
 
@@ -53,10 +54,10 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** "2 bugs need you. 1 fix is being written. 6 bugs with a Mushi Mushi fix merged or live in the last 30 days." Zero parts are left out. */
+/** "2 bugs need your decision. 1 fix is being written. 6 bugs with a Mushi Mushi fix merged or live in the last 30 days." Zero parts are left out. */
 export function fixQueueHeadline(counts: FixQueueCounts): string {
   const parts: string[] = []
-  parts.push(counts.needs_you > 0 ? `${plural(counts.needs_you, 'bug needs', 'bugs need')} you.` : 'Nothing needs you.')
+  parts.push(counts.needs_you > 0 ? `${plural(counts.needs_you, 'bug needs', 'bugs need')} your decision.` : 'Nothing needs you.')
   if (counts.working > 0) parts.push(`${plural(counts.working, 'fix is', 'fixes are')} being written.`)
   if (counts.done > 0) parts.push(mushiFixedLine(counts.done))
   return parts.join(' ')
@@ -75,6 +76,8 @@ export function queueStatus(row: Pick<FixQueueRow, 'bug_state'> & Partial<Pick<F
 export function queueLook(row: Pick<FixQueueRow, 'bug_state'>): BugLook {
   const { place, mine, word } = bugLook({ status: '', bug_state: row.bug_state.state === 'diagnosed' ? { ...row.bug_state, state: 'needs_you' } : row.bug_state })
   const own = queueRowLabel(row.bug_state)
+  // Its fix was live and the bug is open again: the row says so unless it asks something of its own.
+  if (row.bug_state.reopened && place === 'you' && (own === row.bug_state.label || own === 'Serious bug')) return { place, mine, word: CAME_BACK_WORD }
   return { place, mine, word: own === row.bug_state.label ? word : own }
 }
 
@@ -124,7 +127,7 @@ export function agentSaysFixed(state: Pick<BugState, 'agent_verdict' | 'close_of
 
 /**
  * A Needs-you row says what kind of decision it is, not "Needs you" again under the "Needs you"
- * heading (lead review 2026-12-06): the agent asked a question, stopped without one, thinks it is already fixed, or
+ * heading (lead review 2026-12-06): the agent asked a question, stopped without one ("Your call", as on Bugs), thinks it is already fixed, or
  * found no code bug. Other rows keep the server's state label.
  *
  * @internal `queueLook` is what the screens use; exported for its test.
@@ -138,6 +141,6 @@ export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'line' |
   if (state.sentry_quiet) return state.sentry_quiet.state === 'resolved' ? 'Resolved in Sentry' : 'Archived in Sentry'
   // The agent's notes say the default branch already has it (bug-state close_offered): a close to confirm, not a question (F10).
   if (agentSaysFixed(state)) return 'Maybe fixed'
-  if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return agentQuestion(state) ? 'Question' : 'Agent stopped'
+  if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return agentQuestion(state) ? 'Question' : 'Your call'
   return 'No code bug'
 }

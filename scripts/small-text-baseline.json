@@ -397,7 +397,6 @@
   "apps/admin/src/components/SetupChecklist.tsx": 11,
   "apps/admin/src/components/sidebar/NavRailFlyout.tsx": 5,
   "apps/admin/src/components/SidebarBrandToggles.tsx": 1,
-  "apps/admin/src/components/SidebarBudgetIndicator.tsx": 2,
   "apps/admin/src/components/SidebarBuildStamp.tsx": 2,
   "apps/admin/src/components/SidebarUserCard.tsx": 10,
   "apps/admin/src/components/signal/AgeChips.tsx": 2,

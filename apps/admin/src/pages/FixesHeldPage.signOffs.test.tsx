@@ -26,7 +26,6 @@ vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
 vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: null })) }))
 
 import { FixesHeldPage } from './FixesHeldPage'
-import { useKnownSignOffCounts } from '../lib/useSignOffCounts'
 import { comprehensionProblems } from '../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -91,15 +90,10 @@ const data: HeldFixesData = {
   counts: { shipped: 5, unreviewed: 5, high: 2, highUnreviewed: 2, riskUnknown: 0, riskUnknownUnreviewed: 0, highUnreadLeastMinutes: 40 },
 }
 
-function Badge() {
-  const c = useKnownSignOffCounts(P, true)
-  return createElement('span', { 'data-testid': 'badge' }, c ? String(c.unreviewed) : 'none')
-}
-
 async function render(entry: string) {
   page.data = data
   await act(async () => {
-    root.render(createElement(MemoryRouter, { initialEntries: [entry] }, createElement(FixesHeldPage), createElement(Badge)))
+    root.render(createElement(MemoryRouter, { initialEntries: [entry] }, createElement(FixesHeldPage)))
   })
 }
 const titles = () => Array.from(container.querySelectorAll('[data-testid="fixes-held-title"]')).map((a) => a.textContent)
@@ -118,11 +112,6 @@ describe('Changes to read page', () => {
   it('says how many of the high-risk ones were read and how long the rest take (G9)', async () => {
     await render('/sign-offs')
     expect(container.querySelector('[data-testid="sign-offs-progress"]')!.textContent).toBe('0 of 2 high risk read · at least 40 minutes to read the 2 left')
-  })
-
-  it('gives the sidebar count what it read', async () => {
-    await render('/sign-offs')
-    expect(container.querySelector('[data-testid="badge"]')!.textContent).toBe('5')
   })
 })
 

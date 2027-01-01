@@ -41,7 +41,7 @@
 import { mayManageActiveOrg } from '../lib/orgPermissions'
 import { useEntitlements } from '../lib/useEntitlements'
 import { NoAppState } from '../components/NoAppState'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useWideBody } from '../lib/useWideBody'
@@ -66,7 +66,6 @@ import { HelpNote } from '../components/ui/HelpNote'
 import { usePageCopy } from '../lib/copy'
 import { signOffGroups, signOffGroupWords, signOffOrder, signOffProgress } from '../lib/signOffs'
 import { factAttrs, heldReadLeast } from '../lib/facts'
-import { publishSignOffCounts } from '../lib/signOffCountsStore'
 import {
   batchOutcomeWords,
   decideHeldBatchRequest,
@@ -114,12 +113,6 @@ export function FixesHeldPage() {
   const proof = useVerifyItsYou()
   const maySettle = mayManageActiveOrg(useEntitlements().projectRole)
   const copy = usePageCopy('/sign-offs')
-  // The sidebar's Sign-offs count follows what this page read (lib/useSignOffCounts.ts).
-  const readCounts = data?.counts ?? null
-  useEffect(() => {
-    if (projectId && readCounts) publishSignOffCounts(projectId, readCounts)
-  }, [projectId, readCounts])
-
   // Came back first, then high risk, then the rest (spec §3.4); the fix a link opened stays first.
   const run = sample.data?.run ?? null
   const sampled: ReadonlySet<string> = new Set(run?.attemptIds ?? [])

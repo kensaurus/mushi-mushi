@@ -505,8 +505,9 @@ const PAGE_COPY: Record<string, PageCopy> = {
       fixesLinked: 'Fixes linked',
       contributors: 'Contributors',
       // Not FIXED_NAMES.markedAllTime ("Live, all time"): on this page "live" is the deploy timeline's
-      // word for what is deployed, and "292 Live" read as 292 things live (lead's walk, 2026-12-10).
-      fixedReports: 'Bugs closed, all time',
+      // word for what is deployed, and "292 Live" read as 292 things live (lead's walk, 2026-12-10). It is the
+      // number of the Live tab on Bugs, so it says that word; the confirmed ones are not in it.
+      fixedReports: 'Bugs marked live, all time',
       feedback: 'Feedback shipped',
     },
     actionLabels: {

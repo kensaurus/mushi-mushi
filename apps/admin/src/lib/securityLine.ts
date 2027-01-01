@@ -47,9 +47,9 @@ export type SecurityFixState = (typeof SECURITY_FIX_STATES)[number]
 /** The list's chip says what the Home row said, so the click lands where it promised. */
 export const SECURITY_FIX_STATE_WORDS: Record<SecurityFixState, string> = {
   fix_waiting: 'security fixes ready to merge',
-  not_started: 'security findings nobody has started',
-  being_fixed: 'security findings being fixed now',
-  held: 'security findings held on purpose',
+  not_started: 'possible security problems nobody has started',
+  being_fixed: 'possible security problems being fixed now',
+  held: 'possible security problems held on purpose',
   waiting_for_release: 'security fixes waiting for a release',
 }
 
@@ -98,23 +98,23 @@ export function securityNeeds(d: SecurityLineData | null | undefined, projectId:
   const out: NeedsYouItem[] = []
   const critical = d.notStartedCritical ?? 0
   const high = d.notStartedHigh ?? 0
-  const findings = (n: number) => (n === 1 ? 'finding' : 'findings')
+  const problems = (n: number) => (n === 1 ? 'problem' : 'problems')
   const fixes = (n: number) => (n === 1 ? 'fix' : 'fixes')
   const some = (n: number) => (n === 1 ? '' : `${n.toLocaleString('en-US')} `)
   // The button says what opens, in the number the row counts.
   const open = (what: string, to: string) => ({ label: `Open the ${what}`, to })
   if (critical > 0) {
-    out.push({ id: 'security_critical_not_started', impact: 100, count: critical, unit: findings(critical), text: `Start the critical security ${findings(critical)} nobody has started`, say: { headline: `Start with the ${some(critical)}critical security ${findings(critical)} nobody has started.` }, action: open(findings(critical), securityStatePath(projectId, 'not_started', 'critical')) })
+    out.push({ id: 'security_critical_not_started', impact: 100, count: critical, unit: problems(critical), text: `Start the critical security ${problems(critical)} nobody has started`, say: { headline: `Start with the ${some(critical)}critical security ${problems(critical)} nobody has started.` }, action: open(problems(critical), securityStatePath(projectId, 'not_started', 'critical')) })
   }
   if (high > 0) {
-    out.push({ id: 'security_high_not_started', impact: 100, count: high, unit: findings(high), text: `Start the high-severity security ${findings(high)} nobody has started`, say: { headline: `Start with the ${some(high)}high-severity security ${findings(high)} nobody has started.` }, action: open(findings(high), securityStatePath(projectId, 'not_started', 'high')) })
+    out.push({ id: 'security_high_not_started', impact: 100, count: high, unit: problems(high), text: `Start the high-severity security ${problems(high)} nobody has started`, say: { headline: `Start with the ${some(high)}high-severity security ${problems(high)} nobody has started.` }, action: open(problems(high), securityStatePath(projectId, 'not_started', 'high')) })
   }
   if (d.fixWaiting > 0) {
     out.push({ id: 'security_fixes_waiting', impact: 100, count: d.fixWaiting, unit: fixes(d.fixWaiting), text: d.fixWaiting === 1 ? 'Merge the security fix that is ready' : 'Merge the security fixes that are ready', say: { headline: `Merge the ${some(d.fixWaiting)}security ${fixes(d.fixWaiting)} that ${d.fixWaiting === 1 ? 'is' : 'are'} ready.` }, action: open(fixes(d.fixWaiting), securityStatePath(projectId, 'fix_waiting')) })
   }
   // The rest, new or come back, only when nothing above asks first: Needs you stays short.
   if (out.length === 0 && d.notStarted > 0) {
-    out.push({ id: 'security_not_started', impact: 100, count: d.notStarted, unit: findings(d.notStarted), text: `Fix or dismiss the security ${findings(d.notStarted)} nobody has started`, say: { headline: `Fix or dismiss the ${some(d.notStarted)}security ${findings(d.notStarted)} nobody has started.` }, action: open(findings(d.notStarted), securityStatePath(projectId, 'not_started')) })
+    out.push({ id: 'security_not_started', impact: 100, count: d.notStarted, unit: problems(d.notStarted), text: `Fix or dismiss the possible security ${problems(d.notStarted)} nobody has started`, say: { headline: `Fix or dismiss the ${some(d.notStarted)}possible security ${problems(d.notStarted)} nobody has started.` }, action: open(problems(d.notStarted), securityStatePath(projectId, 'not_started')) })
   }
   return out
 }

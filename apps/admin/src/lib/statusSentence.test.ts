@@ -41,7 +41,7 @@ describe('statusSentence', () => {
     // A new fix is being drafted: the older PR is not this bug's state.
     expect(statusSentence('Drafting', 'fix PR #12 closed, not merged', { drafting: true })).toBe('Drafting')
     // The reopened history already names the shipped PR.
-    expect(statusSentence('Reopened', 'fix PR #1418 merged', { reopenedPr: 1418 })).toBe('Reopened')
-    expect(statusSentence('Reopened', 'fix PR #1500 open', { reopenedPr: 1418 })).toBe('Reopened · fix PR #1500 open')
+    expect(statusSentence('Came back', 'fix PR #1418 merged', { reopenedPr: 1418 })).toBe('Came back')
+    expect(statusSentence('Came back', 'fix PR #1500 open', { reopenedPr: 1418 })).toBe('Came back · fix PR #1500 open')
   })
 })

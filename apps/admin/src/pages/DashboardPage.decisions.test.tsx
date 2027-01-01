@@ -120,7 +120,6 @@ vi.mock('../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.
 vi.mock('../lib/useMilestoneCelebration', () => ({ useMilestoneCelebration: () => ({ triggerKey: 0 }) }))
 vi.mock('../lib/useNextStep', () => ({
   useNextStep: () => ({ step: null, stepId: null, projectId: PROJECT, loading: false }),
-  useClaimNextStep: () => {},
 }))
 vi.mock('../lib/supabase', () => ({
   apiFetch: vi.fn(async () => ({ ok: true, data: null })),
@@ -232,7 +231,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
       await mount(false, '2026-12-19T08:00:00Z')
       expect(gateIds().at(-1)).toBe('home-needs-you-gate_other_apps')
       const row = container.querySelector('[data-testid="home-needs-you-gate_other_apps"]')!
-      expect(row.textContent).toContain('2 bugs need you in Shop.')
+      expect(row.textContent).toContain('2 bugs need your decision in Shop.')
       expect(row.querySelector('a')?.getAttribute('href')).toBe('/fixes?project=other')
     } finally {
       elsewhere.data = null
@@ -261,7 +260,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
       await mount(false, '2026-12-17T08:00:00Z')
       const line = container.querySelector('[data-testid="home-security-line"]')!
       const signOffs = container.querySelector('[data-testid="home-sign-off-hero"]')!
-      expect(line.textContent).toContain('Security findings')
+      expect(line.textContent).toContain('Possible security problems')
       expect(line.textContent).toContain('30open')
       expect(firstOpens()).toContain('fix_state=fix_waiting')
       expect(gateIds()).toContain('home-needs-you-gate_held_ships')
@@ -309,7 +308,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     expect(firstOpens()).toContain('/settings?tab=security')
     expect(gateIds()).toEqual(['home-needs-you-gate_held_ships', 'home-needs-you-delegated_decisions'])
     const held = container.querySelector('[data-testid="home-needs-you-gate_held_ships"]')!
-    expect(held.textContent).toContain('Read the fixes that went live without an OK')
+    expect(held.textContent).toContain('Read the changes that went live without your OK')
     expect(held.textContent).toContain('3 not read since shipping, 0 of them high risk.')
     expect(held.querySelector('a')!.getAttribute('href')).toBe(`/sign-offs?project=${PROJECT}`)
   })
@@ -321,8 +320,8 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     heldCounts.data = { counts: { shipped: 61, unreviewed: 61, high: 17, highUnreviewed: 17, riskUnknown: 0, riskUnknownUnreviewed: 0 } }
     await mount(true, '2026-12-23T08:00:00Z')
     const hero = container.querySelector('[data-testid="home-sign-off-hero"]')!
-    expect(hero.textContent).toContain('17high-risk')
-    expect(hero.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('Fixes that went live without an OK and nobody read: high risk 17, can wait 44')
+    expect(hero.textContent).toContain('6117 of them high risk')
+    expect(hero.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('Changes to read: high risk 17, can wait 44')
     expect(hero.querySelector('a')!.getAttribute('href')).toBe(`/sign-offs?project=${PROJECT}`)
     expect(firstOpens()).toContain('/settings?tab=security')
     expect(gateIds()).toEqual(['home-needs-you-gate_held_ships', 'home-needs-you-delegated_decisions'])
@@ -441,7 +440,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     it('the security step said there is not in the list below, and the next task is', async () => {
       security.data = { open: 2, reproduced: 0, verified: 2, suspected: 0, notRated: 0, held: 0, beingFixed: 0, fixWaiting: 0, waitingForRelease: 0, notStarted: 2, notStartedHigh: 2, notStartedCritical: 0 }
       await mount(false, NOW)
-      expect(says()).toBe('Start with the 2 high-severity security findings nobody has started.')
+      expect(says()).toBe('Start with the 2 high-severity security problems nobody has started.')
       expect(button()!.getAttribute('data-button-strength')).toBe('main')
       expect(container.querySelectorAll('[data-button-strength="main"]')).toHaveLength(1)
       expect(inList('security_high_not_started')).toBeNull()

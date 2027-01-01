@@ -220,12 +220,14 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
       const { count, error } = await q.eq('severity', sev);
       return error ? null : (count ?? 0);
     };
-    const [statusRows, categoryRows, severityRows, ...openSeverity] = await Promise.all([
+    const [openBugs, statusRows, categoryRows, severityRows, ...openSeverity] = await Promise.all([
+      openBugsQuery<PromiseLike<{ count: number | null; error: { message: string; code?: string } | null }>>(db, projectIds, { count: true }),
       countBy('status'),
       countBy('category'),
       countBy('severity'),
       ...OPEN_BUG_SEVERITIES.map(openSeverityCount),
     ]);
+    if (openBugs.error) return dbError(c, openBugs.error);
     // Absent when any count failed: the chips then keep the every-status counts, labelled so.
     const bySeverityOpen = openSeverity.every((n) => typeof n === 'number')
       ? Object.fromEntries(OPEN_BUG_SEVERITIES.map((s, i) => [s, openSeverity[i] as number]))
@@ -252,18 +254,13 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
       const canon = statusAlias[val] ?? val;
       byStatus[canon] = (byStatus[canon] ?? 0) + cnt;
     }
-    // Count for the Reports page's "Open" chip (status=open). Kept out of
-    // byStatus: it overlaps the per-status buckets rather than adding one.
-    const openCount = OPEN_REPORT_STATUSES.reduce(
-      (sum, s) => sum + (Number(rawByStatus[s]) || 0),
-      0,
-    );
-
     return c.json({
       ok: true,
       data: {
         total: total ?? 0,
-        openCount,
+        // The Bugs page's "Open" chip (status=open). Kept out of byStatus: it overlaps
+        // the per-status buckets rather than adding one.
+        openCount: openBugs.count ?? 0,
         byStatus,
         byCategory: toMap(categoryRows),
         bySeverity: toMap(severityRows),
@@ -1452,13 +1449,25 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
 
     const windowDays = Math.min(90, Math.max(1, parseInt(c.req.query('window') ?? '30', 10) || 30));
 
-    const { data, error } = await db.rpc('project_activity_summary', {
-      p_project_id: projectId,
-      p_window_days: windowDays,
-    });
+    // Its "Open reports" are THE open bugs (open-bugs.ts), the rows each of its numbers opens.
+    interface CountQuery extends PromiseLike<{ count: number | null; error: { message: string; code?: string } | null }> { eq(column: string, value: string): CountQuery }
+    const openBugs = (severity?: string) => {
+      const q = openBugsQuery<CountQuery>(db, [projectId], { count: true });
+      return severity ? q.eq('severity', severity) : q;
+    };
+    const [{ data, error }, ...counts] = await Promise.all([
+      db.rpc('project_activity_summary', { p_project_id: projectId, p_window_days: windowDays }),
+      openBugs(),
+      openBugs('critical'),
+      openBugs('high'),
+    ]);
     if (error) return rpcError(c, error);
+    const failed = counts.find((r) => r.error)?.error;
+    if (failed) return dbError(c, failed);
+    const [open, critical, high] = counts.map((r) => r.count ?? 0);
+    const summary = data as { reports?: Record<string, number> } | null;
 
-    return c.json({ ok: true, data });
+    return c.json({ ok: true, data: summary && { ...summary, reports: { ...summary.reports, open, critical, high } } });
   });
 
   // ─── GET /v1/admin/portfolio ───────────────────────────────────────────────

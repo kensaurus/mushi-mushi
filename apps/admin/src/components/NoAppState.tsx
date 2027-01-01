@@ -13,7 +13,6 @@
 
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { useSetupStatus } from '../lib/useSetupStatus'
-import { useClaimNextStep } from '../lib/useNextStep'
 import { appPresence, noAppCopy, type AppPresence } from '../lib/noAppCopy'
 import { getActiveProjectIdSnapshot } from '../lib/activeProject'
 import { asUserRetry } from '../lib/userRetry'
@@ -78,7 +77,6 @@ export function NoAppState({ purpose, layout = 'empty', fallback }: NoAppStatePr
   const pageSaysNone = fallback === 'none' && getActiveProjectIdSnapshot() == null
   const presence = (listed === 'loading' || listed === 'error') && fallback && (fallback !== 'none' || pageSaysNone) ? fallback : listed
   const copy = noAppCopy(presence, purpose)
-  useClaimNextStep('page', presence !== 'loading')
 
   const action = copy.action ? (
     <Btn kind="open" to={copy.action.to} size="sm" variant="primary" data-testid="no-app-add">

@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/lib/statusSentence.ts
  * PURPOSE: The bug's one status as one sentence (North Star R3/G2, the owner's spec 2026-12-14):
- *          "Diagnosed · fix PR #1442 closed, not merged". The live walk read Reopened, the fix PR's
+ *          "Diagnosed · fix PR #1442 closed, not merged". The live walk read Reopened (now Came back), the fix PR's
  *          state and Live/Confirmed as separate displays, and it was not clear which was true now.
  *          The state word stays the server's (`bug_state`, ADR 0075 §4, bugStateLabel); this adds
  *          what happened to the bug's fix PR, from the fix attempt the page already shows

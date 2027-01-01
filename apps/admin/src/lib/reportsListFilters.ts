@@ -9,7 +9,7 @@
 
 import { REPORT_SOURCE_FILTER_OPTIONS } from './reportSourceKind'
 import { ORIGIN_FILTER_OPTIONS } from './reportOrigin'
-import { DONE_STATUS_HINT, DONE_STATUS_WORDS } from './doneWords'
+import { CAME_BACK_WORD, DONE_STATUS_HINT, DONE_STATUS_WORDS } from './doneWords'
 
 /** Stats shape from GET /v1/admin/stats that the quick-filter chips read. */
 export interface ReportStatusStats {
@@ -51,6 +51,7 @@ export function bugsSourceLine(bySourceKind: Record<string, number> | null | und
   const parts = [`${n('user')} reported by people`, `${n('sentry')} from Sentry`, `${n('check') + n('backlog')} from checks and backlog`]
   const other = n('alarm') + n('task')
   if (other > 0) parts.push(`${other} from alarms and setup tasks`)
+  if (n('update') > 0) parts.push(`${n('update')} library ${n('update') === 1 ? 'update' : 'updates'}`)
   if (n('test') > 0) parts.push(`${n('test')} test`)
   const total = Object.values(bySourceKind).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
   // Nothing listed: "Of the 0 bugs listed: 0 ... 0 ... 0" was all a new developer read above
@@ -82,23 +83,26 @@ function joinParts(xs: string[]): string {
   return xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
 }
 
-export function openChipNote(facets: Pick<ReportListFacets, 'openCount' | 'byStatus'> | null | undefined): string | null {
+export function openChipNote(facets: Pick<ReportListFacets, 'openCount' | 'byStatus' | 'bySourceKind'> | null | undefined, status = 'open', source = ''): string | null {
   if (!facets || facets.openCount == null) return null
   const by = facets.byStatus ?? {}
   const parts = (
     [
       ['New', (by.new ?? 0) + (by.queued ?? 0)],
       ['Sorted', by.classified ?? 0],
-      ['Reopened', by.reopened ?? 0],
+      [CAME_BACK_WORD, by.reopened ?? 0],
     ] as const
   ).filter(([, v]) => v > 0)
   const fixing = by.fixing ?? 0
-  if (fixing === 0 && parts.length <= 1) return null
+  // The counts by source are of the rows under the active tab; with a source picked they say nothing about the others.
+  const updates = status === 'open' && !source ? (facets.bySourceKind?.update ?? 0) : 0
+  if (fixing === 0 && parts.length <= 1 && updates === 0) return null
   // Plain sentences, not an equation ("Open 53 = Classified 53. Fixing 3 is not in Open",
   // scorecard 2026-12-02). A single part restates the chip, so it is left out.
   const made = parts.length > 1 ? `Open ${facets.openCount}: ${joinParts(parts.map(([l, v]) => `${v} ${l.toLowerCase()}`))}.` : ''
   const apart = fixing > 0 ? `${fixing} ${fixing === 1 ? 'bug has' : 'bugs have'} a fix under way, so ${fixing === 1 ? 'it is' : 'they are'} under Fixing, not Open.` : ''
-  return [made, apart].filter(Boolean).join(' ')
+  const beside = updates > 0 ? `${updates} library ${updates === 1 ? 'update is' : 'updates are'} not counted: pick Library updates under From.` : ''
+  return [made, apart, beside].filter(Boolean).join(' ')
 }
 
 /**
@@ -178,7 +182,7 @@ export const STATUS_CHIPS: ReadonlyArray<{
   // ADR 0139: "Live N / Confirmed M", never "Fixed": only a verified bug is proved to work.
   { value: 'fixed', label: DONE_STATUS_WORDS.fixed, tone: 'ok', hint: DONE_STATUS_HINT.fixed },
   { value: 'verified', label: DONE_STATUS_WORDS.verified, tone: 'ok', hint: DONE_STATUS_HINT.verified },
-  { value: 'reopened', label: 'Reopened', tone: 'warn' },
+  { value: 'reopened', label: CAME_BACK_WORD, tone: 'warn' },
   { value: 'dismissed', label: 'Dismissed', tone: 'default' },
 ]
 
@@ -242,7 +246,7 @@ const STATUS_FILTER_LABELS: Record<string, string> = {
   fixing: 'Fixing',
   fixed: DONE_STATUS_WORDS.fixed,
   verified: DONE_STATUS_WORDS.verified,
-  reopened: 'Reopened',
+  reopened: CAME_BACK_WORD,
   dismissed: 'Dismissed',
 }
 

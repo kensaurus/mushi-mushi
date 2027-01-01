@@ -5,7 +5,7 @@
  *          walk it; Left and Esc close it and go back to the row.
  */
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { NavRailTile, type NavRailLinkProps } from './NavRailLink'
@@ -15,8 +15,6 @@ interface RailFamilyPage {
   label: string
   icon: React.ComponentType<{ className?: string }>
   current: boolean
-  /** The same mark the wide sidebar draws after the label. */
-  badge?: ReactNode
 }
 
 interface Props extends NavRailLinkProps {
@@ -136,7 +134,7 @@ export function NavRailFamily({ groups, ...row }: Props) {
               {groups.map((g) => (
                 <div key={g.id} className="space-y-0.5">
                   {g.title ? <p className="px-2 pt-1 text-xs font-semibold uppercase tracking-wider text-fg-muted">{g.title}</p> : null}
-                  {g.pages.map(({ path, label, icon: Icon, current, badge }) => (
+                  {g.pages.map(({ path, label, icon: Icon, current }) => (
                     <Link
                       key={path}
                       to={path}
@@ -149,7 +147,6 @@ export function NavRailFamily({ groups, ...row }: Props) {
                     >
                       <Icon className="nav-link-icon" />
                       <span>{label}</span>
-                      {badge}
                     </Link>
                   ))}
                 </div>

@@ -30,7 +30,7 @@ export function otherAppsRow(answer: NeedsYouCounts | null | undefined, here: st
   const waiting = Object.entries(mine(answer)).filter(([id, n]) => id !== here && n > 0)
   if (waiting.length === 0) return null
   const n = waiting.reduce((sum, [, c]) => sum + c, 0)
-  const bugs = `${n.toLocaleString('en-US')} ${n === 1 ? 'bug needs' : 'bugs need'} you in`
+  const bugs = `${n.toLocaleString('en-US')} ${n === 1 ? 'bug needs' : 'bugs need'} your decision in`
   const only = waiting.length === 1 ? waiting[0]![0] : null
   const name = only ? apps.find((a) => a.project_id === only)?.project_name : null
   return {

@@ -15,6 +15,7 @@ import { Badge } from '../ui'
 import { StatusPill } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
 import { useRowFlash } from '../../lib/useRowFlash'
+import { CAME_BACK_WORD } from '../../lib/doneWords'
 import { reportDetailPath, reportPermalink } from '../../lib/reportUrl'
 import { trackerIdLast, consoleDate } from '../../lib/format'
 import { useActiveProjectId } from '../ProjectSwitcher'
@@ -62,7 +63,7 @@ interface Props extends ReportRowProps {
 /** The row's one mark beside the severity: what changed since you last looked. */
 export function RowNote({ row, isVariant = false }: { row: ReportRow; isVariant?: boolean }) {
   if (hasUnseenReporterReply(row)) return <Badge tone="accent" dot className="shrink-0" title="The reporter replied. Open the report to read it.">New reply</Badge>
-  if (row.status === 'reopened') return <StatusPill status="failed" label="Reopened" />
+  if (row.status === 'reopened' || row.bug_state?.reopened) return <StatusPill status="failed" label={CAME_BACK_WORD} />
   if (isVariant) return <span className="shrink-0 whitespace-nowrap text-xs text-fg-muted">same bug</span>
   return null
 }

@@ -80,8 +80,7 @@ export function Drawer({
   // without listing it as a dependency. Parents almost always pass an
   // inline arrow (`() => setActivityOpen(false)`), which means its
   // identity changes on every parent re-render — and `Layout`
-  // re-renders on every realtime `postgres_changes` event via
-  // `useNavCounts`. If we depended on `onClose`, the effect would tear
+  // re-renders when its counts arrive. If we depended on `onClose`, the effect would tear
   // down and rebuild on every realtime tick; the cleanup calls
   // `prevFocusRef.current?.focus?.()`, which yanks focus out of
   // whatever the user is typing in (e.g., Ask Mushi's textarea)

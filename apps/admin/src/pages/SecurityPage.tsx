@@ -484,7 +484,7 @@ export function SecurityPage() {
                 action={
                   projectId && elsewhere > 0 ? (
                     <Link to={securityListPath(projectId)} className={`text-sm font-medium ${LINK_ACCENT}`} data-testid="security-open-elsewhere">
-                      {elsewhere === 1 ? '1 other security finding is open: read it in Bugs' : `${elsewhere.toLocaleString('en-US')} other security findings are open: read them in Bugs`}
+                      {elsewhere === 1 ? '1 possible security problem is open in Bugs: read it there' : `${elsewhere.toLocaleString('en-US')} possible security problems are open in Bugs: read them there`}
                     </Link>
                   ) : undefined
                 }

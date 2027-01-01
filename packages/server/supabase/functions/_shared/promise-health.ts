@@ -86,6 +86,7 @@ import { heldShipsWithoutPerson, type HeldShipRow } from './fold-holds.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_BAR, type JudgeGradeRow } from './judge-agreement.ts'
 import { withFixInWindow } from './report-repair.ts'
 import type { LookedAgain } from './looked-again.ts'
+import { inWindow, shippedInWindow } from './shipped-bugs.ts'
 
 export const PROMISE_IDS = ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'] as const
 export type PromiseId = (typeof PROMISE_IDS)[number]
@@ -578,12 +579,6 @@ export function toldFixedBeforeLive(r: HealthRepairRow): boolean {
   return true
 }
 
-function inWindow(at: string | null, days: number, now: number): boolean {
-  if (!at) return false
-  const t = Date.parse(at)
-  return Number.isFinite(t) && now - t <= days * DAY_MS
-}
-
 /** A report-based metric, said with whose reports it counts and how many there were. */
 function forAudience(m: DraftMetric, audience: ReportAudience, reports: readonly unknown[] | null): DraftMetric {
   return reports ? { ...m, audience, reports: reports.length } : { ...m, audience }
@@ -687,17 +682,6 @@ function finish(m: DraftMetric, ctx: { now: number; generatedAt: string; gradedA
     ? (m.audience === 'users' && m.reports === 0 ? 'no_user_reports' : 'empty_window')
     : 'not_lately')
   return out
-}
-
-/**
- * The shipped fixes nobody confirmed (looked-again.ts): the problem `came_back`, something looked and
- * did `not_seen` it, or it had `no_chance` yet (`asked` of those wait for the reporter's answer).
- * Empty when the second look was not read: never a guess at which is which.
- */
-function unconfirmedSplit(rows: readonly HealthRepairRow[], again: ReadonlyMap<string, LookedAgain> | null | undefined): Record<string, number> {
-  if (!again) return {}
-  const count = (seen: LookedAgain | undefined) => rows.filter((r) => again.get(r.report_id!) === seen).length
-  return { came_back: count('came_back'), not_seen: count('not_seen'), no_chance: count(undefined), asked: rows.filter((r) => !again.has(r.report_id!) && r.told_fixed_at).length }
 }
 
 /**
@@ -812,22 +796,11 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // person or a re-check confirmed (the report's status is verified now). A lower bound: the
   // acceptance-check and quiet-signal routes are worked out on the bug page's read and are not counted
   // here. No target yet.
-  let confirmedAfterShip: DraftMetric
-  const verified = input.verifiedAt
-  if (!repair || verified === null || verified === undefined) confirmedAfterShip = unreadable('confirmed_after_ship', 'share', pd)
-  else {
-    const shipped = repair.filter((r) => r.report_id && r.shipped_at && (r.path === 'agent_fix' || r.path === 'owner_fix') && inWindow(r.shipped_at, pd, now))
-    // Confirmed now, and not before this fix shipped when the reporter's route wrote the time.
-    const confirmed = shipped.filter((r) => {
-      const at = verified.get(r.report_id!)
-      return at !== undefined && (at === '' || Date.parse(at) >= Date.parse(r.shipped_at!))
-    })
-    confirmedAfterShip = metric('confirmed_after_ship', 'share', share(confirmed.length, shipped.length), shipped.length, pd,
-      maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length, ...unconfirmedSplit(shipped.filter((r) => !confirmed.includes(r)), input.lookedAgain),
-        ...(input.shippedFromCode && input.shippedFromCode.live + input.shippedFromCode.confirmed > 0
-          ? { from_code_live: input.shippedFromCode.live, from_code_confirmed: input.shippedFromCode.confirmed }
-          : {}) } })
-  }
+  const shippedBugs = shippedInWindow(input, now)
+  const confirmedAfterShip: DraftMetric = shippedBugs
+    ? metric('confirmed_after_ship', 'share', share(shippedBugs.confirmed, shippedBugs.shipped.length), shippedBugs.shipped.length, pd,
+      maxIso(shippedBugs.shipped.map((r) => r.shipped_at)), now, null, { detail: shippedBugs.detail })
+    : unreadable('confirmed_after_ship', 'share', pd)
 
   // N3: an end user's report closed without a fix, and nobody told the reporter. Bar: none.
   const cd = input.closeWindowDays

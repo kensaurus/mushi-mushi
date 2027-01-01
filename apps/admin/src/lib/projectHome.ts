@@ -159,6 +159,9 @@ export interface HomeRelease {
   fixing?: number | null
 }
 
+/** The Bugs page on the library updates alone: Open leaves them out. */
+export const UPDATES_HREF = '/reports?status=open&source=update'
+
 /** "8 library updates", or null when there is none. */
 export function updatesText(n: number | undefined): string | null {
   return n ? `${n} library ${n === 1 ? 'update' : 'updates'}` : null

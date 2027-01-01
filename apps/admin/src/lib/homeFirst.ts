@@ -1,20 +1,21 @@
 /**
  * FILE: apps/admin/src/lib/homeFirst.ts
- * PURPOSE: The one thing to do first on Home, decided in one place (ADR 0167, 0168). The ground over the page
- *          says it and the list under it starts with the second one. Order: the person's own gates (security
- *          first), then a root cause with a one-click fix, then the most costly thing that needs you, and what
- *          waits in another app last.
+ * PURPOSE: What needs you, in one order, decided in one place (ADR 0167, 0168, 0176). The picture over Home says the
+ *          first, the list under it the rest, and "Needs you" in the menu names the same things on every other page.
+ *          Order: failing code checks (no fix can be trusted until they pass), the person's own gates (security first),
+ *          a root cause with a one-click fix, the rest by what it costs, a root cause with steps, and what waits in
+ *          another app last.
  */
 
 import type { PageLead } from './pageContext'
 import type { FixFirstItem, NeedsYouItem } from './projectHome'
 
 /** Rows of Needs you before the list ends. */
-export const NEEDS_YOU_LIMIT = 5
+const NEEDS_YOU_LIMIT = 5
 
-export type HomeFirst =
+export type HomeTask =
   | { from: 'gates' | 'needs_you'; id: string; item: NeedsYouItem }
-  | { from: 'fix_first'; id: string; cause: FixFirstItem; fix: Extract<NonNullable<FixFirstItem['fix']>, { kind: 'one_click' }> }
+  | { from: 'fix_first'; id: string; cause: FixFirstItem }
 
 export interface HomeTasks {
   gates: readonly NeedsYouItem[]
@@ -28,13 +29,26 @@ export interface HomeTasks {
  */
 const ELSEWHERE: ReadonlySet<string> = new Set(['gate_connections', 'gate_other_apps'])
 
-export function homeFirst({ gates, causes, items }: HomeTasks): HomeFirst | null {
-  const own = gates.find((g) => !ELSEWHERE.has(g.id))
-  if (own) return { from: 'gates', id: own.id, item: own }
-  const cause = causes[0]
-  if (cause?.fix?.kind === 'one_click') return { from: 'fix_first', id: cause.key, cause, fix: cause.fix }
-  if (items[0]) return { from: 'needs_you', id: items[0].id, item: items[0] }
-  return gates[0] ? { from: 'gates', id: gates[0].id, item: gates[0] } : null
+export const isElsewhere = (task: HomeTask): boolean => ELSEWHERE.has(task.id)
+
+/** Failing code checks: `ci_red` is Home's row, `ci` the reason on All apps (lib/appSignals). */
+const CODE_CHECKS: ReadonlySet<string> = new Set(['ci_red', 'ci'])
+
+/** Sorts failing code checks before everything else, for Home, the menu and All apps alike (ADR 0176). */
+export const checksFirst = (a: { id: string }, b: { id: string }): number => Number(CODE_CHECKS.has(b.id)) - Number(CODE_CHECKS.has(a.id))
+
+/** Everything that needs you, in the order to do it. */
+export function homeTasks({ gates, causes, items }: HomeTasks): HomeTask[] {
+  const gate = (item: NeedsYouItem): HomeTask => ({ from: 'gates', id: item.id, item })
+  const cause = (c: FixFirstItem): HomeTask => ({ from: 'fix_first', id: c.key, cause: c })
+  const oneClick = (c: FixFirstItem) => c.fix?.kind === 'one_click'
+  return [
+    ...gates.filter((g) => !ELSEWHERE.has(g.id)).map(gate),
+    ...causes.filter(oneClick).map(cause),
+    ...items.slice(0, NEEDS_YOU_LIMIT).map((item): HomeTask => ({ from: 'needs_you', id: item.id, item })),
+    ...causes.filter((c) => !oneClick(c)).map(cause),
+    ...gates.filter((g) => ELSEWHERE.has(g.id)).map(gate),
+  ].sort(checksFirst)
 }
 
 /** What waits: the bugs no agent can start on, or the written fixes (server: ROOT_CAUSE_OF_GROUP). */
@@ -56,11 +70,14 @@ const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`)
  * the list keeps the task whole.
  */
 export function homeLead(tasks: HomeTasks, projectId: string, endLine: (iso: string) => string): { lead: PageLead; id: string } | null {
-  const first = homeFirst(tasks)
+  const all = homeTasks(tasks)
+  const first = all[0]
   if (!first) return null
-  const others = othersLine(tasks.gates.length + tasks.causes.length + Math.min(tasks.items.length, NEEDS_YOU_LIMIT) - 1)
+  const others = othersLine(all.length - 1)
   if (first.from === 'fix_first') {
-    const { cause, fix } = first
+    const { cause } = first
+    const fix = cause.fix
+    if (fix?.kind !== 'one_click') return null
     return { id: first.id, lead: { headline: sentence(cause.title), facts: [cause.detail ? sentence(cause.detail) : null, waitingLine(cause), others].filter(Boolean).join(' '), action: { label: fix.label, to: fix.to, projectId } } }
   }
   const { item } = first

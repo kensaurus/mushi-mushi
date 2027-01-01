@@ -16,9 +16,6 @@
 
 import { normalizeRepoPathForDigest } from './repo-digest.ts'
 
-/** Report statuses that are closed (mirrors webhooks-github-indexer's sweep). */
-export const DONE_REPORT_STATUSES = ['fixed', 'resolved', 'verified', 'dismissed'] as const
-
 /** Per-node list size; the counts cover the rest. */
 export const MAX_ITEMS_PER_NODE = 25
 /** Upper bound for one part's full list ("Show all"). */

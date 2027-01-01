@@ -46,7 +46,7 @@ import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PaneBody, PaneFoot } from '../components/split/PaneBody'
 import { PaneRow } from '../components/split/PaneList'
 import { AllAppsFixes } from '../components/fixes/AllAppsFixes'
-import { FixGroup, needYou } from '../components/fixes/FixGroup'
+import { beingWritten, FixGroup, needYou } from '../components/fixes/FixGroup'
 import { FixPane } from '../components/fixes/FixPane'
 import { PhoneFixRow } from '../components/fixes/PhoneFixRow'
 import { FixRowLine } from '../components/fixes/FixRowLine'
@@ -68,7 +68,7 @@ import { repoCheckGroups } from '../lib/repoCheckGroups'
 
 const SECTIONS = [
   { id: 'needs_you', tone: 'you', title: 'Needs you', words: needYou },
-  { id: 'working', tone: 'fixing', title: 'Working on it', words: () => 'being fixed' },
+  { id: 'working', tone: 'fixing', title: 'Working on it', words: beingWritten },
   { id: 'done', tone: 'shipped', title: FIXED_NAMES.mushiFix30d, words: () => FIXED_NAMES.mushiFix30dWords },
 ] as const
 

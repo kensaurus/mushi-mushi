@@ -16,7 +16,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type * as UseNavCountsModule from '../lib/useNavCounts'
+import type { NeedsSummary } from '../lib/needsYouStore'
 
 const state = vi.hoisted(() => ({
   // The owner's account; a builder test sets false. Both see the same five pages (ADR 0069).
@@ -24,18 +24,11 @@ const state = vi.hoisted(() => ({
   collapsed: false,
   phone: false,
   choices: {} as Record<string, boolean>,
-  sliceCalls: [] as Array<readonly string[] | null | undefined>,
-  // Loaded nav counts for a test that needs badges; null = still loading.
-  counts: null as Record<string, unknown> | null,
+  needs: null as NeedsSummary | null,
+  needsAsked: [] as Array<string | null>,
 }))
 
-vi.mock('../lib/useNavCounts', async (importOriginal) => ({
-  ...(await importOriginal<typeof UseNavCountsModule>()),
-  useNavCounts: (opts: { live?: boolean; slices?: readonly string[] | null } = {}) => {
-    if (opts.live) state.sliceCalls.push(opts.slices)
-    return state.counts ?? { ready: false, slices: {} }
-  },
-}))
+vi.mock('../lib/useMenuNeeds', () => ({ useMenuNeeds: (id: string | null, opts: { off?: boolean }) => { state.needsAsked.push(opts.off ? null : id); return { summary: state.needs, retry: () => {} } } }))
 
 vi.mock('../lib/sidebarPages', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('../lib/sidebarPages')
@@ -111,8 +104,8 @@ beforeEach(() => {
   state.collapsed = false
   state.phone = false
   state.choices = {}
-  state.sliceCalls = []
-  state.counts = null
+  state.needs = null
+  state.needsAsked = []
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -144,9 +137,13 @@ function current(): string[] {
 /** The steps, and Settings, as the menu lists them. */
 const heads = () => [...nav().querySelectorAll<HTMLAnchorElement>('[data-place-row] > a')]
 const stepNow = () => heads().filter((a) => a.getAttribute('aria-current') === 'step').map((a) => a.getAttribute('href'))
-const names = (id: string) => nav().querySelector(`[data-place-row="${id}"] [data-testid="nav-place-names"]`)
 const place = () => nav().querySelector('[data-testid="place-menu"]')?.getAttribute('data-place') ?? null
 const rows = (root: Element = nav()) => [...root.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))
+/** Opens the open step's "More" (ADR 0176). */
+function openMore(): void {
+  const more = nav().querySelector<HTMLButtonElement>('[data-testid="nav-more"][aria-expanded="false"]')
+  if (more) act(() => more.click())
+}
 /** The pages of the step that is open. */
 const openPages = () => rows(nav().querySelector('[id^="nav-place-"]')!)
 
@@ -160,11 +157,14 @@ describe('the menu shows where you are', () => {
     expect(place()).toBe('settings')
   })
 
-  it('names the pages of a closed step, so a page can be found before a press', () => {
+  // ADR 0176: the pages of a closed step are in the search and one press away; only what waits is named, over the menu.
+  it('names a closed step alone beside an open one, and with its pages on Home', () => {
+    renderAt('/fixes')
+    expect(nav().querySelector('[data-place-row="catch"]')!.textContent).toBe('1Catch')
+    act(() => root!.unmount())
+    root = createRoot(container!)
     renderAt('/dashboard')
-    expect(names('catch')!.textContent).toContain('Bugs')
-    expect(names('catch')!.textContent).toContain('Spam')
-    expect(names('settings')!.textContent).toContain('Team')
+    expect(nav().querySelector('[data-place-row="catch"]')!.textContent).toMatch(/^1CatchBugs · \d+\smore$/)
     expect(stepNow()).toEqual([])
   })
 
@@ -173,10 +173,11 @@ describe('the menu shows where you are', () => {
     expect(stepNow()).toEqual(['/sign-offs'])
     expect(place()).toBe('check')
     expect(current()).toEqual(['/checks'])
-    expect(openPages()).toContain('/qa-coverage')
     expect(openPages()).toContain('/security')
+    expect(openPages()).not.toContain('/qa-coverage')
+    act(() => nav().querySelector<HTMLButtonElement>('[data-testid="nav-more"]')!.click())
+    expect(openPages()).toContain('/qa-coverage')
     expect(openPages()).not.toContain('/reports')
-    expect(names('check')).toBeNull()
   })
 
   it('opens the app\'s own views of /health under Improve, and never lights the operators\' row for them', () => {
@@ -352,6 +353,7 @@ describe("the phone's menu", () => {
     expect([...menu.querySelectorAll('button[aria-expanded]')].filter((b) => b.getAttribute('data-testid')?.startsWith('nav-place')).map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'true', 'false', 'false', 'false'])
     expect(menu.querySelector('#nav-place-check a[href="/qa-coverage"][aria-current="page"]')).not.toBeNull()
     act(() => toggle('catch').click())
+    openMore()
     expect(menu.querySelector('#nav-place-catch a[href="/signals"]')).not.toBeNull()
     expect(menu.querySelector('#nav-place-check')).toBeNull()
   })
@@ -363,6 +365,7 @@ describe("the phone's menu", () => {
     const seen: Array<string | null> = rows(menu)
     for (const id of ['catch', 'fix', 'check', 'ship', 'improve', 'settings']) {
       if (toggle(id).getAttribute('aria-expanded') === 'false') act(() => toggle(id).click())
+      openMore()
       seen.push(...rows(menu.querySelector(`#nav-place-${id}`)!))
     }
     for (const p of ['/portfolio', '/rewards', '/lessons', '/security', '/releases', '/ops', '/journeys', '/health?view=upkeep', '/health?view=checks', '/team', '/connect']) expect(seen, p).toContain(p)
@@ -417,6 +420,7 @@ describe('the Operator section (ADR 0148)', () => {
 describe('the open step', () => {
   it('heads the three parts of Improve', () => {
     renderAt('/personas')
+    act(() => nav().querySelector<HTMLButtonElement>('[data-testid="nav-more"]')!.click())
     expect([...nav().querySelectorAll('[data-testid^="nav-child-group-"] > p')].map((p) => p.textContent)).toEqual(['Your screens', 'Your people', 'Your code'])
     expect(nav().querySelector('[data-testid="nav-child-group-improve-people"] a[href="/personas"][aria-current="page"]')).not.toBeNull()
   })
@@ -428,28 +432,54 @@ describe('the open step', () => {
   })
 })
 
-const ZERO_COUNTS = { untriagedBacklog: 0, untriagedAutomated: 0, fixesInFlight: 0, fixesFailed: 0, fixesRetryable: 0, prsOpen: 0, urgentOpenReports: 0, regressedActions: 0, fixesNeedsYou: 0, notificationsUnread: 0, queueFailed: 0, healthIssues: 0, flaggedDevices: 0, feedbackWithReply: 0, judgeDisagreements: 0, projectCount: 0, projectsNeedingAttention: 0, neverIngestedCount: 0, staleKeyCount: 0, memberCount: null, pendingInvites: 0, membersInactiveCount: 0, membersAtSeatCap: false, membersExpiringInvites: 0, superAdminSignups7d: null, superAdminChurn30d: null, slices: {}, ready: true }
+const NEEDS: NeedsSummary = {
+  needs: [
+    { id: 'ci_red', count: 3, words: 'code checks fail', to: '/ci' },
+    { id: 'fixes_need_you', count: 9, words: 'bugs need you', to: '/fixes' },
+  ],
+  unread: false,
+  partial: false,
+  securityOpen: 0,
+}
 
-describe('a closed step says what waits in it', () => {
-  it('says nothing while the counts load', () => {
-    renderAt('/dashboard')
-    expect(nav().querySelector('[data-testid="place-menu"]')!.textContent).not.toMatch(/\d (?:·|$)|!/)
+describe('what needs you stands over the menu, once', () => {
+  it('on every page, before Home, and no page carries a number of its own', () => {
+    state.needs = NEEDS
+    for (const at of ['/credits', '/reports', '/dashboard']) {
+      renderAt(at)
+      const box = nav().querySelector('[data-testid="menu-needs"]')!
+      expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['First: 3 code checks fail', '9 bugs need you'])
+      expect(box.compareDocumentPosition(nav().querySelector('[data-testid="place-menu"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // The step numbers, and how many more pages a step has, are the only digits of the menu itself.
+      expect(nav().querySelector('[data-testid="place-menu"]')!.textContent!.replace(/More: \d+ pages/, '').replace(/· \d+\smore/g, '').replace(/[1-5](?=Catch|Fix|Check|Ship|Improve)/g, '')).not.toMatch(/\d/)
+      act(() => root!.unmount())
+      root = createRoot(container!)
+    }
+    expect(new Set(state.needsAsked)).toEqual(new Set(['p1']))
   })
 
-  it('puts the count beside the page it counts, first in its step, and leaves an unread one out', () => {
-    state.counts = { ...ZERO_COUNTS, fixesNeedsYou: 9, flaggedDevices: 3 }
-    renderAt('/dashboard')
-    expect(names('fix')!.textContent).toMatch(/^Fixes 9 \(9 bugs need you\) · /)
-    expect(names('catch')!.textContent).toMatch(/^Spam 3 \(3 flagged devices[^)]*\) · /)
-    // Nobody read the count of Changes to read yet.
-    expect(names('check')!.textContent).not.toMatch(/\d/)
+  it('leaves "More" shut for a page that needs you: the box opens that page', () => {
+    state.needs = { ...NEEDS, needs: [{ id: 'replies', count: 1, words: 'answer to send', to: '/notifications?view=waiting#first' }] }
+    renderAt('/reports')
+    expect(openPages()).toEqual(['/reports'])
+    expect(nav().querySelector('[data-testid="menu-needs"] a')!.getAttribute('href')).toBe('/notifications?view=waiting#first')
   })
 
-  it('marks a page with a long list, without a number nobody would act on', () => {
-    state.counts = { ...ZERO_COUNTS, untriagedBacklog: 200, flaggedDevices: 3 }
-    renderAt('/credits')
-    expect(names('catch')!.textContent).toMatch(/^! Bugs \(200 untriaged reports\) · /)
-    expect(names('catch')!.textContent).toContain('Spam 3')
+  it('at the top of the phone\'s menu', () => {
+    state.phone = true
+    state.needs = NEEDS
+    renderAt('/reports')
+    act(() => container!.querySelector<HTMLButtonElement>('[data-phone-bar] [aria-label="Open navigation menu"]')!.click())
+    expect(nav().querySelector('[data-testid="menu-needs"] li')!.textContent).toBe('First: 3 code checks fail')
+  })
+
+  it('as one number in the icon rail, on Home, said in words', () => {
+    state.collapsed = true
+    state.needs = NEEDS
+    renderAt('/reports')
+    expect(nav().querySelector('[data-testid="menu-needs"]')).toBeNull()
+    expect([...nav().querySelectorAll('.nav-rail-badge')].map((b) => b.textContent)).toEqual(['2'])
+    expect(nav().querySelector('a[href="/dashboard"]')!.textContent).toContain('2 things need you.')
   })
 })
 

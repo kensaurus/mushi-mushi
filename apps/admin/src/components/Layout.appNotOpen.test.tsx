@@ -3,40 +3,18 @@
  */
 
 /**
- * FILE: apps/admin/src/components/Layout.navSlices.test.tsx
- * PURPOSE: Pin which nav-meta slices Layout asks `useNavCounts` for.
- *          The strip and the menu ask only for the first pages' badges (the
- *          same for the owner, ADR 0069); sub-pages and the Operator
- *          section read the base counts (ADR 0148). The open page adds nothing when it is not
- *          in the sidebar — that union existed for `layoutHeroFromStats`,
- *          which has no caller.
+ * FILE: apps/admin/src/components/Layout.appNotOpen.test.tsx
+ * PURPOSE: An app this person can't open: the frame says so in place of the page, and asks nothing about it.
  */
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { navSlicesForPaths } from '../lib/navBadges'
-import { BUILDER_CORE_NAV_PATHS } from '../lib/navRegistry'
 
-/** What the menu shows a number for. */
-const SLICES = ['dashboard', 'fixes', 'releases', 'settings']
+const state = vi.hoisted(() => ({ isOperator: true, needs: null, needsAsked: [] as Array<string | null> }))
 
-const state = vi.hoisted(() => ({
-  // The owner's account; a builder test sets false. Both get the same sidebar (ADR 0069).
-  isOperator: true,
-  sliceCalls: [] as Array<readonly string[] | null | undefined>,
-}))
-
-vi.mock('../lib/useNavCounts', () => ({
-  useNavCounts: (opts: { live?: boolean; slices?: readonly string[] | null } = {}) => {
-    if (opts.live) state.sliceCalls.push(opts.slices)
-    return { ready: false, slices: {} }
-  },
-  toneForBacklog: () => 'warn',
-}))
-
-
+vi.mock('../lib/useMenuNeeds', () => ({ useMenuNeeds: (id: string | null, opts: { off?: boolean }) => { state.needsAsked.push(opts.off ? null : id); return { summary: state.needs, retry: () => {} } } }))
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({ user: { id: 'u1', email: 'owner@example.com' }, signOut: async () => {} }),
 }))
@@ -61,7 +39,6 @@ vi.mock('./WhatsNew', () => ({
   WhatsNewModal: () => null,
 }))
 
-const Null = () => null
 vi.mock('./OrgSwitcher', () => ({ OrgSwitcher: () => null }))
 vi.mock('./NextStep', () => ({ NextStep: () => null }))
 vi.mock('./ChromeBreadcrumb', () => ({ ChromeBreadcrumb: () => null }))
@@ -84,8 +61,7 @@ let root: Root | null = null
 let container: HTMLDivElement | null = null
 
 beforeEach(() => {
-  state.isOperator = true
-  state.sliceCalls = []
+  state.needsAsked = []
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -97,56 +73,6 @@ afterEach(() => {
   container?.remove()
   root = null
   container = null
-})
-
-function renderAt(pathname: string): void {
-  act(() => {
-    root!.render(
-      createElement(MemoryRouter, { initialEntries: [pathname] }, createElement(Layout, null, createElement(Null))),
-    )
-  })
-}
-
-function expectSlices(expected: readonly string[]): void {
-  expect(state.sliceCalls.length).toBeGreaterThan(0)
-  for (const slices of state.sliceCalls) {
-    expect(slices).toEqual(expected)
-  }
-}
-
-describe('Layout nav-meta slices', () => {
-  it('asks only for the sidebar badges, not the open page', () => {
-    renderAt('/ops')
-    const expected = navSlicesForPaths(BUILDER_CORE_NAV_PATHS)
-    expectSlices(expected)
-    // The strip's Ship step reads the releases slice (ADR 0166).
-    expect(expected).toEqual(SLICES)
-  })
-
-  it('does not add /billing or /health when those pages are not in the sidebar', () => {
-    renderAt('/billing')
-    expectSlices(navSlicesForPaths(BUILDER_CORE_NAV_PATHS))
-    expect(state.sliceCalls.at(-1)).not.toContain('billing')
-
-    state.sliceCalls = []
-    renderAt('/health')
-    expectSlices(navSlicesForPaths(BUILDER_CORE_NAV_PATHS))
-    expect(state.sliceCalls.at(-1)).not.toContain('health')
-  })
-
-  it('asks a builder only for the badges of the short sidebar (audit 2026-11-11)', () => {
-    state.isOperator = false
-    renderAt('/reports')
-    expectSlices(navSlicesForPaths(BUILDER_CORE_NAV_PATHS))
-    expect(state.sliceCalls.at(-1)).toEqual(SLICES)
-  })
-
-  it('adds no slice for the Operator section (ADR 0148), so an operator reads what a builder reads', () => {
-    renderAt('/queue')
-    expect(container!.querySelector('#nav-section-operator a[href="/queue"]')).not.toBeNull()
-    expectSlices(navSlicesForPaths(BUILDER_CORE_NAV_PATHS))
-    expect(state.sliceCalls.at(-1)).toEqual(SLICES)
-  })
 })
 
 describe('Layout with an app that can\'t be opened', () => {
@@ -162,6 +88,8 @@ describe('Layout with an app that can\'t be opened', () => {
     expect(container!.querySelector('main [data-testid="app-not-open"]')).not.toBeNull()
     expect(container!.textContent).not.toContain('Report an issue')
     expect(container!.querySelector('[data-testid="menu-ask-mushi"]')).toBeNull()
+    expect(container!.querySelector('[data-testid="menu-needs"]')).toBeNull()
+    expect(state.needsAsked.at(-1)).toBeNull()
     act(() => markOpenable(id))
     expect(container!.querySelector('[data-testid="menu-ask-mushi"]')).not.toBeNull()
   })

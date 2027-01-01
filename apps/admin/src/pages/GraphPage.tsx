@@ -54,7 +54,6 @@ export function GraphPage() {
     title: copy?.title ?? 'Same bug, many reports',
     summary: !groupsQuery.data ? undefined : `${groups.length} ${groups.length === 1 ? 'problem' : 'problems'}, ${open} still open`,
     filters: { view },
-    criticalCount: 0,
     actions: [{ id: 'graph-refresh', label: 'Refresh', hint: 'Read the groups again', run: reload }],
   })
 

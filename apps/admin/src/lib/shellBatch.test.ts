@@ -68,6 +68,15 @@ describe('shell batch', () => {
     expect(got.map((r) => r.data)).toEqual([{ batched: '/v1/org' }, { batched: '/v1/admin/projects' }, { batched: '/v1/admin/setup' }])
   })
 
+  it('what "Needs you" in the menu reads goes with the shell, Home\'s full answer does not', async () => {
+    stubFetch((asked) => new Response(asked.map((p) => line(p, { batched: p })).join('')))
+    const { apiFetch } = await load()
+    const app = '/v1/admin/projects/00000000-0000-4000-8000-000000000001'
+    await Promise.all([`${app}/home?view=needs`, `${app}/security-line`, `${app}/held-fixes?view=counts`, `${app}/home`].map((p) => apiFetch(p)))
+    expect(shellCalls()).toBe(1)
+    expect(calls.filter((u) => !u.startsWith(SHELL))).toEqual([`https://api.test${app}/home`])
+  })
+
   it('a slow read never holds the others back, also when a line arrives in two pieces', async () => {
     let out!: ReadableStreamDefaultController<Uint8Array>
     stubFetch(() => new Response(new ReadableStream<Uint8Array>({ start: (c) => { out = c } })))
@@ -127,5 +136,10 @@ describe('shell batch', () => {
     const server = table('../../../../packages/server/supabase/functions/api/routes/workspace-nav-meta.ts')
     expect(server).toBeTruthy()
     expect(table('./shellBatch.ts')).toBe(server)
+    const line = (name: string, file: string) => new RegExp(`const ${name} = .*`).exec(readFileSync(resolve(__dirname, file), 'utf8'))?.[0].split(' = ')[1]
+    for (const [mine, theirs] of [['APP_SHELL_READ', 'APP_SHELL_READ'], ['MAX_READS', 'SHELL_MAX_READS']] as const) {
+      expect(line(mine, './shellBatch.ts'), mine).toBeTruthy()
+      expect(line(mine, './shellBatch.ts'), mine).toBe(line(theirs, '../../../../packages/server/supabase/functions/api/routes/workspace-nav-meta.ts'))
+    }
   })
 })

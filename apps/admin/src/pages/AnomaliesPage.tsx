@@ -179,7 +179,6 @@ export function AnomaliesPage() {
       : stats.metricPointCount === 0
         ? 'No metric data yet'
         : `${stats.openAnomalies} open · ${stats.distinctMetrics} metrics`,
-    criticalCount: stats.releaseRegressionOpen + stats.highScoreOpen,
   })
 
   const confirm = useCallback(async (id: string) => {

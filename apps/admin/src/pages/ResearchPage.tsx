@@ -105,7 +105,6 @@ export function ResearchPage() {
       : !stats.firecrawlReady
         ? 'It needs a Firecrawl key before it can look anything up'
         : `${stats.sessions} look-up${stats.sessions === 1 ? '' : 's'}, ${stats.attached} added to a bug`,
-    criticalCount: stats.unattachedSnippets,
   })
 
   const runSearch = useCallback(async (q: string) => {

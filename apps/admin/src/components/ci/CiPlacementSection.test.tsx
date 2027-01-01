@@ -114,7 +114,11 @@ describe('CiPlacementSection', () => {
     state.apiFetch.mockImplementation(async (path: string) => (path.endsWith('/preview') ? { ok: true, data: previewFixture() } : { ok: true, data: { id: 'r9' } }))
     await render()
     const card = q('ci-placement-repo-kensaurus/yen-yen')
+    // A grey Preview says what it waits for.
+    expect(button('Preview', card)!.disabled).toBe(true)
+    expect(card.textContent).toContain('Pick a runner first')
     await click(radio('Self-hosted: kensaurus-local', card))
+    expect(card.textContent).not.toContain('Pick a runner first')
     await click(button('Preview', card))
     const [path, init] = state.apiFetch.mock.calls[0]!
     expect(path).toBe('/v1/admin/ci/placement/preview')

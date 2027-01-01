@@ -14,7 +14,7 @@
 import { Link } from 'react-router-dom'
 import { RelativeTime, Section } from '../ui'
 import { ReleaseStations, ReleaseTrainLine } from '../release/ReleaseStations'
-import { SEVERITIES, SEVERITY_LABEL, appVersionLabel, liveDeployLabel, openBugsOf, updatesText, type HomeRelease, type HomeSection, type LiveDeploy, type SeenInApp, type SeverityKey } from '../../lib/projectHome'
+import { SEVERITIES, SEVERITY_LABEL, appVersionLabel, liveDeployLabel, UPDATES_HREF, openBugsOf, updatesText, type HomeRelease, type HomeSection, type LiveDeploy, type SeenInApp, type SeverityKey } from '../../lib/projectHome'
 import { severityLook } from '../../lib/severityTraffic'
 import { SeverityMark } from '../signal/SeverityMark'
 import { HomeSectionBody } from './HomeSectionBody'
@@ -149,8 +149,11 @@ function WaitingBar({ waiting: all, error }: { waiting: HomeRelease['waiting']; 
     <div data-testid="home-release-waiting">
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
         <Link to="/reports?status=open" className="text-xs font-medium text-fg hover:underline tap max-sm:inline-block max-sm:py-2.5">
-          {waiting.total} open {waiting.total === 1 ? 'bug' : 'bugs'}{waiting.updates ? ` and ${updatesText(waiting.updates)}` : ''}
+          {waiting.total} open {waiting.total === 1 ? 'bug' : 'bugs'}
         </Link>
+        {waiting.updates ? (
+          <Link to={UPDATES_HREF} className="text-xs text-fg hover:underline tap max-sm:inline-block max-sm:py-2.5">{updatesText(waiting.updates)}</Link>
+        ) : null}
       </div>
       <div className="flex h-3 w-full overflow-hidden border border-sev-line" role="img" aria-label={parts.map((s) => `${SEVERITY_LABEL[s]} ${waiting.counts[s]}`).join(', ') || 'None waiting'}>
         {parts.map((s) => (

@@ -26,13 +26,11 @@ vi.mock('../../supabase/functions/_shared/sdk-diagnostics.ts', async (importOrig
 
 let digest: typeof import('../../supabase/functions/_shared/operator-digest.ts')
 let routes: typeof import('../../supabase/functions/api/routes/digest.ts')
-let shared: typeof import('../../supabase/functions/api/shared.ts')
 
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => process.env[k] } }
   digest = await import('../../supabase/functions/_shared/operator-digest.ts')
   routes = await import('../../supabase/functions/api/routes/digest.ts')
-  shared = await import('../../supabase/functions/api/shared.ts')
 })
 
 const ORG = '0000000a-0000-4000-8000-000000000000'
@@ -81,8 +79,9 @@ describe('composeDigest', () => {
     expect(digest.spendJumped({ last24hUsd: 5, avgPrior7dUsd: 2 })).toBe(true)
   })
 
-  it('keeps the digest open-status list equal to the api one', () => {
-    expect([...digest.DIGEST_OPEN_STATUSES]).toEqual([...shared.OPEN_REPORT_STATUSES])
+  it('names the library updates beside the open bugs, as Home does, and never adds them', () => {
+    expect(digest.openText({ openReports: 3, libraryUpdates: 8 })).toBe('3 open, 8 library updates')
+    expect(digest.openText({ openReports: 3, openFromPeople: 1, openAutomated: 2, libraryUpdates: 1 })).toBe('1 open from people, 2 automated, 1 library update')
   })
 })
 
@@ -174,7 +173,7 @@ function seed(): FakeDb {
       { organization_id: ORG, user_id: 'member', role: 'member' },
     ],
     project_members: [],
-    reports: [{ project_id: P1, status: 'new', created_at: '2026-10-02T08:00:00Z' }],
+    reports: [{ project_id: P1, lane: 'bug', status: 'new', created_at: '2026-10-02T08:00:00Z' }],
   } as never)
 }
 
@@ -255,7 +254,7 @@ describe('collectDigest past the server row cap', () => {
     const db = makeFakeDb({
       organizations: [{ id: ORG, name: 'A' }],
       projects: [{ id: P1, name: 'glot.it', organization_id: ORG }],
-      reports: Array.from({ length: 2_500 }, (_, i) => ({ id: `r${String(i).padStart(5, '0')}`, project_id: P1, status: 'new', created_at: '2026-10-02T08:00:00Z' })),
+      reports: Array.from({ length: 2_500 }, (_, i) => ({ id: `r${String(i).padStart(5, '0')}`, project_id: P1, lane: 'bug', status: 'new', created_at: '2026-10-02T08:00:00Z' })),
       llm_invocations: Array.from({ length: 1_500 }, (_, i) => ({ id: `c${String(i).padStart(5, '0')}`, project_id: P1, cost_usd: 0.01, created_at: '2026-10-02T08:00:00Z' })),
       releases: [
         ...Array.from({ length: 1_100 }, (_, i) => ({ id: `old${String(i).padStart(5, '0')}`, project_id: P1, status: 'published', published_at: OLD, created_at: OLD })),
@@ -266,6 +265,22 @@ describe('collectDigest past the server row cap', () => {
     const data = await digest.collectDigest(db as never, ORG, NOW)
     expect(data.truncated).toEqual([])
     expect(data.projects[0]).toMatchObject({ newReports24h: 2_500, openReports: 2_500, draftReleases: 1, publishedReleases24h: 0, spend: { last24hUsd: 15 } })
+  })
+
+  it('counts the open bugs as Home does: no signal, no test report, and the library updates apart (2027-01-01)', async () => {
+    const row = (id: string, p: Record<string, unknown>) => ({ id, project_id: P1, lane: 'bug', status: 'classified', created_at: OLD, ...p })
+    const db = makeFakeDb({
+      organizations: [{ id: ORG, name: 'A' }],
+      projects: [{ id: P1, name: 'glot.it', organization_id: ORG }],
+      reports: [
+        row('a', {}), row('b', { source: 'code_audit' }),
+        row('c', { source: 'security_advisory' }), row('d', { source: 'library_modernizer' }),
+        row('e', { lane: 'signal' }), row('f', { custom_metadata: { source: 'admin_test_report' } }), row('g', { status: 'fixing' }),
+      ],
+      llm_invocations: [], releases: [], gate_runs: [], gate_findings: [],
+    } as never)
+    const data = await digest.collectDigest(db as never, ORG, NOW)
+    expect(data.projects[0]).toMatchObject({ openReports: 2, openFromPeople: 1, openAutomated: 1, libraryUpdates: 2 })
   })
 
   it('an app whose latest hole check is older than 30 days is still checked, not "not checked yet"', async () => {

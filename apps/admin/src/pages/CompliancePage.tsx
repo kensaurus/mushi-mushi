@@ -624,12 +624,6 @@ export function CompliancePage() {
         effectiveFilter === 'warn'
       : false
 
-  const criticalCount =
-    (stats.soc2Entitlement ? 0 : 1) +
-    stats.controlsFail +
-    stats.overdueDsars +
-    (stats.evidenceNeverGenerated && stats.soc2Entitlement ? 1 : 0)
-
   usePublishPageContext({
     route: '/compliance',
     title: `${activeTabMeta.label} · Compliance`,
@@ -639,7 +633,6 @@ export function CompliancePage() {
       status: filter !== 'all' ? filter : undefined,
       project_id: activeProjectId ?? undefined,
     },
-    criticalCount,
   })
 
   const tabOptions = useMemo(

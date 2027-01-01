@@ -69,6 +69,7 @@ export function noteUserInput(): void {
   }
 }
 
+/** @internal exported for the tests */
 export function getIdleState(): IdleState {
   return state
 }

@@ -62,7 +62,7 @@ import type { Variables } from '../types.ts'
 import { composeRecipe, type ComposeDeps } from './recipe-compose.ts'
 import { loadLatestRunsByApp, newestPerApp, startRecipePageReads, type AppGateRun } from './recipe-page-reads.ts'
 import { defaultRecipeDeps } from './recipe.ts'
-import { isLibraryUpdate, openBugsQuery } from '../../_shared/open-bugs.ts'
+import { isLibraryUpdate, openBugsAndUpdatesQuery } from '../../_shared/open-bugs.ts'
 import { isLiveObservation } from '../../_shared/live-observation.ts'
 import { cappedSeverity, evidenceTier } from '../../_shared/finding-evidence.ts'
 
@@ -388,9 +388,9 @@ async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): 
   type ReportRow = { project_id: string; source: string | null; severity: string | null }
   const read = await readAllPages<ReportRow>(
     // THE open bugs (open-bugs.ts), the rows Home and the Bugs badge count:
-    // not machine guesses, test reports or the sample bug.
+    // not machine guesses, test reports or the sample bug. The updates come with them, counted apart.
     (from, to, count) =>
-      openBugsQuery<{ order: (c: string, o: { ascending: boolean }) => { range: (f: number, t: number) => PromiseLike<{ data: ReportRow[] | null; error: { message: string } | null; count?: number | null }> } }>(
+      openBugsAndUpdatesQuery<{ order: (c: string, o: { ascending: boolean }) => { range: (f: number, t: number) => PromiseLike<{ data: ReportRow[] | null; error: { message: string } | null; count?: number | null }> } }>(
         db as never,
         projectIds,
         { columns: 'id, project_id, source, severity', rowCount: count },

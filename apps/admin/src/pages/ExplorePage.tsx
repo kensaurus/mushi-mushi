@@ -361,7 +361,6 @@ export function ExplorePage() {
     title: 'Code map',
     summary: statsData ? `${codeFilesCount(stats).value} files of your code read` : undefined,
     filters: { tab: activeTab, density },
-    criticalCount: stats.topPriority === 'error' ? 1 : 0,
     questions: [
       'How does auth work in this repo?',
       'Which files would break if I changed the API layer?',
