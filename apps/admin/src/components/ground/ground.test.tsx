@@ -17,6 +17,8 @@ import { BugGround } from './BugGround'
 import { resetGroundEntrance } from './GroundBand'
 import { HomeGround } from './HomeGround'
 
+vi.mock('../fixes/FixStartLine', () => ({ FixStartLine: ({ projectId }: { projectId: string }) => <span>What starts a fix in {projectId}</span> }))
+
 const station = (id: HomeRelease['stations'][number]['id'], count: number, stuck = 0) => ({ id, label: id, count, stuck, failed: 0, reverts: 0 })
 const release = (over: Partial<HomeRelease> = {}): HomeRelease => ({
   stations: [station('waiting', 57), station('fix', 5, 1), station('ci', 2), station('train', 2), station('merged', 4), station('deployed', 9)],
@@ -95,6 +97,16 @@ describe('HomeGround', () => {
     const drawn = (n: number) => Math.ceil(n / unit)
     expect(bugs()).toBe([8, 16, 22, 11, 5].reduce((n, c) => n + drawn(c), 0))
     expect(standing()).toBe(drawn(11) + drawn(9))
+  })
+
+  // REGRESSION (2027-01-01): "0 being fixed" beside open bugs did not say that a fix waits for somebody to press Fix.
+  it('says what starts a fix when bugs are open and none is being fixed', () => {
+    home(release({ fixing: 0 }))
+    expect(text('ground-fixing')).toContain('What starts a fix in p1')
+    home(release({ fixing: 2 }))
+    expect(text('ground-fixing')).not.toContain('What starts a fix')
+    home(release({ fixing: 0, waiting: { counts: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }, total: 0 } }))
+    expect(text('ground-fixing')).not.toContain('What starts a fix')
   })
 
   it.each([undefined, null])('says a count nobody has in words, and draws nothing for it (%s)', (fixing) => {

@@ -21,6 +21,7 @@ import type { PromiseHealthData } from '../../lib/promiseHealth'
 import { releaseProgress } from '../../lib/releaseStations'
 import { severityLook } from '../../lib/severityTraffic'
 import { stuckViewHref } from '../../lib/stuckView'
+import { FixStartLine } from '../fixes/FixStartLine'
 import { GroundBand, GroundNumber, GroundSay } from './GroundBand'
 import { SeverityMark } from '../signal/SeverityMark'
 import { Bug, Flag, Tree } from './marks'
@@ -147,7 +148,7 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
               </>
             ) : null}
             {/* Newcomers looked for "stop the robot" in Settings: the switch stands on Fixes (2026-12-27). */}
-            {!c.fixing ? null : <Link to="/fixes" className="flex min-h-6 items-center underline underline-offset-2">{canPause ? 'Watch or pause fixes' : 'Watch them on Fixes'}</Link>}
+            {c.fixing === 0 && c.open?.total ? <FixStartLine projectId={projectId} /> : !c.fixing ? null : <Link to="/fixes" className="flex min-h-6 items-center underline underline-offset-2">{canPause ? 'Watch or pause fixes' : 'Watch them on Fixes'}</Link>}
           </GroundNumber>
           <GroundNumber n={c.live} label={c.days ? `live in ${c.days} days` : 'live'} unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=fixed" title={`${DONE_STATUS_HINT.fixed} Opens every live bug, older ones too.`} testId="ground-live">
             {/* Fixes counts the merged ones and the confirmed ones with these: 34 here, 39 there. */}

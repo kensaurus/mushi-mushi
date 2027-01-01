@@ -299,6 +299,18 @@ describe('the line when nothing is stopped or held', () => {
     expect(line()).not.toContain('not paused')
   })
 
+  // While something is paused, pressing Fix starts nothing.
+  it('says what starts a fix only while nothing is paused', async () => {
+    const answers = (over: object) => state.apiFetch.mockImplementation(async (path: string) => (path.endsWith('/autofix') ? { ok: true, data: { autofix_mode: 'on_request', can_toggle: true } } : read(over)))
+    answers({})
+    await render({ stops: null, quiet: true, projectId: PID })
+    expect(line()).toContain('Fixes are not paused' + 'A fix starts when you press Fix. Change')
+    answers({ switches: { project: { ...OFF, dispatch: true, fix: true, merge: true }, platform: OFF } })
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(line()).toContain('All fixes are paused')
+    expect(line()).not.toContain('press Fix')
+  })
+
   // Newcomer test, 2026-12-28: a member read "Fixes are not paused" and looked for the switch.
   it.each([
     ['nothing is paused', {}, 'Fixes are not paused' + 'An owner or admin can pause them.'],

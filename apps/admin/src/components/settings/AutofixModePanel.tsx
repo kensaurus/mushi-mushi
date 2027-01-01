@@ -21,7 +21,7 @@ import { useActiveProjectId } from '../ProjectSwitcher'
 import { ErrorAlert, SegmentedControl } from '../ui'
 import { PanelSkeleton } from '../skeletons/PanelSkeleton'
 import { SettingsList, SettingsRow, SettingValue } from './SettingsRow'
-import { AUTOFIX_MODE_OPTIONS, autofixModeHelp, isAutofixMode, type AutofixMode } from './autofixMode'
+import { AUTOFIX_MODE_OPTIONS, autofixModeHelp, isAutofixMode, whoMergesWords, type AutofixMode } from './autofixMode'
 import { CursorTurns } from './CursorTurns'
 import { FixAgentChoice } from './FixAgentChoice'
 import { Details } from '../ui/Details'
@@ -30,6 +30,8 @@ import { FixRoleModels } from './FixRoleModels'
 interface AutofixState {
   autofix_enabled: boolean
   autofix_mode?: string
+  /** "Decide for me" (Fixes, Pull requests); absent on an older server. */
+  auto_decide?: boolean
   can_toggle?: boolean
   /** ADR 0134: the kinds of report "confident" fixes on its own, in words. Absent on an older server. */
   certified_kinds?: string[]
@@ -47,6 +49,7 @@ export function AutofixModePanel() {
   // selected, the row says so, and a click on any position saves it.
   const [chosen, setChosen] = useState(false)
   const [canChange, setCanChange] = useState(false)
+  const [autoDecide, setAutoDecide] = useState<boolean | undefined>()
   const [saving, setSaving] = useState(false)
   const [readError, setReadError] = useState<string | null>(null)
   const [certifiedKinds, setCertifiedKinds] = useState<string[] | null>(null)
@@ -66,6 +69,7 @@ export function AutofixModePanel() {
     setMode(isAutofixMode(m) ? m : res.data.autofix_enabled ? 'on_request' : 'diagnose_only')
     setChosen(isAutofixMode(m))
     setCanChange(res.data.can_toggle === true)
+    setAutoDecide(res.data.auto_decide)
     setCertifiedKinds(Array.isArray(res.data.certified_kinds) ? res.data.certified_kinds.filter((k) => typeof k === 'string') : null)
     setMinApps(typeof res.data.certified_min_apps === 'number' ? res.data.certified_min_apps : null)
   }, [projectId])
@@ -106,8 +110,10 @@ export function AutofixModePanel() {
 
   // A member and a viewer read who may change it once, over the whole tab (AdminOnlyLine, ReadOnlyLine).
   const asks = canChange || !mayManageActiveOrg(projectRole) ? null : 'Only a project owner or admin can change this.'
+  const whoMerges = whoMergesWords(autoDecide)
   return (
-    <SettingsList id="autofix-mode" title="Fixes" description="Nothing merges without you, in any setting.">
+    // In view, not behind the (i): whether a fix can merge without them is what a person checks here.
+    <SettingsList id="autofix-mode" title="Fixes" description={whoMerges ? <span>{whoMerges}</span> : null}>
       <SettingsRow
         title="What Mushi Mushi does with a bug"
         purpose={chosen ? autofixModeHelp(mode) : 'Not chosen yet.'}
