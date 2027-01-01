@@ -51,6 +51,7 @@ const OTHER_READS: Readonly<Record<string, readonly [number, string]>> = {
   'api/routes/pipeline.ts': [1, 'the work in the pipeline: a library update waits for a fix there like a bug does'],
   'api/routes/dashboard.ts': [4, 'urgent and 14-day counts of the older dashboard and inbox, and a list of ten reports'],
   '_shared/pipeline-view.ts': [1, 'the order of the steps of a report'],
+  'mcp/report-shapes.ts': [1, 'whether one bug an agent opened still waits for work: no number'],
   '_shared/report-status.ts': [1, 'the statuses a report may have'],
   '_shared/read-in-code.ts': [1, 'the bugs whose code is read, updates among them'],
   '_shared/modernizer-known.ts': [1, 'whether a library update has its report already'],

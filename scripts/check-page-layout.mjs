@@ -41,7 +41,8 @@
  *   C12  at 1440 and at 390, no (i) stands alone on a line: it explains the label it stands beside.
  *        `loneHints` in ./page-layout/hints.mjs, with its own self-test (2026-12-24).
  *   C13  at 390 and at 360 the page has the phone's frame (ADR 0158): sections touch the screen's edges, words
- *        and marks start 16 px from them, and the content starts at most 58 px down, 102 with views. Tables,
+ *        and marks start 16 px from them, and the content starts at most 58 px down, 102 with views, and
+ *        under the two rows of a bug's way where a page has them (ADR 0176). Tables,
  *        code, charts, pictures and controls may have a box. Its views stay in sight, with nothing over
  *        them, all the way down (2026-12-25: three bars slid over them). `phoneFrame` in ./page-layout/phone.mjs, with
  *        its own self-test. PHONE_KNOWN names each exception with its reason.

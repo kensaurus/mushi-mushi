@@ -5,7 +5,8 @@ Status: Accepted 2027-01-01 by Kenji, on a drawing of the menu, Bugs and What we
 Date: 2027-01-01
 Serves promise: N4 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
 Amends: ADR [0168](0168-one-piece-of-ground.md) (the order of Home's list, and what the menu says under a closed step) and
-ADR [0166](0166-the-menu-follows-a-bug-and-every-page-says-what-it-is-for.md) ("Right now" in the note)
+ADR [0166](0166-the-menu-follows-a-bug-and-every-page-says-what-it-is-for.md) ("Right now" in the note). ADR 0158 keeps its frame,
+with room for one more line
 
 ## Why
 
@@ -87,7 +88,9 @@ yellow means urgent or first; and that the steps of a bug (received, sorted, fix
 
 - A page under "More" is one press further away, unless it needs you or you are on it.
 - Every page but Home asks for the list once a minute at most. That answer also reads the 30 days of shipped fixes.
-- On a phone the line takes two rows over the page.
+- On a phone the line takes two rows (75 px) over the page, on top of the 102 px of ADR
+  [0158](0158-on-a-phone-the-console-is-edge-to-edge.md). Kenji's drawing allowed two rows. Rule C13 measures them apart: a third row, or anything else
+  above the page, still fails.
 - A closed step no longer names its pages, so "Alarms" is to be read only while Ship is open.
 - Fixes still calls its parts differently from the line over them: a fix that waits for you is also being fixed.
 - The line counts bugs of one app. While a page shows all apps, it starts with that app's name.

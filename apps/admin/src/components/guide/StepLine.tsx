@@ -40,7 +40,7 @@ export function StepLine({ way, appName = null }: {
               <Link to={href} aria-current={here === id ? 'step' : undefined} title={n !== null && way.days ? title?.(way.days) : undefined} className="step-line-link">
                 <span aria-hidden="true" className="step-line-dot" />
                 <span>
-                  {n === null ? null : <b className="tabular-nums">{n}</b>} {words(n)}{n === null ? ': not counted' : null}
+                  {n === null ? null : <b className="tabular-nums">{n}</b>} {words(n)}{id === 'live' ? <span className="max-sm:sr-only"> yet</span> : null}{n === null ? ': not counted' : null}
                   {id === 'confirmed' && n !== null && way.days ? <span>, <span className="max-sm:sr-only">last </span>{way.days} days</span> : null}
                 </span>
               </Link>
