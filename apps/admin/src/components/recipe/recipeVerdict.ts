@@ -65,6 +65,16 @@ export function findingsInAll(n: number): string {
   return n > 0 ? `${plural(n, 'finding')} in all` : ''
 }
 
+/**
+ * Beside the risk checks' heading when its count is not the lead's: the list also holds suspected
+ * ones, so "3 risk checks need you" stood over "Risk checks to look at 4" (console walk, 2027-01-01).
+ */
+export function riskSplit(problems: readonly VerdictDetector[]): string {
+  const suspected = problems.filter(onlySuspected).length
+  const need = problems.length - suspected
+  return suspected > 0 && need > 0 ? `${need} ${need === 1 ? 'needs' : 'need'} you, ${suspected} suspected` : ''
+}
+
 /** Three names, then how many more: the list below names them all. */
 function someOf(names: readonly string[]): string {
   return names.length <= 4 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more parts`
