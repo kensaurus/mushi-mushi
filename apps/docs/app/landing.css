@@ -1095,6 +1095,8 @@ main h2:has(+ .landing-real-diagnosis) {
 }
 
 .landing-install-row .landing-install-box {
+  /* The hero button jumps here: the lead line above the box stays in view under the fixed menu. */
+  scroll-margin-top: 7rem;
   max-width: none;
   margin-top: 0;
   overflow: visible;
