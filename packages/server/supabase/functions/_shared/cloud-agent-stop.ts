@@ -12,6 +12,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resolveCursorApiKey, resolveCursorApiKeyWithSource, resolveVaultRef } from './cursor-keys.ts'
 import { cancelCursorRun, CursorApiError, getCursorAgent } from './cursor-cloud.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { markRouterRunFinished } from './model-router-run.ts'
 
 const slog = log.child('cloud-agent-stop')
@@ -109,7 +110,7 @@ export async function cancelCloudAgentAttempt(
       }
     } catch (err) {
       // 409 run_not_cancellable (already finished) is the common case.
-      slog.info('Cursor run cancel skipped', { attemptId: input.attemptId, err: String(err).slice(0, 200) })
+      slog.info('Cursor run cancel skipped', { attemptId: input.attemptId, err: errorForLog(err) })
     }
   }
   if (input.kind === 'cursor_cloud') {
@@ -126,7 +127,7 @@ export async function cancelCloudAgentAttempt(
         }
       }
     } catch (err) {
-      slog.info('Cursor plan run cancel skipped', { attemptId: input.attemptId, err: String(err).slice(0, 200) })
+      slog.info('Cursor plan run cancel skipped', { attemptId: input.attemptId, err: errorForLog(err) })
     }
   }
   await db
@@ -167,7 +168,7 @@ export async function stopCursorAgentLatestRun(
     return 'stopped'
   } catch (err) {
     if (err instanceof CursorApiError && err.status === 409) return 'already_finished'
-    slog.warn('Cursor agent stop failed', { agentId, err: String(err).slice(0, 200) })
+    slog.warn('Cursor agent stop failed', { agentId, err: errorForLog(err) })
     return 'failed'
   }
 }

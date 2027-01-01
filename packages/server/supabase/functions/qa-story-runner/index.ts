@@ -49,6 +49,7 @@ import { cleanText } from '../_shared/clean-text.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { isTransientDbConnectionError } from '../_shared/error-codes.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -216,7 +217,7 @@ async function resolveStoryApiKey(
     })
   } catch (err) {
     rlog.warn('byok_resolution_error — continuing without key', {
-      err: String(err),
+      err: errorForLog(err),
       storyId: story.id,
     })
   }
@@ -656,7 +657,7 @@ async function persistRun(db: SupabaseClient, runId: string, result: RunResult, 
     provider,
   }).eq('id', runId)
   // Logged, not thrown: the run happened, and the abandoned-run sweep finishes a row left running.
-  if (error) rlog.warn('failed to write run result', { runId, err: error.message })
+  if (error) rlog.warn('failed to write run result', { runId, err: errorForLog(error) })
   // No evidence rows: nothing uploads the screenshot or page, so a row would only name a file that
   // does not exist (27,066 such rows by 2026-12-07). result.evidence stays in memory for the upload
   // that a retention rule and a cost estimate still have to approve.
@@ -886,7 +887,7 @@ async function afterScheduledRun(db: SupabaseClient, story: QaStory, runId: stri
       }
     }
   } catch (slackErr) {
-    rlog.warn('slack notif failed — non-fatal', { err: String(slackErr) })
+    rlog.warn('slack notif failed — non-fatal', { err: errorForLog(slackErr) })
   }
 
   // Persist notification state to qa_stories
@@ -909,7 +910,7 @@ async function afterScheduledRun(db: SupabaseClient, story: QaStory, runId: stri
       summary: result.summary,
       consecutive_failures: (stateUpdate.consecutive_failures as number | undefined) ?? 0,
     }).catch((err: unknown) => {
-      rlog.warn('plugin fanout failed — non-fatal', { err: String(err) })
+      rlog.warn('plugin fanout failed — non-fatal', { err: errorForLog(err) })
     })
   }
 

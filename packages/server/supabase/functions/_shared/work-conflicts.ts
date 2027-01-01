@@ -16,6 +16,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { fixesWithActiveAsk } from './person-changes-db.ts'
 import { UPKEEP_CONFLICT } from './upkeep-link.ts'
 import { upkeepAmongFixes } from './upkeep-link-db.ts'
@@ -51,7 +52,7 @@ async function queueEvent(db: Db, row: { fix_attempt_id: string; project_id: str
     dedupe_key: dedupe,
     payload: { repo: row.repo, pr: row.pr_number, local: true },
   })
-  if (error && (error as { code?: string }).code !== '23505') mlog.warn('merge-queue event not written', { err: error.message })
+  if (error && (error as { code?: string }).code !== '23505') mlog.warn('merge-queue event not written', { err: errorForLog(error) })
 }
 
 // ── conflicts ───────────────────────────────────────────────────────────────
@@ -171,7 +172,7 @@ export async function claimConflict(
     if (casErr || !taken || (taken as unknown[]).length === 0) {
       // A cloud agent, another lane or a merge-queue tick took the row in between.
       await db.from('work_claims').delete().eq('id', claimId)
-      if (casErr) mlog.warn('conflict row compare-and-set failed', { rowId: row.id, err: casErr.message })
+      if (casErr) mlog.warn('conflict row compare-and-set failed', { rowId: row.id, err: errorForLog(casErr) })
       continue
     }
     await queueEvent(db, row, 'pending', 'Merge queue: conflict sent to a local worker', `The local worker lane ${lane.name} is merging the base branch into this PR.`, `mq-local:${row.id}:${row.head_sha}`)
@@ -198,7 +199,7 @@ export async function endConflictClaim(
   if (!claim.merge_queue_id) return
   const { data, error } = await db.from('fix_merge_queue').select(QUEUE_COLUMNS).eq('id', claim.merge_queue_id).maybeSingle()
   if (error || !data) {
-    if (error) mlog.warn('conflict row unreadable at claim end', { claimId: claim.id, err: error.message })
+    if (error) mlog.warn('conflict row unreadable at claim end', { claimId: claim.id, err: errorForLog(error) })
     return
   }
   const row = data as QueueRow

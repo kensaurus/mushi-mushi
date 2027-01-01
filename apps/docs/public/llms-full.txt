@@ -355,7 +355,7 @@ Add to `.cursor/mcp.json` in your repo root:
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.43"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.44"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -392,7 +392,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.43"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.44"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -445,11 +445,13 @@ reported a bug" to "fixed in my editor", and to set Mushi Mushi up in one prompt
 | `propose_setup` | Send one setup plan for you to approve in the console |
 | `use_mushi` | Which tools to use for a task |
 | `find_tools` | Search every other tool by keyword |
-| `enable_toolset` | Turn on a group of tools (for example `qa` or `fixes`) |
+| `enable_toolset` | Turn on a group of tools (for example `qa` or `fixes`); on the hosted server it gives the address to use |
 
 The other tools stay off until you need them. Ask the agent to *"find the
-Mushi tool for QA stories"*: it calls `find_tools`, then `enable_toolset`, and
-your editor picks up the new tools without a restart. To start with more, set
+Mushi tool for QA stories"*: on the hosted server `find_tools` answers
+with the server address that has it, and you put that address in your editor and
+reconnect. On a local server the agent calls `enable_toolset` and your editor picks
+up the new tools without a restart. To start a local server with more, set
 `MUSHI_FEATURES` in the server's env block (for example `core,qa`, or `all`
 for every tool). The full list is in [MCP tools](/sdks/mcp-tools).
 
@@ -466,8 +468,9 @@ After setup, run:
 npx mushi-mushi setup --ide cursor --with-rules
 ```
 
-This writes a `.cursorrules` file that tells Cursor to call `get_fix_context`
-before writing a fix and `submit_fix_result` after. Download the template:
+This adds rules to `.cursorrules` that tell Cursor to call `get_fix_context`
+before writing a fix and `submit_fix_result` after. Your own rules in that file
+stay as they are. Download the template:
 [cursor.cursorrules](/integrations/cursor.cursorrules)
 
 ## Troubleshooting
@@ -496,13 +499,12 @@ Do you build with an AI editor? Paste this into Cursor (now Grok Build), Claude 
 AI editor that can run commands. It adds the code for you:
 
 ```text
-Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
-`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
-I approve it in my browser. If it prints code, add that code to the file it
-names and make sure the app uses it. In Next.js, wrap {children} in
-app/layout.tsx with the new <Providers>. Then run `npx mushi-mushi doctor` and
-tell me which files you changed and what doctor says.
+Add Mushi Mushi to this app.
+In the project folder, first run `npx mushi-mushi --dry-run --yes` and tell me what it will change.
+Then run `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while I approve it in my browser.
+If it prints code, add that code to the file it names and make sure the app uses it.
+In Next.js, wrap {children} in app/layout.tsx with the new <Providers>.
+Then run `npx mushi-mushi doctor` and tell me which files you changed and what doctor says.
 ```
 
 Or do it yourself. Run this in your app's folder:
@@ -515,8 +517,8 @@ It opens your browser once, where you sign in or make a free account. Then it in
 package and writes your settings. In most apps the last part is yours: it prints a few lines of
 code for you to paste.
 
-**Next.js needs two files.** The terminal prints `app/providers.tsx`. The button appears only
-after `app/layout.tsx` uses it: [copy both files](/quickstart/react#nextjs-app-router).
+**Next.js needs two files.** The terminal prints both, `app/providers.tsx` and `app/layout.tsx`. The
+button appears only after the second one uses the first: [see both files](/quickstart/react#nextjs-app-router).
 Another kind of app? [Pick it below](#pick-your-framework).
 
 Now start your app, or restart it if it was running, and open it in your browser.
@@ -2336,9 +2338,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
-`npx mushi-mushi` prints only the first file. It does not change your app's code, and its
-checklist ticks the code as added once the first file is there. Without the second file there is
-no button.
+`npx mushi-mushi` does not change these files for you. From version 0.57.0 of the CLI it prints
+both, with the paths of your app, and its checklist ticks the code only when a layout (or
+`pages/_app`) really uses the first file. Until then the line says "added, not yet used", and
+there is no button.
 
 Keep callbacks such as `beforeSend` inside `providers.tsx`, because a Server
 Component cannot pass functions to a client one.
@@ -4781,6 +4784,8 @@ This writes:
   opens a browser sign-in on first use and stores the key itself, so no key
   lands in the repo. `--stdio` (or its alias `--ci`) writes a local stdio
   entry instead, which reads the key from the saved CLI config.
+- A short note in `AGENTS.md` or `CLAUDE.md` that tells your coding agent when to use Mushi Mushi.
+  Your own text stays; `--no-agent-note` leaves it out.
 - `.claude/rules/mushi.md` (Claude Code) or `.cursorrules` (Cursor), from
   `--with-rules` — the evolution-loop coding rules.
 - `.mushi/lessons.json`, from `sync-lessons` — the project's promoted lessons.
@@ -6441,7 +6446,7 @@ This runs in under 2 seconds. The same vocabulary your team already uses for tri
 - A description grounded in the report and lesson library
 - Test notes (what to verify)
 
-You merge, request changes, or close. The agent does the first pass; you keep the final decision.
+You merge, request changes, or close. The agent does the first pass. The final decision is yours, unless you turn on **Decide for me**.
 
 **Your own AI key** is used first. If it fails, Mushi Mushi's key takes over, unless AI privacy is set to **Keep nothing**.
 
@@ -7546,7 +7551,7 @@ flowchart TB
 Mushi Mushi ships BOTH MCP transports so you can pick the one that matches
 your client:
 
-- **stdio** — `npx -y @mushi-mushi/mcp@^0.43`. Default for editor
+- **stdio** — `npx -y @mushi-mushi/mcp@^0.44`. Default for editor
   integrations (Cursor / Claude Desktop / Claude Code / Continue /
   Cline / Zed / Windsurf). Your client launches the server as a
   subprocess and pipes JSON-RPC over stdio.
@@ -8538,12 +8543,12 @@ Mushi Mushi's npm packages ship on independent semver tracks (see [npm](https://
 | @mushi-mushi/core, @mushi-mushi/web | 1.52.x |
 | @mushi-mushi/react | 1.41.x |
 | @mushi-mushi/react-native | 0.30.x |
-| @mushi-mushi/cli | 0.56.x |
-| @mushi-mushi/mcp | 0.43.x |
+| @mushi-mushi/cli | 0.57.x |
+| @mushi-mushi/mcp | 0.44.x |
 | @mushi-mushi/capacitor | 1.3.x |
 | @mushi-mushi/node | 1.3.x |
 | @mushi-mushi/angular, @mushi-mushi/vue, @mushi-mushi/svelte | 1.0.x |
-| mushi-mushi (launcher) | 1.51.x |
+| mushi-mushi (launcher) | 1.52.x |
 
 See [Project ID & API keys](/concepts/credentials) for credential formats (project UUID, and the one `mushi_…` key format every SDK and the MCP server share).
 
@@ -9568,9 +9573,9 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 | Command | Purpose |
 | ------- | ------- |
 | `mushi init` | Wizard: framework detect, key check, install SDK, write `.env.local` (`.env` for a Node server), from version 0.54.0 the question whether to count visits (its answer goes into the snippet), the question what is wrong in your app right now (your answer goes in as a report and its likely cause is printed; Enter sends a test report), and a checklist of what is proven. Exits 1 when the install fails. With `--yes` it replaces Mushi Mushi settings already there without asking |
-| `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat. It uses the project and server you signed in to; `--project-id <uuid>` and `--endpoint <url>` name another one. The app's env file only gets a send-only key: the one `mushi init` made, or `--sdk-key <key>` |
+| `mushi connect` | Non-interactive: config + env (default) + Cursor MCP and the agent note (default, see `mushi setup`) + optional `--wait` heartbeat. It uses the project and server you signed in to; `--project-id <uuid>` and `--endpoint <url>` name another one. The app's env file only gets a send-only key: the one `mushi init` made, or `--sdk-key <key>` |
 | `mushi login` | Save credentials to the CLI config file: `~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows ([full order](#config-file); legacy `~/.mushirc` auto-migrates) |
-| `mushi setup` | Connect Cursor, Claude Code, Continue or Zed to your project, and sign you in first if needed; **not** SDK install. `--ide cursor`, `claude`, `continue` or `zed` names the editor; without it a folder or terminal of Claude Code gets Claude Code, any other one Cursor. `--project-id <uuid>` picks the project; Cursor and Claude Code ask you to choose it again when the editor signs in. Without a terminal (an agent, CI) it never makes a new one: it uses the configured project or the one named like your app, and otherwise stops and lists yours |
+| `mushi setup` | Connect Cursor, Claude Code, Continue or Zed to your project, and sign you in first if needed; **not** SDK install. `--ide cursor`, `claude`, `continue` or `zed` names the editor; without it a folder or terminal of Claude Code gets Claude Code, any other one Cursor. `--project-id <uuid>` picks the project; Cursor and Claude Code ask you to choose it again when the editor signs in. Without a terminal (an agent, CI) it never makes a new one: it uses the configured project or the one named like your app, and otherwise stops and lists yours. It also adds a short note in `AGENTS.md` or `CLAUDE.md` that tells your coding agent when to use Mushi Mushi: your own text stays, and the note sits between `mushi:start` and `mushi:end` lines you can delete. `--no-agent-note` leaves it out |
 | `mushi whoami` | Verify API key and show project info |
 | `mushi ping` | Shows which server is used and whether it answers. Exits 1 when it does not |
 | `mushi config` | View or update CLI config |
@@ -11375,12 +11380,12 @@ without installing it for good.
 2. **Signs you in** through your browser, and makes a project and a key that can only send reports.
 3. **Installs `mushi-mushi`** with the package manager your lockfile uses. React Native and Capacitor apps get their own package, `@mushi-mushi/react-native` or `@mushi-mushi/capacitor`.
 4. **Writes two settings** (your project ID and key) to `.env.local`, or to `.env` if you already have one. Each name gets the prefix your framework needs, such as `VITE_` or `NEXT_PUBLIC_`. A Node server gets plain `MUSHI_` names in `.env`, or in the file your start script loads with `--env-file`.
-5. **Shows the code to add.** For a plain JavaScript app it offers to add it for you and asks first (with `--yes` it adds it). For React, Next.js, Vue and the others it prints the code and one line naming the file to paste it into, because that code has to wrap your app and a wizard that rewrites your components can break them.
+5. **Shows the code to add.** For a plain JavaScript app it offers to add it for you and asks first (with `--yes` it adds it). For React, Next.js, Vue and the others it prints the code and one line naming the file to paste it into, because that code has to wrap your app and a wizard that rewrites your components can break them. Next.js needs a second edit, in `app/layout.tsx`, and it prints that too: the button does not show until you do it.
 6. **Offers to send a test report**, so you see your first report in the [console](https://mushi.kensaur.us). It goes straight from your terminal: it checks your key and our server, not the code in your app.
 7. **Ends with a checklist.** A line is ticked only when the wizard saw it happen, and each open line has its next step:
    - dependencies installed
    - settings written
-   - SDK added to your app's code
+   - SDK added to your app's code ("added, not yet used" means that the code is there, but nothing starts it)
    - app connected (your app itself has checked in)
    - test report received
 
@@ -11526,7 +11531,8 @@ Running the wizard a second time is safe:
 - If your project ID, key or endpoint is already in the env file, the wizard
   asks before replacing it. With `--yes` (and in non-interactive shells) it
   replaces it and names what it replaced. Other `MUSHI_*` settings stay.
-- If your code already uses Mushi Mushi, it is left alone.
+- If your code already uses Mushi Mushi, it is left alone. In a Next.js app whose layout does not
+  use the provider yet, it prints that edit again.
 - The install step runs again; pass `--skip-install` to print the install
   command instead. When Mushi Mushi is already a dependency, the wizard
   suggests `npx mushi-mushi --audit`, which runs health checks instead of the
@@ -11612,7 +11618,7 @@ entry.
 
 ## Two transports
 
-- **stdio (local)**: `npx -y @mushi-mushi/mcp@^0.43`. This is what
+- **stdio (local)**: `npx -y @mushi-mushi/mcp@^0.44`. This is what
   `mushi setup --stdio` writes, and what `setup` always writes for Continue and
   Zed. Use it for any client that only runs local servers. Your client launches
   the server as a subprocess and pipes JSON-RPC over stdio.
@@ -11860,7 +11866,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `search_reports` **core** | `mcp:read` | Search reports by meaning (embedding similarity, server-side). Returns ranked \{ results: [\{ reportId, similarity, description, category, createdAt, reportGroupId }] }. projectId narrows the search to one project; without it the configured project is searched, or on an account connection every project the key reaches. Read-only. Use to find reports by free text ("checkout flakiness"); use get_similar_bugs to dedupe a known component/bug, or get_recent_reports to list without a query. | `query*`, `limit`, `threshold`, `projectId` | read-only, idempotent, open world |
 | `suggest_fix` | `mcp:read` | Return the Stage-2 suggested-fix slice for one report: root cause, suggested fix, repro steps, summary, and component — faster than get_report_detail when you only need the human-readable hint. Returns \{ reportId, rootCause, suggestedFix, reproductionSteps, summary, component }. Read-only; reads the existing classification (run triage_issue first if unclassified). Use for a quick "what should we try?"; use get_fix_context for the full paste-ready bundle. | `reportId*` | read-only, idempotent, open world |
 | `triage_issue` | `mcp:read` | Read-only combined tool: merges report detail, the reporter thread, similar bugs (matched on the report summary), the fix context (paste-ready fix prompt, repro steps, root cause), the blast radius of the inventory action the report is filed against, and recent pipeline warnings into a single structured review packet. Returns the packet plus prioritised recommended_actions, partial_errors for any source that failed, and notes for any source that does not apply (e.g. no blast radius when the report is not anchored to an inventory action). Equivalent to a Sentry "Analyze with Seer" flow grounded in user-felt reports. Pass reportId to kick off review. Call this before dispatch_fix. | `reportId*`, `projectId`, `includeLogs` | read-only, idempotent, open world |
-| `triage_next_steps` **core** | `mcp:read` | Prioritised "do this next" list for the project: blocked auto-fixes first (with the unblock action), then reporters waiting for an answer (they replied in the in-app thread since you last looked), then in-flight fixes to shepherd to merge, then user-felt classified reports by severity, with robot/cron chores (dependency bumps) last. Returns \{ steps: [\{ priority, action, reason, tool, args }], summary }. Read-only. Call this first when the user asks "what needs my attention / what should I triage or fix". | `projectId` | read-only, idempotent, open world |
+| `triage_next_steps` **core** | `mcp:read` | Prioritised "do this next" list for the project: blocked auto-fixes first (with the unblock action), then reporters waiting for an answer (they replied in the in-app thread since you last looked), then in-flight fixes to shepherd to merge, then the worst open bugs by severity (step.args has the reportId for get_fix_context), with robot/cron chores (dependency bumps) last. Returns \{ steps: [\{ priority, action, reason, tool, args }], summary }. Read-only. Call this first when the user asks "what needs my attention" or "fix the worst bug". | `projectId` | read-only, idempotent, open world |
 
 ## `fixes` toolset
 
@@ -11889,7 +11895,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `request_reporter_info` | `mcp:write` | Ask the end-user who filed a report a question: it appears in their in-app "Your reports" thread, marks the report "Waiting on you", and the waiting state clears when they answer (their reply reaches Slack and the console). Returns \{ comment_id, awaiting_reporter }. Write; messages a real end user and is NOT idempotent — each call posts another question, so confirm the wording with the user first. Fails with NO_REPORTER for reports that came from an integration. Use when you need reproduction details; use reply_to_reporter for a plain reply. | `reportId*`, `question*`, `authorName` | — |
 | `submit_fix_result` **core** | `mcp:write` | Record a fix outcome from an external agent (e.g. your own Cursor/Claude run): branch, PR URL, files changed, lines added/removed. Creates a fix_attempt row then patches it to completed and links it to the report. Returns \{ fixAttemptId }. Write; NOT idempotent — each call creates a new fix_attempt, so call once per PR. Use after you opened a PR outside Mushi Mushi; use dispatch_fix to have Mushi Mushi open the PR instead, or merge_fix once CI is green. Ended WITHOUT a PR? Set verdict (already_fixed, wrong_repo, not_actionable, needs_human) and put the reason in summary: Mushi Mushi records the attempt as that verdict, resolves an already-fixed report, and tells the linked Sentry issue. | `reportId*`, `branch`, `prUrl`, `filesChanged`, `linesChanged`, `summary*`, `verdict`, `idempotencyKey` | open world |
 | `test_gen_from_report` | `mcp:write` | Generate a Playwright regression test from a classified report using your project LLM key, then open a draft GitHub PR with the spec. Requires the inventory_v2 plan plus GitHub and LLM keys configured. Returns \{ prUrl, prNumber, branch, path }. Write; consumes LLM budget; NOT idempotent — each call opens a new PR. Use to lock in a regression as an E2E test; use generate_tdd_from_story to build a test from a mapped user story instead. | `reportId*`, `projectId` | open world |
-| `transition_status` **core** | `mcp:write` | Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, reopened, dismissed (verified is not one: a person confirms that a fix works, in the app or in the console). When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns \{ ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. Marking it fixed also resolves its linked Sentry issue and completes its linked Linear issue (unless another report linked to that one is open); wont_fix and working_as_intended archive the Sentry issue; closing it stops a fix still running on it. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path. | `reportId*`, `status*`, `reason`, `closedReason`, `reporterMessage` | destructive, idempotent, open world |
+| `transition_status` **core** | `mcp:write` | Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, reopened, dismissed (verified is not one: a person confirms that a fix works, in the app or in the console). When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns \{ ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. severity and component correct those fields in the same call; fixedHow (with fixed) keeps what fixed it as a team note. Marking it fixed also resolves its linked Sentry issue and completes its linked Linear issue (unless another report linked to that one is open); wont_fix and working_as_intended archive the Sentry issue; closing it stops a fix still running on it. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path. | `reportId*`, `status*`, `reason`, `closedReason`, `reporterMessage`, `severity`, `component`, `fixedHow` | destructive, idempotent, open world |
 | `trigger_judge` | `mcp:write` | Queue the Sonnet-as-Judge to grade recent fix quality across accessible projects. Returns \{ dispatched: number } — one judge-batch job per project; scores land asynchronously in judge_results (read back with run_nl_query). Write; consumes LLM budget. Idempotent within a short window. Use before shipping to vet fix quality; use get_fix_timeline to inspect a single attempt instead. | `limit`, `projectId` | idempotent, open world |
 
 ## `inventory` toolset
@@ -12027,7 +12033,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | Tool | Scope | What it does | Parameters | Hints |
 |------|-------|--------------|------------|-------|
 | `enable_toolset` **core** | `mcp:read` | Turn on a named group of Mushi Mushi tools for this session (triage, fixes, inventory, setup, qa, skills, rewards, admin, audit, docs, usage, codebase, or all). Returns \{ toolset, enabled: [names] }. The local server tells your client its tool list changed; the hosted server cannot change a session, so it returns the ?features= server URL to use instead. Find the toolset for a task with find_tools first. | `toolset*` | read-only, idempotent |
-| `find_tools` **core** | `mcp:read` | Search every Mushi Mushi tool by keyword, including the ones not turned on for this connection. Returns \{ tools: [\{ name, description, toolset, enabled }] }: one line per tool, best match first. Read-only; makes no API call. Use when the core tools do not cover the task, then enable_toolset to turn on the toolset a result names. | `query*`, `limit` | read-only, idempotent |
+| `find_tools` **core** | `mcp:read` | Search every Mushi Mushi tool by keyword, including the ones not turned on for this connection. Returns \{ tools: [\{ name, description, toolset, enabled }] }: one line per tool, best match first. Read-only; makes no API call. Use when the core tools do not cover the task; `next` in the answer says how to turn on a tool that is off. | `query*`, `limit` | read-only, idempotent |
 | `get_mushi_doc` | `mcp:read` | Fetch one official Mushi Mushi docs page as Markdown, by a url from search_mushi_docs or a route such as "/quickstart/mcp". Returns \{ title, url, markdown, truncated }; markdown is capped at 8,000 characters and says where to read the rest. Only indexed docs pages resolve. Read-only; works without an API key. Use after search_mushi_docs when an excerpt is not enough. | `page*` | read-only, idempotent, open world |
 | `search_mushi_docs` | `mcp:read` | Search the official Mushi Mushi documentation (guides, MCP setup, inventory, QA, skills) by keyword — titles, section headings and summaries are indexed. Returns ranked \{ results: [\{ title, url, excerpt, score }] }. Read-only; works without an API key. Use before guessing API shapes, tool names, or RPC names, then get_mushi_doc to read a page; use run_nl_query for questions about your own project data, not the docs. | `query*`, `limit` | read-only, idempotent |
 | `use_mushi` **core** | `mcp:read` | CALL THIS FIRST if you are new to this Mushi Mushi project or unsure which tool to use. Pass your intent as a short natural-language phrase ("fix the top bug", "check what I should work on", "run QA tests", "set up Mushi Mushi", …). Returns: (1) a curated list of the 5–12 tool names most relevant to that intent, (2) a one-paragraph orientation to the Mushi Mushi project and dashboard state, and (3) the single recommended first tool to call. Only tools this connection exposes are recommended; relevant tools hidden by the active feature groups are named with how to enable them. Avoids loading the full tool catalog into context when only a small subset is needed. Read-only; does not call any downstream tools itself. | `intent` | read-only, idempotent |
@@ -18492,6 +18498,10 @@ sign-in the first time the agent calls Mushi Mushi. If the CLI has no saved logi
 yet, the command signs you in through your browser first. If the file already
 exists, the command merges the block without overwriting other entries.
 
+It also adds a short note in `AGENTS.md` or `CLAUDE.md` that tells your coding agent when to use Mushi Mushi.
+Your own text stays; the note sits between two `mushi:start` / `mushi:end` lines,
+and deleting those lines and what is between them removes it. `--no-agent-note` leaves it out.
+
 Self-hosted, or a machine with no browser? Log in with a key, then write a
 local entry instead:
 
@@ -18513,7 +18523,7 @@ fixes. (**Settings → AI keys** is for your own LLM keys, not Mushi Mushi keys.
 npx mushi-mushi setup --ide cursor --with-rules
 ```
 
-Writes `.cursorrules` with rules telling the agent to:
+Adds rules to `.cursorrules`, between two marker lines, and keeps what you wrote there. They tell the agent to:
 1. Call `get_fix_context` before writing a fix
 2. Check the lesson library for patterns
 3. Call `submit_fix_result` after pushing a branch
@@ -26704,13 +26714,13 @@ not connected, and its button connects it.
 
 Press the button. It opens the page where you do it. Some examples:
 
-| It says | It wants | You do |
-| --- | --- | --- |
-| A critical bug is open | Somebody to start on it | Open the bug, read the cause, press **Copy fix prompt** and paste it into your AI editor |
-| Bugs need you | A decision | Open [Fixes](/admin/fixes) and take the first row under **Needs you** |
-| Your live site has broken pages | You to look at them | Press **See pages** |
-| Your app stopped checking in | Your live app to have the report button again | Check the two Mushi Mushi settings at [your host](/quickstart#add-your-keys-where-your-site-is-hosted), then publish again |
-| A request waits for your OK | A yes or a no | Open [Waiting for your OK](/admin/approvals) |
+| It says | You do |
+| --- | --- |
+| A critical bug is open | Open the bug, read the cause, press **Copy fix prompt** and paste it into your AI editor |
+| Bugs need you | They wait for your decision. Open [Fixes](/admin/fixes) and take the first row under **Needs you** |
+| Your live site has broken pages | Press **See pages** |
+| Your app stopped checking in | Your live app may have lost its report button. Check the two Mushi Mushi settings at [your host](/quickstart#add-your-keys-where-your-site-is-hosted), then publish again |
+| A request waits for your OK | Open [Waiting for your OK](/admin/approvals) and say yes or no |
 
 On **Fixes**, the first words of a row under **Needs you** say what it wants:
 
@@ -30095,7 +30105,7 @@ mushi fixes refresh-ci <fixId>
 
 After CI passes (or you've reviewed manually), merge the draft PR without leaving
 Mushi Mushi. This is **user-confirmed**: Mushi Mushi merges only what you merge or queue,
-or what passes [verified merge](/admin/verified-merge) when you turned it on.
+or what passes [verified merge](/admin/verified-merge) or **Decide for me** when you turned one of them on.
 
 ### Where merge appears
 
@@ -32262,7 +32272,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
   "mcpServers": {
     "mushi-myproject": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.43"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.44"],
       "env": {
         "MUSHI_API_ENDPOINT": "https://<your-ref>.supabase.co/functions/v1/api",
         "MUSHI_PROJECT_ID": "<your-project-id>",
@@ -32300,7 +32310,7 @@ hosted HTTP block keeps `X-Mushi-Project-Id`, because the hosted server cannot r
 
 `core` is the default, with fourteen tools: the reported-bug loop, the one-prompt setup, and `find_tools` and
 `enable_toolset` to turn on another group mid-session. The hosted server cannot change
-a session, so there `enable_toolset` returns the `?features=` URL to use.
+a session, so there `find_tools` and `enable_toolset` return the server address to use.
 Full catalog: append `?features=all` (or set `MUSHI_FEATURES=all` for stdio).
 Chat connectors such as Lovable use `?features=vibe`, fourteen tools that keep the reply
 and docs tools ([guide](/quickstart/lovable-mcp)). Claude on the web, Desktop and mobile
@@ -37294,7 +37304,18 @@ them. The account that paid longest ago goes next; one that fails its check or i
 its usage cap is skipped. Only ticked accounts pay: when none of them can, the fix
 stops and asks you. You can tick an account only if you may manage its key.
 
-Nothing merges without you, in any setting. Each bug gets one pull request: a new
+**Who merges** does not depend on this setting. It depends on **Decide for me**, a switch in the merge
+queue on [Fixes](/admin/fixes). It is off for a new app, and only an owner or admin can turn it on.
+
+- **Off:** a person merges. Mushi Mushi merges only a fix that somebody merged or queued.
+- **On:** Mushi Mushi merges for you, without asking, when the AI review says merge and the checks pass.
+  It can also close a fix that does not get that far. Changes to the database, sign-in, payments,
+  dependencies, CI or deploy settings [still wait for a person](/concepts/what-mushi-does-in-your-repo#merging-is-a-persons-decision).
+
+One more switch merges without you: **Merge proven fixes automatically**, in
+[Verified merge](/admin/verified-merge#turn-on-automatic-merge). It is off until you turn it on.
+
+Each bug gets one pull request: a new
 try pushes to the same branch (`mushi/fix-` and the first 6 characters of the report
 id). A draft that changes more than 8 files or 400 lines opens no pull request; the
 fix shows a plan to split it into smaller fixes instead.

@@ -20,6 +20,8 @@ program
         projectId: config.projectId,
         description: 'CLI test report — verifying ingestion pipeline',
         category: 'other',
+        // The server's mark for a canned CLI report: never the app's first one (first-report.ts).
+        metadata: { source: 'cli_wizard' },
         reporterToken: `cli-test-${Date.now()}`,
         createdAt: new Date().toISOString(),
         environment: {

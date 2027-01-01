@@ -543,3 +543,55 @@ describe('"What is wrong in your app right now?"', () => {
     expect(process.exitCode).toBeUndefined()
   })
 })
+
+describe('a Next.js app: the button needs two files', () => {
+  const PROVIDERS = "'use client'\nimport { MushiProvider } from 'mushi-mushi/react'\nexport function Providers({ children }) { return <MushiProvider config={{}}>{children}</MushiProvider> }\n"
+  const TICK = "[x] SDK added to your app's code"
+  function nextApp(files: Record<string, string> = {}): void {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo', dependencies: { next: '16.0.0', react: '19.0.0' } }))
+    writeFileSync(join(dir, 'package-lock.json'), '{}')
+    mkdirSync(join(dir, 'src/app'), { recursive: true })
+    writeFileSync(join(dir, 'src/app/layout.tsx'), 'export default function RootLayout({ children }) { return <html><body>{children}</body></html> }\n')
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text)
+  }
+
+  it('prints both, names the real paths, and changes neither', async () => {
+    nextApp()
+    const before = readFileSync(join(dir, 'src/app/layout.tsx'), 'utf8')
+    const out = await wizard()
+    expect(out).toContain('// src/app/providers.tsx')
+    expect(out).toContain('src/app/layout.tsx')
+    expect(out).toContain('<Providers>{children}</Providers>')
+    expect(out).toContain('The button does not show until you do this')
+    expect(out).toContain('Two edits left')
+    expect(out).not.toContain(TICK)
+    expect(readFileSync(join(dir, 'src/app/layout.tsx'), 'utf8')).toBe(before)
+  })
+
+  it('the first file alone: no tick, and the second file is printed again', async () => {
+    nextApp({ 'src/app/providers.tsx': PROVIDERS })
+    const out = await wizard()
+    expect(out).toContain("[ ] SDK added to your app's code: added, not yet used: in src/app/layout.tsx, wrap {children} in <Providers>")
+    expect(out).toContain('<Providers>{children}</Providers>')
+    expect(out).not.toContain('already uses Mushi Mushi')
+    expect(await wizard({ dryRun: true })).toContain('src/app/layout.tsx does not use it yet')
+  })
+
+  it('both files: ticked, and nothing left to paste', async () => {
+    nextApp({ 'src/app/providers.tsx': PROVIDERS, 'src/app/layout.tsx': "import { Providers } from './providers'\nexport default ({ children }) => <html><body><Providers>{children}</Providers></body></html>\n" })
+    const out = await wizard()
+    expect(out).toContain(`${TICK}: src/app/layout.tsx`)
+    expect(out).not.toContain('The button does not show until you do this')
+  })
+})
+
+it('an import that nothing uses: no "already uses", the code is printed, and the checklist says what to do', async () => {
+  vanillaApp()
+  writeFileSync(join(dir, 'src/main.js'), "import { Mushi } from 'mushi-mushi'\nconsole.log('app')\n")
+  const out = await wizard()
+  expect(out).not.toContain('already uses Mushi Mushi')
+  expect(out).toContain('src/main.js imports Mushi Mushi, but nothing starts it yet')
+  expect(out).toContain('Mushi.init({')
+  expect(out).toContain("[ ] SDK added to your app's code: added, not yet used: start it in src/main.js")
+  expect(await wizard({ dryRun: true })).toContain('src/main.js imports Mushi Mushi but does not start it')
+})

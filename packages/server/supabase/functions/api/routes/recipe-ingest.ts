@@ -28,6 +28,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { ingestKeyExposure, type CiKeyExposure } from '../../_shared/key-exposure.ts'
 import { requireCiIngestKey } from '../../_shared/ci-ingest-key.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { snapshotFromSource, DESIGN_GATE } from '../../_shared/design-plane.ts'
 import { recordCiDeviance, type CiDevianceInput, type CiDevianceResult } from '../../_shared/design-ci-push.ts'
 import { normalizeRepoPath } from '../../_shared/recipe-glob.ts'
@@ -204,7 +205,7 @@ async function canImportResources(c: Context, db: Db, orgId: string): Promise<bo
   if (!userId) return false
   const { data, error } = await db.from('organization_members').select('role').eq('organization_id', orgId).eq('user_id', userId).maybeSingle()
   if (error) {
-    ilog.warn('org role read failed', { orgId, err: error.message })
+    ilog.warn('org role read failed', { orgId, err: errorForLog(error) })
     return false
   }
   return ['owner', 'admin'].includes((data as { role?: string } | null)?.role ?? '')
@@ -254,7 +255,7 @@ export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, 
         deviance = await deps.recordCiDeviance(db, projectId, { commitSha: body.commitSha, branch: body.branch, push: body.deviance, keyExposure: deps.keyExposure(c) })
         findingsStored = deviance.storedFindings
       } catch (err) {
-        ilog.error('ci deviance scan failed', { projectId, err: (err as Error)?.message })
+        ilog.error('ci deviance scan failed', { projectId, err: errorForLog(err) })
         return jsonError(c, 'DEVIANCE_FAILED', `The recipe was stored, but the deviance scan could not be: ${String((err as Error)?.message ?? err).slice(0, 200)}`, 500)
       }
     } else if (result.ok && body.findings) {
@@ -406,7 +407,7 @@ export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, 
         },
       })
     } catch (err) {
-      ilog.error('resources read failed', { orgId: access.orgId, err: (err as Error)?.message })
+      ilog.error('resources read failed', { orgId: access.orgId, err: errorForLog(err) })
       return jsonError(c, 'PORTFOLIO_FAILED', 'The shared resources could not be read.', 500)
     }
   })
@@ -429,14 +430,14 @@ export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, 
       ])
       latest = [...gateRuns, ...designScans]
     } catch (err) {
-      ilog.warn('recipe drift: gate_runs read failed', { projectId, err: err instanceof Error ? err.message : String(err) })
+      ilog.warn('recipe drift: gate_runs read failed', { projectId, err: errorForLog(err) })
       return jsonError(c, 'DB_ERROR', 'The drift checks of this project could not be read.', 500)
     }
     const { data: findings, error: findingsErr } = latest.length
       ? await db.from('gate_findings').select('gate_run_id, rule_id, severity, message, file_path, line, suggested_fix').in('gate_run_id', latest.map((r) => r.id)).eq('allowlisted', false).limit(500)
       : { data: [], error: null }
     if (findingsErr) {
-      ilog.warn('recipe drift: gate_findings read failed', { projectId, err: findingsErr.message })
+      ilog.warn('recipe drift: gate_findings read failed', { projectId, err: errorForLog(findingsErr) })
       return jsonError(c, 'DB_ERROR', 'The drift findings of this project could not be read.', 500)
     }
     const gateOf = new Map(latest.map((r) => [r.id, r.gate]))

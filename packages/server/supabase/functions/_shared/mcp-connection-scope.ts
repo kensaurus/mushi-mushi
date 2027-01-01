@@ -58,6 +58,8 @@ export interface ConnectionScope {
   pinnedProjectId?: string
   /** An account key limited to selected projects (allowed_project_ids). */
   limitedToProjects?: boolean
+  /** Those projects, when the connection is limited. */
+  onlyProjectIds?: readonly string[]
 }
 
 /**
@@ -104,18 +106,50 @@ export function applyPinnedProject(
 export const ACCOUNT_MODE_INSTRUCTIONS =
   'This connection reaches several of your projects: call list_projects to see them, then pass projectId to project tools.'
 
+/**
+ * The same sentence for a connection that was given only some of the apps. It
+ * used to say "several of your projects" even for one app, so an agent asked
+ * for another app's bug, got "not found" and gave up (2027-01-01).
+ */
+function limitedModeInstructions(count: number | undefined): string {
+  if (count === 0) {
+    return 'This connection was given no app, so every project tool answers "not found": tell the user to connect this server again and choose their apps.'
+  }
+  const given =
+    count === undefined
+      ? 'only the apps the user chose when they connected it'
+      : count === 1
+      ? 'only one app, the one the user chose when they connected it'
+      : `only the ${count} apps the user chose when they connected it`
+  return (
+    `This connection opens ${given}: call list_projects to see ${count === 1 ? 'it' : 'which'}, then pass projectId to project tools. ` +
+    `A bug in any other app answers "not found": ${RECONNECT_STEP}`
+  )
+}
+
+const RECONNECT_STEP = 'tell the user to connect this server again and choose that app, or all of them.'
+
 /** Server instructions for this connection. */
 export function instructionsForConnection(base: string, scope: ConnectionScope): string {
-  return scope.accountMode ? `${base} ${ACCOUNT_MODE_INSTRUCTIONS}` : base
+  if (!scope.accountMode) return base
+  return `${base} ${scope.limitedToProjects ? limitedModeInstructions(scope.onlyProjectIds?.length) : ACCOUNT_MODE_INSTRUCTIONS}`
 }
 
 /**
- * A "projectId is required" tool error on an account connection, with the
- * next step: the agent cannot know there is no default project.
+ * A tool error with its next step, where this connection is the reason:
+ *   - "projectId is required" on an account connection: the agent cannot know
+ *     there is no default project;
+ *   - "not found" on a connection given only some of the apps. The same words
+ *     for an id that does not exist at all, so nothing is said about apps the
+ *     connection may not see.
  */
-export function withAccountModeHint(message: string, scope: ConnectionScope): string {
-  if (!scope.accountMode) return message
-  if (!/projectId is required|PROJECT_REQUIRED|reaches several projects/i.test(message)) return message
-  if (message.includes('list_projects')) return message
-  return `${message} — this connection reaches several projects: call list_projects and pass projectId.`
+export function withConnectionHint(message: string, scope: ConnectionScope): string {
+  if (!scope.accountMode || message.includes('list_projects')) return message
+  if (/projectId is required|PROJECT_REQUIRED|reaches several projects/i.test(message)) {
+    return `${message} — ${scope.limitedToProjects ? 'this connection has no default project' : 'this connection reaches several projects'}: call list_projects and pass projectId.`
+  }
+  if (scope.limitedToProjects && /\bnot[ _]found\b/i.test(message)) {
+    return `${message} — this connection opens only the apps the user chose. Check the id, or if the bug is in another app, ${RECONNECT_STEP}`
+  }
+  return message
 }

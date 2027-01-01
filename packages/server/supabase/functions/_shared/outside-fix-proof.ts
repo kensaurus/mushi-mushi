@@ -20,6 +20,7 @@
 import type { getServiceClient } from './db.ts'
 import { installationIdForAttempt, parseGithubRepoUrl, resolveProjectGithubToken } from './github.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { contentOverlap, LISTED_CONTENT_RATIO, listsMushiReport, mushiReportIds, namesReportId, saysTakenOut, type AddedLines, type ChangedLines } from './release-ship.ts'
 import { ShipGithub } from './release-ship-github.ts'
 
@@ -177,7 +178,7 @@ async function note(db: Db, attempt: OutsideAttempt, prUrl: string, n: number, s
     dedupe_key: `outside_merge_${status}:${attempt.id}`,
     payload: { pr_url: prUrl, pr_number: n },
   })
-  if (error && error.code !== '23505') log.warn('fix_events insert failed for an outside merge', { fixAttemptId: attempt.id, err: error.message })
+  if (error && error.code !== '23505') log.warn('fix_events insert failed for an outside merge', { fixAttemptId: attempt.id, err: errorForLog(error) })
 }
 
 /**
@@ -203,7 +204,7 @@ export async function holdUnprovenOutsideMerge(
     noAccess = !token
     if (token && ref && n) proof = await readOutsideProof(new ShipGithub((u, i) => fetch(u, i), token, PROOF_BUDGET), `${ref.owner}/${ref.repo}`, n, attempt.report_id)
   } catch (err) {
-    log.warn('outside pull request could not be checked', { fixAttemptId: attempt.id, err: String(err).slice(0, 200) })
+    log.warn('outside pull request could not be checked', { fixAttemptId: attempt.id, err: errorForLog(err) })
   }
   if (proof.verdict === 'in') return null
 
@@ -231,7 +232,7 @@ export async function holdUnprovenOutsideMerge(
     .select('id')
     .maybeSingle()
   if (error) {
-    log.error('withdrawing an outside fix failed', { fixAttemptId: attempt.id, err: error.message })
+    log.error('withdrawing an outside fix failed', { fixAttemptId: attempt.id, err: errorForLog(error) })
     return { justMerged: false, reportStatus: status }
   }
   if (!dropped) return { justMerged: false, reportStatus: status }

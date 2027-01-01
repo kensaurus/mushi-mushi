@@ -20,6 +20,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { keepAlive } from './background.ts'
 import {
   EVENT_PROPERTY_LIMITS,
@@ -126,7 +127,7 @@ export async function resolveSelfEndUser(db: SupabaseClient, userId: string): Pr
     .select('id')
     .maybeSingle()
   if (error) {
-    log.warn('product-events: self end_user upsert failed', { error: error.message })
+    log.warn('product-events: self end_user upsert failed', { error: errorForLog(error) })
     return null
   }
   return (data?.id as string | undefined) ?? null
@@ -154,7 +155,7 @@ async function isDemoProject(db: SupabaseClient, projectId: unknown): Promise<bo
       // Never let a config read decide whether an event is recorded: the
       // worst case here is one demo row attributed, not a lost funnel.
       log.warn('product-events: demo project lookup failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorForLog(err),
       })
       return false
     }
@@ -181,7 +182,7 @@ export async function projectOwnerId(db: SupabaseClient, projectId: unknown): Pr
     return owner
   } catch (err) {
     log.warn('product-events: project owner lookup failed, event recorded without an actor', {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorForLog(err),
     })
     return null
   }
@@ -202,7 +203,7 @@ export async function isSyntheticSubject(db: SupabaseClient, userId: string | nu
     if (error) throw new Error(error.message)
     return data === true
   } catch (err) {
-    log.warn('product-events: synthetic check failed, event recorded', { error: err instanceof Error ? err.message : String(err) })
+    log.warn('product-events: synthetic check failed, event recorded', { error: errorForLog(err) })
     return false
   }
 }
@@ -265,14 +266,14 @@ async function writeProductEvent(db: SupabaseClient, payload: ProductEventPayloa
     if (error) {
       // 23505 = unique violation on (project_id, dedup_key): idempotent replay, not a failure.
       if (error.code === '23505') return false
-      log.warn('product-events: insert failed', { event: payload.eventName, error: error.message })
+      log.warn('product-events: insert failed', { event: payload.eventName, error: errorForLog(error) })
       return false
     }
     return true
   } catch (err) {
     log.warn('product-events: unexpected error', {
       event: payload.eventName,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorForLog(err),
     })
     return false
   }

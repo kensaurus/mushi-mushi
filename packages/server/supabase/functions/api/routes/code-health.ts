@@ -20,6 +20,7 @@ import type { Hono } from 'npm:hono@4'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { resolveOwnedProject } from '../shared.ts'
 import type { Variables } from '../types.ts'
 
@@ -234,7 +235,7 @@ export function registerCodeHealthRoutes(app: Hono<{ Variables: Variables }>): v
       .limit(2000)
 
     if (metricErr) {
-      hlog.warn('metric_series fetch error', { err: metricErr.message, projectId })
+      hlog.warn('metric_series fetch error', { err: errorForLog(metricErr), projectId })
     }
 
     const rows = (metricRows ?? []) as Array<{
@@ -281,7 +282,7 @@ export function registerCodeHealthRoutes(app: Hono<{ Variables: Variables }>): v
         .order('ts', { ascending: false })
         .limit(1)
         .maybeSingle()
-      if (lastErr) hlog.warn('metric_series newest size fetch error', { err: lastErr.message, projectId })
+      if (lastErr) hlog.warn('metric_series newest size fetch error', { err: errorForLog(lastErr), projectId })
       latestSizeAt = (last?.ts as string | undefined) ?? null
     }
 
@@ -296,7 +297,7 @@ export function registerCodeHealthRoutes(app: Hono<{ Variables: Variables }>): v
       .maybeSingle()
 
     if (runErr) {
-      hlog.warn('gate_runs fetch error', { err: runErr.message, projectId })
+      hlog.warn('gate_runs fetch error', { err: errorForLog(runErr), projectId })
     }
 
     // ── 3. Fetch findings from the latest run ───────────────────────────────
@@ -310,7 +311,7 @@ export function registerCodeHealthRoutes(app: Hono<{ Variables: Variables }>): v
         .limit(200)
 
       if (findErr) {
-        hlog.warn('gate_findings fetch error', { err: findErr.message, projectId })
+        hlog.warn('gate_findings fetch error', { err: errorForLog(findErr), projectId })
       }
 
       // Sort by explicit severity rank (error → warn → info). Lexicographic

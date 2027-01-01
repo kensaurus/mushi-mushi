@@ -22,6 +22,7 @@ import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { dbError, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { isUuid } from '../ids.ts'
@@ -167,7 +168,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
       .maybeSingle()
 
     if (error) {
-      rlog.error('GET published-apps', { error: error.message })
+      rlog.error('GET published-apps', { error: errorForLog(error) })
       return dbError(c, error)
     }
 
@@ -243,7 +244,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
       .single()
 
     if (error) {
-      rlog.error('PUT published-apps', { error: error.message })
+      rlog.error('PUT published-apps', { error: errorForLog(error) })
       return dbError(c, error)
     }
 

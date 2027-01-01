@@ -25,6 +25,7 @@ import { readReadOnlyRun, startReadOnlyAgent, type ReadOnlyRun } from './cursor-
 import { buildCursorReviewPrompt, cursorReviewStep, parseCursorReviewState, type CursorReviewState } from './cursor-review.ts'
 import type { AgentPrReviewRaw } from './fix-review.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { pickRoleModel, recordRouterDecision, routerFlagOn } from './model-router-db.ts'
 import { reviewTierValue } from './model-router-harm.ts'
 import { markRouterRunFinished } from './model-router-run.ts'
@@ -99,7 +100,7 @@ export async function cursorReviewTurn(db: SupabaseClient, input: CursorReviewTu
         const apiKey = await (deps.keyFor ?? ((p, k) => keyForProject(db, p, k)))(input.projectId, prior.key_id)
         if (apiKey) run = await (deps.readRun ?? ((key, s) => readReadOnlyRun(key, s.agent_id, s.run_id)))(apiKey, prior)
       } catch (err) {
-        clog.warn('Cursor review run not read (next tick, or the time limit)', { reviewId: input.reviewId, err: err instanceof Error ? err.message : String(err) })
+        clog.warn('Cursor review run not read (next tick, or the time limit)', { reviewId: input.reviewId, err: errorForLog(err) })
       }
       const step = cursorReviewStep(prior, run, input.now, input.prUrl)
       const ended = { ...prior, run_id: run?.runId ?? prior.run_id, finished_at: input.now.toISOString() }
@@ -182,7 +183,7 @@ export async function endCursorReview(db: SupabaseClient, input: Pick<CursorRevi
     await supersedeRun(db, input, prior, deps)
     await db.from('fix_reviews').update({ cursor_review: { ...prior, status: 'fallback', why: 'the review was skipped', finished_at: input.now.toISOString() } }).eq('id', input.reviewId)
   } catch (err) {
-    clog.warn('Cursor run of a skipped review not stopped (it ends on its own)', { reviewId: input.reviewId, err: err instanceof Error ? err.message : String(err) })
+    clog.warn('Cursor run of a skipped review not stopped (it ends on its own)', { reviewId: input.reviewId, err: errorForLog(err) })
   }
 }
 
@@ -194,7 +195,7 @@ async function supersedeRun(db: SupabaseClient, input: Pick<CursorReviewTurnInpu
       await (deps.cancel ?? ((key, agentId, runId) => cancelCursorRun({ apiKey: key }, agentId, runId)))(apiKey, prior.agent_id, prior.run_id)
     }
   } catch (err) {
-    clog.warn('Superseded Cursor review run not cancelled (it ends on its own)', { reviewId: input.reviewId, err: err instanceof Error ? err.message : String(err) })
+    clog.warn('Superseded Cursor review run not cancelled (it ends on its own)', { reviewId: input.reviewId, err: errorForLog(err) })
   }
   if (!prior.decision_id) return markRouterRunFinished(db, { attemptId: input.attemptId, role: 'review', reviewId: input.reviewId }, null, input.now)
   const { error } = await db
@@ -202,5 +203,5 @@ async function supersedeRun(db: SupabaseClient, input: Pick<CursorReviewTurnInpu
     .update({ run_finished_at: input.now.toISOString() })
     .eq('id', prior.decision_id)
     .is('run_finished_at', null)
-  if (error) clog.warn('Superseded review decision not closed', { reviewId: input.reviewId, err: error.message })
+  if (error) clog.warn('Superseded review decision not closed', { reviewId: input.reviewId, err: errorForLog(error) })
 }

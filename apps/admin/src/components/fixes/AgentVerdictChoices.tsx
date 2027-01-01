@@ -168,11 +168,12 @@ export function AgentVerdictChoices({
     setBusy(true)
     const res = await closeReport(reportId, status, fixedHow.trim())
     setBusy(false)
+    // Refused: the dialog stays with what was typed, and nothing is read again under it.
+    if (!res.ok) return toast.error(res.message)
     setAsking(null)
     if (res.warning) toast.error(res.warning)
-    if (res.ok && onDecided?.({ kind: 'closed', line: res.message })) return
-    if (res.ok) toast.success(res.message)
-    else toast.error(res.message)
+    if (onDecided?.({ kind: 'closed', line: res.message })) return
+    toast.success(res.message)
     onDone()
   }
 

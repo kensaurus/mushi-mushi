@@ -33,6 +33,7 @@ import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../../_shared/owner-merges.ts'
 import { upkeepTask } from '../../_shared/upkeep.ts'
 import { loosens, upkeepWorkerValue } from '../../_shared/setting-marks.ts'
@@ -219,7 +220,7 @@ function endSoon(runId: string): void {
   runInBackground(
     fetch(`${url}/functions/v1/skill-runs`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ runId }) })
       .then(() => undefined)
-      .catch((err) => ulog.warn('upkeep: skill-runs was not started', { err: String(err).slice(0, 200) })),
+      .catch((err) => ulog.warn('upkeep: skill-runs was not started', { err: errorForLog(err) })),
     'upkeep-end',
   )
 }
@@ -413,7 +414,7 @@ export function registerUpkeepRoutes(app: Hono<{ Variables: Variables }>): void 
       const run = await openUpkeepRun(me.db, me.projectId)
       if (run) await noteUpkeepHead(me.db, run, await upkeepJobs(me.db, me.projectId, run, now))
     } catch (err) {
-      ulog.warn('upkeep: the note of the last commit was not written', { projectId: me.projectId, err: String(err).slice(0, 200) })
+      ulog.warn('upkeep: the note of the last commit was not written', { projectId: me.projectId, err: errorForLog(err) })
     }
     return c.json({ ok: true, data: { state, checkedBy: state === 'accepted' ? 'server_and_machine' : 'machine_only', text: state === 'accepted' ? 'The server read the commit, and your machine proved it. Merging still needs your CI and the usual check.' : 'Checked on your machine only: the server cannot read this repository. Merging still needs your CI.' } })
   }))

@@ -235,7 +235,8 @@ export function FixStopsAndon({
       }
     }
     setBusy(false)
-    setPending(null)
+    // Refused: the dialog stays with what was typed, for the stops that are still on.
+    setPending(ok ? null : p.kind === 'reset' ? { ...p, ids: p.ids.slice(reset) } : p)
     if (ok) toast.success(p.kind === 'pause' ? 'Paused.' : 'Stops reset.')
     else if (p.kind === 'reset' && reset > 0) {
       const left = p.ids.length - reset

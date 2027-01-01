@@ -21,6 +21,7 @@
 
 import type { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import {
   accountGrantUsable,
   freshEyesClaimTarget,
@@ -69,7 +70,7 @@ async function runPersona(db: Db, row: QueuedFreshEyesRow): Promise<ClaimPersona
   if (!row.persona_id) return null
   const { data, error } = await db.from('project_personas').select(PERSONA_COLUMNS).eq('id', row.persona_id).eq('project_id', row.project_id).maybeSingle()
   if (error || !data) {
-    flog.warn('persona unreadable; the run plays a plain visitor', { runId: row.local_run_id, err: error?.message })
+    flog.warn('persona unreadable; the run plays a plain visitor', { runId: row.local_run_id, err: error ? errorForLog(error) : undefined })
     return null
   }
   return claimPersona(personaFromRow(data as PersonaRow))
@@ -79,7 +80,7 @@ async function runPersona(db: Db, row: QueuedFreshEyesRow): Promise<ClaimPersona
 async function explorePersona(db: Db, projectId: string, personaId: string, runId: string): Promise<{ persona: ClaimPersona; traits: HookPersonaTraits } | null> {
   const { data, error } = await db.from('project_personas').select(PERSONA_COLUMNS).eq('id', personaId).eq('project_id', projectId).maybeSingle()
   if (error || !data) {
-    flog.warn('explore persona unreadable; the account is a plain one', { runId, err: error?.message })
+    flog.warn('explore persona unreadable; the account is a plain one', { runId, err: error ? errorForLog(error) : undefined })
     return null
   }
   const row = data as PersonaRow
@@ -93,7 +94,7 @@ async function explorePersona(db: Db, projectId: string, personaId: string, runI
  */
 async function grantViewer(db: Db, projectId: string, userId: string, grantedBy: string, runId: string): Promise<void> {
   const { error } = await db.from('project_members').insert({ project_id: projectId, user_id: userId, role: 'viewer', invited_by: grantedBy })
-  if (error) flog.warn('returning test account not added as a viewer; it sees the app as a new account', { runId, err: error.message })
+  if (error) flog.warn('returning test account not added as a viewer; it sees the app as a new account', { runId, err: errorForLog(error) })
 }
 
 /**
@@ -265,7 +266,7 @@ export async function endFreshEyesRun(db: Db, uxRunId: string | null, outcome: s
       .update({ ...patch, finished_at: now.toISOString(), updated_at: now.toISOString() })
       .eq('id', uxRunId)
       .in('status', ['queued', 'running'])
-    if (upErr) flog.warn('run row not ended', { uxRunId, err: upErr.message })
+    if (upErr) flog.warn('run row not ended', { uxRunId, err: errorForLog(upErr) })
   }
   // However it ended, the claim's end settles the run: idempotent, so a run the CLI already settled costs one no-op.
   await settle(db, { id: uxRunId, project_id: run.project_id, local_run_id: run.local_run_id })

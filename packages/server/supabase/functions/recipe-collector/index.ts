@@ -23,6 +23,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { designScanDue, refreshRecipeSnapshot, runDesignDeviance } from '../_shared/design-plane.ts'
@@ -66,7 +67,7 @@ async function handler(req: Request): Promise<Response> {
   if (only) query = query.eq('project_id', only)
   const { data: repos, error } = await query
   if (error) {
-    clog.error('failed to list projects with a repo', { err: error.message })
+    clog.error('failed to list projects with a repo', { err: errorForLog(error) })
     return json({ ok: false, error: error.message }, 500)
   }
   // Projects with a repo, plus projects only reachable through a bound connector
@@ -107,7 +108,7 @@ async function handler(req: Request): Promise<Response> {
         // Only a phase `scan` run counts, so PR and other CI pushes never hold the daily scan back.
         const due = await designScanDue(db, projectId, new Date(), SCAN_EVERY_HOURS * 3600_000)
         if (!due.ok) {
-          clog.error('design scan cadence read failed', { projectId, err: due.error })
+          clog.error('design scan cadence read failed', { projectId, err: errorForLog(due.error) })
           row.scan = `error:${due.error.slice(0, 80)}`
         } else if (due.due) {
           const run = await runDesignDeviance(db, projectId, 'cron')
@@ -115,7 +116,7 @@ async function handler(req: Request): Promise<Response> {
         }
       }
     } catch (err) {
-      clog.error('recipe collection failed', { projectId, err: String(err) })
+      clog.error('recipe collection failed', { projectId, err: errorForLog(err) })
       row.refresh = `threw:${String(err).slice(0, 80)}`
     }
     // Phase 2 (ADR 0017): connectors, CI / env / schema / deploy drift, resources.
@@ -123,7 +124,7 @@ async function handler(req: Request): Promise<Response> {
       const p2 = await collectProjectPhase2(db, projectId)
       ;(row as { phase2?: string }).phase2 = p2.gates.map((g) => `${g.gate}:${g.status}`).join(',') || 'no connected source'
     } catch (err) {
-      clog.error('phase 2 collection failed', { projectId, err: String(err) })
+      clog.error('phase 2 collection failed', { projectId, err: errorForLog(err) })
       ;(row as { phase2?: string }).phase2 = `threw:${String(err).slice(0, 80)}`
     }
     results.push(row)
@@ -138,7 +139,7 @@ async function handler(req: Request): Promise<Response> {
     try {
       await collectOrgPortfolio(db, orgId)
     } catch (err) {
-      clog.error('portfolio rules failed', { orgId, err: String(err) })
+      clog.error('portfolio rules failed', { orgId, err: errorForLog(err) })
     }
   }
   await db.rpc('recipe_observations_prune', { p_days: 90 }).then(() => {}, () => {})
@@ -172,7 +173,7 @@ async function handler(req: Request): Promise<Response> {
           }),
       })
     } catch (err) {
-      clog.error('llm cost reconciliation failed', { err: String(err) })
+      clog.error('llm cost reconciliation failed', { err: errorForLog(err) })
     }
   }
   clog.info('recipe collection complete', { total: ids.length, collected: batch.length, stores })

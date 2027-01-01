@@ -12,7 +12,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown, mutate: { ok: true } as unknown, payers: null as unknown, errors: [] as string[], gate: 'can' as 'can' | 'viewer' | 'loading' }))
+const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown, patchError: null as string | null, mutate: { ok: true } as unknown, payers: null as unknown, errors: [] as string[], gate: 'can' as 'can' | 'viewer' | 'loading' }))
 vi.mock('../../lib/toast', async (importOriginal) => {
   const real = await importOriginal<{ useToast: () => Record<string, unknown> }>()
   const toast = { success: () => {}, error: (title: string, text?: string) => state.errors.push(`${title}: ${text ?? ''}`), info: () => {}, warning: () => {}, warn: () => {} }
@@ -26,7 +26,7 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
     state.calls.push({ path, method: opts.method, body: opts.body ? JSON.parse(opts.body) : null })
     if (path.includes('/cursor-payers')) return state.payers
     if (path.endsWith('/check-commit')) return { ok: true, data: state.check }
-    return { ok: true, data: state.patch }
+    return state.patchError ? { ok: false, error: { message: state.patchError } } : { ok: true, data: state.patch }
   },
   apiFetchMutate: async (path: string, opts: { body?: string; method?: string } = {}) => {
     state.calls.push({ path, method: opts.method, body: opts.body ? JSON.parse(opts.body) : null })
@@ -46,6 +46,7 @@ beforeEach(() => {
   state.calls = []
   state.check = null
   state.patch = {}
+  state.patchError = null
   state.mutate = { ok: true }
   state.payers = { ok: true, data: { cursor: false, accounts: [], auto: true, note: null } }
   state.gate = 'can'
@@ -172,9 +173,9 @@ describe('AgentVerdictChoices', () => {
   })
 
   // Live 2026-12-05: the agent asked for an approved version and a test path; the row had nowhere to answer.
-  const type = async (el: HTMLTextAreaElement, value: string) => {
+  const type = async (el: HTMLTextAreaElement | HTMLInputElement, value: string) => {
     await act(async () => {
-      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!
       set.call(el, value)
       el.dispatchEvent(new Event('input', { bubbles: true }))
     })
@@ -224,6 +225,18 @@ describe('AgentVerdictChoices', () => {
     await click(confirmBtn())
     expect((q('fixes-queue-answer-text') as HTMLTextAreaElement).value).toBe('Look in src/billing.')
     expect(state.errors).toEqual(['Not started: A fix for this report is already running.'])
+    expect(done).not.toHaveBeenCalled()
+  })
+
+  it('a refused close keeps the dialog and how it was fixed', async () => {
+    state.patchError = 'The audit log did not answer.'
+    const done = await render('already_fixed')
+    await click(q('fixes-queue-decide-fixed'))
+    await type(q('fixed-how') as HTMLInputElement, 'Fixed by hand in #44')
+    await click([...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary') && b.closest('[role="dialog"]'))!)
+    expect(state.calls.some((c) => c.method === 'PATCH')).toBe(true)
+    expect(state.errors.join(' ')).toContain('The audit log did not answer.')
+    expect((q('fixed-how') as HTMLInputElement).value).toBe('Fixed by hand in #44')
     expect(done).not.toHaveBeenCalled()
   })
 

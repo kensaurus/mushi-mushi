@@ -10,6 +10,7 @@
  */
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const slog = log.child('setup-gap-invalidate')
 
@@ -52,7 +53,7 @@ export async function invalidateStoredSetupGaps(db: Db, projectIds: string[]): P
     if (error && !/^(42P01|PGRST205)$/.test(String(error.code ?? ''))) throw new Error(error.message)
     return ids
   } catch (err) {
-    slog.warn('Could not drop stored setup gaps', { projects: ids.length, err: err instanceof Error ? err.message : String(err) })
+    slog.warn('Could not drop stored setup gaps', { projects: ids.length, err: errorForLog(err) })
     return []
   }
 }
@@ -62,7 +63,7 @@ export async function invalidateSetupGapsForKey(db: Db, key: KeyOwner): Promise<
   try {
     return await invalidateStoredSetupGaps(db, await projectsForKey(db, key))
   } catch (err) {
-    slog.warn('Could not find the apps a key serves', { err: err instanceof Error ? err.message : String(err) })
+    slog.warn('Could not find the apps a key serves', { err: errorForLog(err) })
     return []
   }
 }
@@ -72,7 +73,7 @@ export async function invalidateSetupGapsForOrg(db: Db, organizationId: string):
   try {
     return await invalidateStoredSetupGaps(db, await projectsForOrgs(db, [organizationId]))
   } catch (err) {
-    slog.warn('Could not find the organization\'s apps', { err: err instanceof Error ? err.message : String(err) })
+    slog.warn('Could not find the organization\'s apps', { err: errorForLog(err) })
     return []
   }
 }

@@ -38,6 +38,7 @@ import { queueBranchCapture, queuePrBranchCapture } from './branch-capture-queue
 import { BRANCH_CAPTURE_QUEUED_MS, BRANCH_CAPTURE_TAKE } from './branch-capture.ts'
 import { releaseRunBudget } from './llm-reservations.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { PR_CHECK_COLUMNS, type PrCheckRow } from './pr-check-read.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { privilegeChanges, type PolicyRef, type PolicyScan } from './rls-blast-radius.ts'
@@ -1012,7 +1013,7 @@ async function writeExpectationToBody(db: SupabaseClient, deps: PrCheckDeps, row
     const wrote = await deps.gh.writeFixPrBody(installationId, row.repo, row.pr_number, (body) => withExpectationBlock(body, e)).catch(() => 'refused' as const)
     if (wrote === 'refused') plog.info('expectation not written to the PR body', { checkId: row.id })
   } catch (err) {
-    plog.warn('expectation not written to the PR body', { checkId: row.id, err: String(err).slice(0, 200) })
+    plog.warn('expectation not written to the PR body', { checkId: row.id, err: errorForLog(err) })
   }
 }
 
@@ -1035,10 +1036,10 @@ async function recordExpectation(
     const e = computeExpectation({ files: files.files, filesComplete: files.complete, checks: result.checks, outcome: result.outcome, about: await fixAboutAreas(db, [fix.id]) })
     const a = await db.from('pr_checks').update({ expectation: e }).eq('id', row.id)
     const b = await db.from('fix_attempts').update({ expectation: e }).eq('id', fix.id)
-    if (a.error || b.error) plog.warn('expectation not stored', { checkId: row.id, err: String(a.error?.message ?? b.error?.message ?? '').slice(0, 200) })
+    if (a.error || b.error) plog.warn('expectation not stored', { checkId: row.id, err: errorForLog(a.error ?? b.error) })
     return e
   } catch (err) {
-    plog.warn('expectation not computed', { checkId: row.id, err: String(err).slice(0, 200) })
+    plog.warn('expectation not computed', { checkId: row.id, err: errorForLog(err) })
     return null
   }
 }
@@ -1152,7 +1153,7 @@ export async function overridePrCheck(
         else if ('id' in r) await patchRow(db, row.id, { check_run_id: r.id, post_error: null }, deps.now)
       }
     } catch (err) {
-      plog.warn('override not posted', { checkId: row.id, err: String(err) })
+      plog.warn('override not posted', { checkId: row.id, err: errorForLog(err) })
     }
   }
   return { ok: true, row: (await readRow(db, { id: row.id })) ?? next }
@@ -1261,7 +1262,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       out.more = end === 'more' || i < due.length - 1
       return out
     } catch (err) {
-      plog.warn('pr check sweep row failed', { checkId: row.id, err: String(err) })
+      plog.warn('pr check sweep row failed', { checkId: row.id, err: errorForLog(err) })
       out.failed++
       // The others get their turn in the next worker; the next pass tries this one again.
       await patchRow(db, row.id, {}, deps.now).catch(() => undefined)

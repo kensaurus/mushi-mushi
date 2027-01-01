@@ -30,6 +30,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { SentryApiError } from './sentry-api.ts';
 
 const log = rootLog.child('sentry-tenant');
@@ -220,7 +221,7 @@ export async function guardSentryDelivery(
       try {
         slug = normalizeSentryProjectSlug(await input.lookupSlug(issueId));
       } catch (err) {
-        log.warn('Sentry issue project lookup failed; deciding without it', { projectId: input.projectId, issueId, err: String(err).slice(0, 200) });
+        log.warn('Sentry issue project lookup failed; deciding without it', { projectId: input.projectId, issueId, err: errorForLog(err) });
       }
     }
   }
@@ -256,9 +257,9 @@ export type SentryIntakeReason =
 export async function bumpSentryIntakeCount(db: SupabaseClient, projectId: string, reason: SentryIntakeReason): Promise<void> {
   try {
     const { error } = await db.rpc('bump_sentry_intake_count', { p_project_id: projectId, p_reason: reason });
-    if (error) log.warn('Sentry intake count not stored', { projectId, reason, err: error.message });
+    if (error) log.warn('Sentry intake count not stored', { projectId, reason, err: errorForLog(error) });
   } catch (err) {
-    log.warn('Sentry intake count not stored', { projectId, reason, err: String(err).slice(0, 200) });
+    log.warn('Sentry intake count not stored', { projectId, reason, err: errorForLog(err) });
   }
 }
 
@@ -286,13 +287,13 @@ export async function sentryLinkProject(
     slug = (await lookupSlug(link.external_id))?.toLowerCase() ?? null;
   } catch (err) {
     if (err instanceof SentryApiError && err.status === 404) return { kind: 'gone' };
-    log.warn('Sentry issue project lookup failed', { issueId: link.external_id, err: String(err).slice(0, 200) });
+    log.warn('Sentry issue project lookup failed', { issueId: link.external_id, err: errorForLog(err) });
     return { kind: 'unknown' };
   }
   if (!slug) return { kind: 'unknown' };
   if (link.id) {
     const { error } = await db.from('report_external_issues').update({ sentry_project_slug: slug }).eq('id', link.id);
-    if (error) log.warn('Sentry link project not stored', { linkId: link.id, err: error.message });
+    if (error) log.warn('Sentry link project not stored', { linkId: link.id, err: errorForLog(error) });
   }
   link.sentry_project_slug = slug;
   return { kind: 'known', slug };

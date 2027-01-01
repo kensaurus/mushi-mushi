@@ -21,6 +21,7 @@ import { DRAFT_WAITS_FOR_PERSON, MAX_CONFLICT_AGENTS, NO_CI_DETAIL, checkNameLis
 import { isAgentAccount } from '../_shared/fix-decisions.ts'
 import { FOLLOWUP_MAX_PER_PR } from '../_shared/review-followup.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { landed, must } from '../_shared/db-must.ts'
 import {
   DEFAULT_TRAIN_INTERVAL_MINUTES,
@@ -205,7 +206,7 @@ async function trainEvent(db: SupabaseClient, rows: Array<{ fix_attempt_id: stri
       dedupe_key: `${dedupe}:${r.fix_attempt_id}`,
       payload: { repo: r.repo, pr: r.pr_number },
     })
-    if (error && (error as { code?: string }).code !== '23505') log.warn('train event not written', { err: error.message })
+    if (error && (error as { code?: string }).code !== '23505') log.warn('train event not written', { err: errorForLog(error) })
   }
 }
 
@@ -262,7 +263,7 @@ async function buildTrain(
     .select('id')
     .maybeSingle()
   if (error || !train) {
-    log.warn('release train row not written', { repo: args.repo, err: error?.message })
+    log.warn('release train row not written', { repo: args.repo, err: error ? errorForLog(error) : undefined })
     return 'row_failed'
   }
   const trainId = (train as { id: string }).id
@@ -290,7 +291,7 @@ async function finishMerged(db: SupabaseClient, train: TrainRow, mergeSha: strin
     try {
       await deps.finalize(db as never, a as never, { prUrl: String(a.pr_url ?? ''), prNumber: a.pr_number as number, repository: train.repo, source: 'merge_queue' } as never)
     } catch (err) {
-      log.warn('finalize after a train merge failed', { trainId: train.id, err: err instanceof Error ? err.message : String(err) })
+      log.warn('finalize after a train merge failed', { trainId: train.id, err: errorForLog(err) })
     }
   }
   // A squash leaves the member PRs open: close each as shipped, after finalize

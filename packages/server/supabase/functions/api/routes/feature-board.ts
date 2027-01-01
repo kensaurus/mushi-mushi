@@ -21,6 +21,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import type { Variables } from '../types.ts'
 import { userCanAccessProject } from '../shared.ts'
 
@@ -142,7 +143,7 @@ async function fireShippedNotification(
     flog.info('Ship notification delivered', { featureId: ticket.id, status: res.status })
     return { sent: true, statusCode: res.status }
   } catch (err) {
-    flog.warn('Ship notification failed', { featureId: ticket.id, error: String(err) })
+    flog.warn('Ship notification failed', { featureId: ticket.id, error: errorForLog(err) })
     return { sent: false, skipped: 'delivery_error' }
   }
 }
@@ -191,7 +192,7 @@ function featureBoardRoutes() {
       .order('created_at', { ascending: false })
 
     if (error) {
-      flog.error('Failed to fetch feature requests', { error: error.message })
+      flog.error('Failed to fetch feature requests', { error: errorForLog(error) })
       return dbError(c, error)
     }
 
@@ -323,7 +324,7 @@ function featureBoardRoutes() {
       if (insErr.code === '23505') {
         return jsonOk(c, { voted: true, action: 'already_voted' })
       }
-      flog.error('Vote insert failed', { error: insErr.message })
+      flog.error('Vote insert failed', { error: errorForLog(insErr) })
       return dbError(c, insErr)
     }
 

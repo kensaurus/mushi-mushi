@@ -12,7 +12,7 @@ export interface PublicFaqItem {
 export const PUBLIC_FAQ: readonly PublicFaqItem[] = [
   {
     q: 'I see no report button in my app',
-    a: 'On your computer: start the app again, so that it reads .env.local. In Next.js, app/layout.tsx must wrap {children} in <Providers>; the file app/providers.tsx alone shows nothing, and the setup still ticks it as done. On your live site: add the MUSHI settings from .env.local at your host, then publish again.',
+    a: 'On your computer: start the app again, so that it reads .env.local. In Next.js, app/layout.tsx must wrap {children} in <Providers>; the file app/providers.tsx alone shows nothing. npx mushi-mushi doctor tells you when that step is missing. On your live site: add the MUSHI settings from .env.local at your host, then publish again.',
   },
   {
     q: 'Reports return 401 or never show up',

@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { pinnedProjectRefusal } from '../../supabase/functions/mcp/pinned-project.ts'
+import { pinnedProjectRefusal, unreachableProjectRefusal } from '../../supabase/functions/mcp/pinned-project.ts'
 
 const PINNED = '1000000a-0000-4000-8000-000000000000'
 const OTHER = '1000000b-0000-4000-8000-000000000000'
@@ -27,5 +27,30 @@ describe('pinnedProjectRefusal', () => {
     const invoke = src.split('async function invokeToolAsResult(')[1]!.split('\n}\n')[0]!
     expect(invoke).toMatch(/const pinned = pinnedProjectRefusal\(args, ctx\.pinnedProjectId\)\s*if \(pinned\) throw new McpError\(ERR_INVALID_PARAMS, pinned\)\s*const data = await def\.handler\(/)
     expect(invoke).toContain('pinnedProjectId: ctx.pinnedProjectId,')
+  })
+})
+
+describe('unreachableProjectRefusal', () => {
+  const unread = () => Promise.reject(new Error('not asked'))
+
+  it('a project key and a connection given some projects refuse every other one, without a lookup', async () => {
+    expect(await unreachableProjectRefusal({ projectId: OTHER }, { ownProjectId: PINNED, reaches: unread })).toMatch(/not found.*opens only project/)
+    expect(await unreachableProjectRefusal({ projectId: OTHER }, { givenProjectIds: [PINNED], reaches: unread })).toMatch(/not found/)
+    expect(await unreachableProjectRefusal({ projectId: PINNED.toUpperCase() }, { ownProjectId: PINNED, reaches: unread })).toBeNull()
+    expect(await unreachableProjectRefusal({ projectId: PINNED }, { givenProjectIds: [PINNED], reaches: unread })).toBeNull()
+    expect(await unreachableProjectRefusal({}, { givenProjectIds: [], reaches: unread })).toBeNull()
+  })
+
+  it('an account connection looks it up, and an unread answer lets the call through', async () => {
+    expect(await unreachableProjectRefusal({ projectId: OTHER }, { reaches: async () => false })).toMatch(/Call list_projects/)
+    expect(await unreachableProjectRefusal({ projectId: OTHER }, { reaches: async () => true })).toBeNull()
+    expect(await unreachableProjectRefusal({ projectId: OTHER }, { reaches: async () => null })).toBeNull()
+  })
+
+  it('the hosted dispatcher asks before every handler', () => {
+    const src = readFileSync(new URL('../../supabase/functions/mcp/index.ts', import.meta.url), 'utf8')
+    const invoke = src.split('async function invokeToolAsResult(')[1]!.split('\n}\n')[0]!
+    expect(invoke.indexOf('unreachableProjectRefusal(args')).toBeGreaterThan(0)
+    expect(invoke.indexOf('unreachableProjectRefusal(args')).toBeLessThan(invoke.indexOf('def.handler('))
   })
 })

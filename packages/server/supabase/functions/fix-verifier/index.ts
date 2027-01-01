@@ -60,6 +60,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { z } from 'npm:zod@3'
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import type { ResolvedKey } from '../_shared/byok.ts'
@@ -688,7 +689,7 @@ export async function verifyOne(ctx: RunContext, candidate: Candidate): Promise<
         detail: evaluation.gates.map((g) => g.label).join(' · '),
         dedupe: `verified:${attempt.id}:${headSha}`,
         payload: { headSha, gates: evaluation.gates.map((g) => ({ id: g.id, status: g.status })) },
-      }).catch((err) => log.warn('verified event not written', { fixAttemptId: attempt.id, err: String(err) }))
+      }).catch((err) => log.warn('verified event not written', { fixAttemptId: attempt.id, err: errorForLog(err) }))
     }
 
     // Step 4: merge, one app at a time so the daily cap holds.
@@ -821,7 +822,7 @@ async function mergeVerified(
     })
   } catch (err) {
     // GitHub merged; the webhook or ci-sync finishes the bookkeeping.
-    log.warn('finalize after a verified merge failed', { fixAttemptId: m.attempt.id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('finalize after a verified merge failed', { fixAttemptId: m.attempt.id, err: errorForLog(err) })
   }
   await insertVerifyEvent(db, { fixAttemptId: m.attempt.id, projectId: m.attempt.project_id }, {
     kind: 'auto_merged',
@@ -830,7 +831,7 @@ async function mergeVerified(
     detail: `Every check passed on ${m.headSha.slice(0, 7)}; Mushi Mushi squash-merged it.`,
     dedupe: `auto_merged:${m.attempt.id}:${m.headSha}`,
     payload: { headSha: m.headSha, mergeSha },
-  }).catch((err) => log.warn('auto_merged event not written', { fixAttemptId: m.attempt.id, err: String(err) }))
+  }).catch((err) => log.warn('auto_merged event not written', { fixAttemptId: m.attempt.id, err: errorForLog(err) }))
   return 'merged'
 }
 
@@ -869,7 +870,7 @@ export async function watchRegressions(ctx: RunContext): Promise<void> {
       ctx.summary.watched++
     } catch (err) {
       ctx.summary.errors++
-      log.warn('regression watch failed for one fix', { fixAttemptId: merge.fix_attempt_id, err: err instanceof Error ? err.message : String(err) })
+      log.warn('regression watch failed for one fix', { fixAttemptId: merge.fix_attempt_id, err: errorForLog(err) })
     }
   }
 }
@@ -1254,7 +1255,7 @@ function landedPr(a: MergedAttemptRow): { ref: GithubRepoRef; number: number } |
 /** Runs marked when they ran on their repo's own default branch. A failed read leaves main and master as they are. */
 async function withDefaultBranch<T extends BranchRow & { project_id: string; repo: string }>(db: SupabaseClient, rows: T[]): Promise<T[]> {
   const marked = await markDefaultBranch(db, rows)
-  if (marked.error) log.warn('default branches read failed (only main and master count this tick)', { err: marked.error })
+  if (marked.error) log.warn('default branches read failed (only main and master count this tick)', { err: errorForLog(marked.error) })
   return marked.rows
 }
 

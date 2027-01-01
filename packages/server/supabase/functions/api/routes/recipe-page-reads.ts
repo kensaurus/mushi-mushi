@@ -18,6 +18,7 @@ import type { getServiceClient } from '../../_shared/db.ts'
 import type { SnapshotRow } from '../../_shared/design-plane.ts'
 import { GATE_IDS } from '../../_shared/gate-ids.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { DESIGN_GATE, DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE, GATE_RUN_COLUMNS, loadLatestGateRuns, type GateRunRow } from '../../_shared/latest-gate-runs.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -115,7 +116,7 @@ export async function loadLatestRunsByApp(db: Db, projectIds: readonly string[])
     read = await newestPerApp(db, projectIds, lists)
   } catch (err) {
     if (!(err instanceof ReadRefusedError)) throw err
-    log.warn('combined check-run read refused, each app reads its own', { apps: projectIds.length, err: err.message.slice(0, 300) })
+    log.warn('combined check-run read refused, each app reads its own', { apps: projectIds.length, err: errorForLog(err) })
     return new Map(await mapWithConcurrency(projectIds, APPS_ALONE, async (id): Promise<[string, AppGateRun[]]> =>
       [id, (await loadLatestGateRuns(db, id, gates)).map((r) => ({ ...r, project_id: id }))]))
   }
@@ -191,7 +192,7 @@ export function startRecipePageReads(
   own.openCounts.catch(() => {})
   // Said in the log: the answer stays right without the batch, only slower, so nobody would notice.
   const alone = (batch: string, err?: unknown) => {
-    log.warn('recipe page read failed, each app reads its own', { batch, err: err ? String(err) : undefined })
+    log.warn('recipe page read failed, each app reads its own', { batch, err: err ? errorForLog(err) : undefined })
     return null
   }
   const base = loadBase(db, projectIds).then((b) => b ?? alone('base'), (err) => alone('base', err))

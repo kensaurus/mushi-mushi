@@ -44,6 +44,7 @@ import type { Variables } from '../types.ts';
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { wordsForReporter } from '../../_shared/report-limits.ts';
 import { groupPeople } from '../../_shared/report-groups.ts';
 import { signStoredObject } from '../../_shared/report-objects.ts';
@@ -235,14 +236,14 @@ async function fixLinkRepoKeys(db: Db, projectId: string): Promise<Set<string>> 
     .eq('project_id', projectId)
     .maybeSingle();
   if (settings.error) {
-    inboxLog.warn('fix_link_settings_read_failed', { error: settings.error.message });
+    inboxLog.warn('fix_link_settings_read_failed', { error: errorForLog(settings.error) });
     return new Set();
   }
   const row = settings.data as { github_repo_url?: string | null; reporter_fix_link?: boolean | null } | null;
   if (row?.reporter_fix_link !== true) return new Set();
   const repos = await db.from('project_repos').select('repo_url').eq('project_id', projectId).limit(50);
   if (repos.error) {
-    inboxLog.warn('fix_link_repos_read_failed', { error: repos.error.message });
+    inboxLog.warn('fix_link_repos_read_failed', { error: errorForLog(repos.error) });
     return new Set();
   }
   return githubRepoKeys([
@@ -270,7 +271,7 @@ async function fixRollouts(db: Db, projectId: string, entries: InboxEntry[], not
     fixLinkRepoKeys(db, projectId),
   ]);
   if (error) {
-    inboxLog.warn('fix_rollout_read_failed', { error: error.message });
+    inboxLog.warn('fix_rollout_read_failed', { error: errorForLog(error) });
     return out;
   }
   const byReport = new Map<string, ShippedAttempt[]>();
@@ -466,7 +467,7 @@ export function registerReporterInboxRoutes(
     if (updErr) return dbError(c, updErr);
 
     const unread = await ownNotifications<OwnNotification & { notification_type: string; payload: Record<string, unknown> | null }>(db, caller, projectId, 'id, report_id, notification_type, payload, created_at');
-    if (unread.error) inboxLog.error('unread_total_failed', { error: unread.error.message });
+    if (unread.error) inboxLog.error('unread_total_failed', { error: errorForLog(unread.error) });
 
     return c.json({
       ok: true,

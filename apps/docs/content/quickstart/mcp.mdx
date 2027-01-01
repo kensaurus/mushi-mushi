@@ -186,7 +186,7 @@ Add to `.cursor/mcp.json` in your repo root:
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.43"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.44"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -223,7 +223,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.43"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.44"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -276,11 +276,13 @@ reported a bug" to "fixed in my editor", and to set Mushi Mushi up in one prompt
 | `propose_setup` | Send one setup plan for you to approve in the console |
 | `use_mushi` | Which tools to use for a task |
 | `find_tools` | Search every other tool by keyword |
-| `enable_toolset` | Turn on a group of tools (for example `qa` or `fixes`) |
+| `enable_toolset` | Turn on a group of tools (for example `qa` or `fixes`); on the hosted server it gives the address to use |
 
 The other tools stay off until you need them. Ask the agent to *"find the
-Mushi tool for QA stories"*: it calls `find_tools`, then `enable_toolset`, and
-your editor picks up the new tools without a restart. To start with more, set
+Mushi tool for QA stories"*: on the hosted server `find_tools` answers
+with the server address that has it, and you put that address in your editor and
+reconnect. On a local server the agent calls `enable_toolset` and your editor picks
+up the new tools without a restart. To start a local server with more, set
 `MUSHI_FEATURES` in the server's env block (for example `core,qa`, or `all`
 for every tool). The full list is in [MCP tools](/sdks/mcp-tools).
 
@@ -299,8 +301,9 @@ After setup, run:
 npx mushi-mushi setup --ide cursor --with-rules
 ```
 
-This writes a `.cursorrules` file that tells Cursor to call `get_fix_context`
-before writing a fix and `submit_fix_result` after. Download the template:
+This adds rules to `.cursorrules` that tell Cursor to call `get_fix_context`
+before writing a fix and `submit_fix_result` after. Your own rules in that file
+stay as they are. Download the template:
 [cursor.cursorrules](/integrations/cursor.cursorrules)
 
 ## Troubleshooting

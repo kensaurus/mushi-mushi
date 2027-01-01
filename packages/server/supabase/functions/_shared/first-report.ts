@@ -40,7 +40,7 @@ export const NON_REAL_REPORT_SOURCES: ReadonlySet<string> = new Set([...TEST_REP
  * Report sources that are never a project's activation "first report": the
  * fixtures above, plus `admin_file` (a report an operator filed by hand from
  * the console, `mushi reports file` or MCP `file_report`) and `cli_wizard`
- * (the test report `mushi init` sends). A filed report is real work, so it
+ * (the test report `mushi init` and `mushi test` send). A filed report is real work, so it
  * keeps judge sampling and the known-issues lookup (isNonRealReport); it just
  * is not the app's users reporting.
  */

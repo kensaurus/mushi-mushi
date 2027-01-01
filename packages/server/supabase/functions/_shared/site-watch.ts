@@ -53,6 +53,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { crawlerAntibotError } from './home-thumbnail.ts';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { MONITOR_USER_AGENT, hasMonitorTag, monitorScrapeBody, tagMonitorUrl, untagMonitorUrl } from './monitor-url.ts';
 import { nextWatchUrls, pageKey, selectWatchUrls, type WatchUrlInput } from './site-watch-urls.ts';
 
@@ -1236,7 +1237,7 @@ export async function processCheck(
         .not('resolved_at', 'is', null)
         .select('id');
       if (error) {
-        log.warn('site_watch_pages reopen failed', { watchId: watch.id, url: page.url, err: error.message });
+        log.warn('site_watch_pages reopen failed', { watchId: watch.id, url: page.url, err: errorForLog(error) });
         continue;
       }
       if (!data || (data as unknown[]).length === 0) continue;
@@ -1248,7 +1249,7 @@ export async function processCheck(
         .single();
       if (error) {
         if (error.code !== '23505') {
-          log.warn('site_watch_pages claim failed', { watchId: watch.id, url: page.url, err: error.message });
+          log.warn('site_watch_pages claim failed', { watchId: watch.id, url: page.url, err: errorForLog(error) });
         }
         continue;
       }
@@ -1642,7 +1643,7 @@ export async function settleSuspects(db: SupabaseClient, watch: SiteWatchRow, de
       .is('resolved_at', null)
       .select('id');
     if (error) {
-      log.warn('site_watch_pages filing claim failed', { watchId: watch.id, url: f.s.url, err: error.message });
+      log.warn('site_watch_pages filing claim failed', { watchId: watch.id, url: f.s.url, err: errorForLog(error) });
       continue;
     }
     if (!data || (data as unknown[]).length === 0) continue;
@@ -1678,7 +1679,7 @@ export async function settleSuspects(db: SupabaseClient, watch: SiteWatchRow, de
   for (const g of groups) {
     const { error: insErr } = await db.from('reports').insert(g.report);
     if (insErr) {
-      log.warn('site-watch report insert failed', { watchId: watch.id, err: insErr.message });
+      log.warn('site-watch report insert failed', { watchId: watch.id, err: errorForLog(insErr) });
       // Give the claims back so the next poll files them.
       for (const m of g.members) {
         await db.from('site_watch_pages').update({ confirmed_at: null }).eq('id', m.s.id);

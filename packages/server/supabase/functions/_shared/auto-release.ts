@@ -33,6 +33,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { isProductionDeployment } from './production-deploy.ts'
 import { publishRelease, type PublishReleaseResult } from './release-publish.ts'
 import type { ReleaseDelivery } from './release-reporters.ts'
@@ -233,7 +234,7 @@ export async function runAutoRelease(
     .eq('project_id', projectId)
     .maybeSingle()
   if (settingsErr) {
-    arLog.warn('auto_release_enabled unreadable; treating auto-release as off', { projectId, err: settingsErr.message })
+    arLog.warn('auto_release_enabled unreadable; treating auto-release as off', { projectId, err: errorForLog(settingsErr) })
     return { status: 'disabled' }
   }
   if ((settings as { auto_release_enabled?: boolean } | null)?.auto_release_enabled !== true) return { status: 'disabled' }
@@ -353,7 +354,7 @@ export function scheduleAutoRelease(
       return outcome
     })
     .catch((err) => {
-      arLog.error('auto-release threw', { projectId, source: trigger.source, err: String(err).slice(0, 300) })
+      arLog.error('auto-release threw', { projectId, source: trigger.source, err: errorForLog(err) })
       return null
     })
   const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime
@@ -387,7 +388,7 @@ async function soleProductionTargets(db: SupabaseClient, projectIds: readonly st
   const out = new Map<string, string>()
   const { data, error } = await db.from('app_recipe_snapshots').select('project_id, manifest').in('project_id', projectIds).eq('is_current', true)
   if (error) {
-    arLog.warn('deploy targets not read; the environment name is stored', { err: error.message })
+    arLog.warn('deploy targets not read; the environment name is stored', { err: errorForLog(error) })
     return out
   }
   for (const row of (data ?? []) as Array<{ project_id: string; manifest: unknown }>) {
@@ -425,7 +426,7 @@ export async function routeGithubShipEvent(
     .eq('github_app_installation_id', installationId)
     .limit(10)
   if (error) {
-    arLog.error('auto-release: project_repos lookup failed', { event, repo, err: error.message })
+    arLog.error('auto-release: project_repos lookup failed', { event, repo, err: errorForLog(error) })
     return { status: 500, body: { ok: false, error: 'project_repos lookup failed; redeliver' }, projectIds: [] }
   }
   const projectIds = [...new Set(((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id).filter((id) => !foreign.has(id)))]
@@ -452,7 +453,7 @@ export async function routeGithubShipEvent(
       error: null,
     })))
     if (obsErr) {
-      arLog.error('deploy observation insert failed', { repo, err: obsErr.message })
+      arLog.error('deploy observation insert failed', { repo, err: errorForLog(obsErr) })
       return { status: 500, body: { ok: false, error: 'deploy observation not stored; redeliver' }, projectIds: [] }
     }
   }

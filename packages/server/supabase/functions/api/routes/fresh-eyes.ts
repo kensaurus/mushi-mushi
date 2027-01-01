@@ -26,6 +26,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { isOperatorUser, requireOperator } from '../../_shared/operator-gate.ts'
 import { checkIngestQuota } from '../../_shared/quota.ts'
@@ -384,7 +385,7 @@ export function registerFreshEyesRoutes(app: Hono<{ Variables: Variables }>): vo
       const { data: have } = await db.from('metric_series').select('id').eq('project_id', projectId).like('metric_name', 'fresh_eyes.%').eq('dimension', localRunId).limit(1)
       if (!have?.length) {
         const { error: mErr } = await db.from('metric_series').insert(metrics)
-        if (mErr) flog.warn('fresh-eyes metrics not written', { projectId, localRunId, err: mErr.message })
+        if (mErr) flog.warn('fresh-eyes metrics not written', { projectId, localRunId, err: errorForLog(mErr) })
       }
     }
     return c.json({ ok: true, data: { id: (saved as { id: string }).id } })
@@ -486,7 +487,7 @@ export function registerFreshEyesRoutes(app: Hono<{ Variables: Variables }>): vo
     if (insErr) return dbError(c, insErr)
     await queueReportClassification(db, reportId, projectId)
     await db.from('usage_events').insert({ project_id: projectId, event_name: 'reports_ingested', quantity: 1, metadata: { report_id: reportId, source: 'fresh_eyes' } }).then(({ error }) => {
-      if (error) flog.warn('usage event insert failed', { reportId, err: error.message })
+      if (error) flog.warn('usage event insert failed', { reportId, err: errorForLog(error) })
     })
     await logAudit(db, projectId, userId, 'report.created', 'report', reportId, { source: 'fresh_eyes', run: localRunId, rule: f.rule, basis: f.basis }, { actorType: c.get('authMethod') === 'apiKey' ? 'api_key' : 'user' })
     return c.json({ ok: true, data: { reportId, duplicateOf: null } })
@@ -511,7 +512,7 @@ export function registerFreshEyesRoutes(app: Hono<{ Variables: Variables }>): vo
       .lt('started_at', new Date(now.getTime() - FRESH_EYES_QUEUED_TTL_MS).toISOString())
       .select('id, local_run_id')
       .then(async ({ data, error }) => {
-        if (error) return flog.warn('stale queued runs not stopped', { projectId, err: error.message })
+        if (error) return flog.warn('stale queued runs not stopped', { projectId, err: errorForLog(error) })
         // Each gives its reservation back.
         for (const r of (data ?? []) as Array<{ id: string; local_run_id: string }>) await settleFreshEyesRun(db, { id: r.id, project_id: projectId, local_run_id: r.local_run_id })
       })

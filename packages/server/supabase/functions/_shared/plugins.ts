@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { noAnswer } from './no-answer.ts'
 import { assertResolvesPublic, assertSafeOutboundUrl, privateNamesAllowed, runtimeLookup } from './inventory-guards.ts'
 import { cursorKeyForNewWork, onCursorKey } from './cursor-keys.ts'
@@ -67,7 +68,7 @@ export async function executePluginHook<T>(
 
       result = await Promise.race([hookFn(...args), timeoutPromise])
     } catch (err) {
-      pluginLog.error('Plugin hook failed', { plugin: plugin.plugin_name, hook: hookName, err: String(err) })
+      pluginLog.error('Plugin hook failed', { plugin: plugin.plugin_name, hook: hookName, err: errorForLog(err) })
     }
   }
 
@@ -197,7 +198,7 @@ export function dispatchPluginEventDetached(
     pluginLog.warn('Detached plugin dispatch failed', {
       projectId,
       event,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
   })
   const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } })
@@ -249,7 +250,7 @@ export async function dispatchPluginEvent(
     .eq('is_active', true)
 
   if (error) {
-    pluginLog.warn('Failed to read project_plugins for dispatch', { projectId, event, error: error.message })
+    pluginLog.warn('Failed to read project_plugins for dispatch', { projectId, event, error: errorForLog(error) })
     return
   }
 
@@ -876,7 +877,7 @@ async function deliverSkillPipelineStep(
     try {
       await cancelCursorRun({ apiKey: resolvedApiKey }, agentId, runId)
     } catch (err) {
-      pluginLog.warn('Cursor run cancel after pipeline abort failed', { runId: d.runId, err: String(err).slice(0, 200) })
+      pluginLog.warn('Cursor run cancel after pipeline abort failed', { runId: d.runId, err: errorForLog(err) })
     }
     return
   }
@@ -1062,7 +1063,7 @@ export async function postSignedWebhook(req: SignedWebhookRequest): Promise<Sign
     const privateHost = String(err).includes('outbound-blocked: PRIVATE_HOST')
     if (privateHost) status = 'blocked'
     else if (controller.signal.aborted) status = 'timeout'
-    if (!privateHost) pluginLog.warn('plugin address got no answer', { err: String(err) })
+    if (!privateHost) pluginLog.warn('plugin address got no answer', { err: errorForLog(err) })
     excerpt = privateHost ? 'PRIVATE_HOST' : noAnswer('The plugin’s server', err, { address: true })
   } finally {
     clearTimeout(tm)
@@ -1176,7 +1177,7 @@ async function loadSecret(db: SupabaseClient, ref: string): Promise<string | nul
   const name = ref.startsWith('vault://') ? ref.slice('vault://'.length) : ref
   const { data, error } = await db.rpc('vault_lookup', { secret_name: name })
   if (error) {
-    pluginLog.warn('vault_lookup failed for plugin secret', { error: error.message })
+    pluginLog.warn('vault_lookup failed for plugin secret', { error: errorForLog(error) })
     return null
   }
   return typeof data === 'string' ? data : null

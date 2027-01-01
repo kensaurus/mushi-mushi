@@ -15,6 +15,7 @@ import { addressHint, addressProblem } from './server-address.js'
 import { findSdkImport } from './snippet-inject.js'
 import { checkInSource, waitForIngestReady } from './heartbeat-wait.js'
 import { describeUnsafeSdkKey, probeKeyScope, type ProbeKeyScope } from './key-scopes.js'
+import { writeAgentNotes } from './agent-notes.js'
 import { buildMcpServerBlock, buildMcpServerName, writeMcpServerEntry } from './mcp-config.js'
 import { printText } from './print.js'
 
@@ -33,7 +34,7 @@ export interface ConnectOptions {
   cwd?: string
   /** Write MUSHI_* / VITE_* env lines to .env.local, or .env for a Node server (merge, never overwrite keys). */
   writeEnv?: boolean
-  /** Run mushi setup --ide cursor after saving config. */
+  /** Write .cursor/mcp.json and the note for coding agents after saving config. */
   wireIde?: boolean
   /** Poll ingest-setup until sdk_installed is true. */
   wait?: boolean
@@ -193,6 +194,7 @@ export async function runConnect(
     await writeMcpServerEntry({ configPath: mcpPath, serverName, serverBlock })
     messages.push(`✓ Wired ${mcpPath} — restart Cursor and run "list mushi tools"`)
     messages.push(`  The MCP server reads the key saved in ${CONFIG_PATH} (export MUSHI_API_KEY before launching Cursor to override it).`)
+    messages.push(...writeAgentNotes({ cwd, ide: 'cursor', projectId }))
   }
 
   let heartbeat: ConnectResult['heartbeat'] = null

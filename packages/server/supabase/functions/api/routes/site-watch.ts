@@ -18,6 +18,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { firecrawlMapOwnSite, resolveFirecrawl } from '../../_shared/firecrawl.ts';
@@ -237,7 +238,7 @@ export function registerSiteWatchRoutes(app: Hono<{ Variables: Variables }>): vo
         }
       }
       const mapped = await firecrawlMapOwnSite(db, a.projectId, baseUrl, { limit: mapLimit(pageLimit) }).catch((err) => {
-        slog.warn('site-watch map failed', { projectId: a.projectId, err: String(err).slice(0, 200) });
+        slog.warn('site-watch map failed', { projectId: a.projectId, err: errorForLog(err) });
         return null;
       });
       urls = selectWatchUrls({ baseUrl, limit: pageLimit, current: watchedNow, lastPages: [], mapped });
@@ -296,7 +297,7 @@ export function registerSiteWatchRoutes(app: Hono<{ Variables: Variables }>): vo
     } else if (existing) {
       // Pages left out of the new list are no longer checked.
       await resolvePagesOutside(db, existing.id as string, urls, new Date().toISOString()).catch((err) => {
-        slog.warn('site-watch close dropped findings failed', { projectId: a.projectId, err: String(err).slice(0, 200) });
+        slog.warn('site-watch close dropped findings failed', { projectId: a.projectId, err: errorForLog(err) });
       });
     }
 
@@ -338,7 +339,7 @@ export function registerSiteWatchRoutes(app: Hono<{ Variables: Variables }>): vo
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded');
       if (limited) c.header('Retry-After', '3600');
-      if (!limited) slog.warn('site-watch run rate limit check failed', { err: rateErr.message });
+      if (!limited) slog.warn('site-watch run rate limit check failed', { err: errorForLog(rateErr) });
       return c.json(
         {
           ok: false,

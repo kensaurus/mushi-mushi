@@ -21,6 +21,7 @@ import { z } from 'npm:zod@3'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { readBodyCapped } from '../../_shared/read-body-capped.ts'
 import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { buildBreakEven } from '../../_shared/break-even/derive.ts'
@@ -150,7 +151,7 @@ export function registerBreakEvenRoutes(app: Hono<{ Variables: Variables }>, dep
       })
       return c.json({ ok: true, data })
     } catch (err) {
-      blog.error('break-even build failed', { orgId: access.orgId, err: (err as Error)?.message ?? String(err) })
+      blog.error('break-even build failed', { orgId: access.orgId, err: errorForLog(err) })
       return jsonError(c, 'BREAK_EVEN_FAILED', 'The break-even view could not be built. Try again in a minute.', 500)
     }
   })
@@ -223,7 +224,7 @@ export function registerBreakEvenRoutes(app: Hono<{ Variables: Variables }>, dep
       updated_at: deps.now().toISOString(),
     }, { onConflict: 'project_id' })
     if (error) {
-      blog.error('break-even inputs write failed', { orgId: access.orgId, err: error.message })
+      blog.error('break-even inputs write failed', { orgId: access.orgId, err: errorForLog(error) })
       return jsonError(c, 'DB_ERROR', 'The price could not be saved.', 500)
     }
     return c.json({ ok: true, data: { projectId } })
@@ -248,7 +249,7 @@ export function registerBreakEvenRoutes(app: Hono<{ Variables: Variables }>, dep
       updated_at: deps.now().toISOString(),
     }, { onConflict: 'organization_id' })
     if (error) {
-      blog.error('break-even team write failed', { orgId: access.orgId, err: error.message })
+      blog.error('break-even team write failed', { orgId: access.orgId, err: errorForLog(error) })
       return jsonError(c, 'DB_ERROR', 'The known total could not be saved.', 500)
     }
     return c.json({ ok: true, data: { organizationId: access.orgId } })
@@ -284,7 +285,7 @@ export function registerBreakEvenRoutes(app: Hono<{ Variables: Variables }>, dep
     }
     const { error } = await db.from('cost_model_overrides').upsert(row, { onConflict: 'organization_id,project_id,component' })
     if (error) {
-      blog.error('break-even override write failed', { orgId: access.orgId, err: error.message })
+      blog.error('break-even override write failed', { orgId: access.orgId, err: errorForLog(error) })
       return jsonError(c, 'DB_ERROR', 'The figure could not be saved.', 500)
     }
     return c.json({ ok: true, data: { cleared: false } })
@@ -332,7 +333,7 @@ export function registerBreakEvenRoutes(app: Hono<{ Variables: Variables }>, dep
     }))
     const { error } = await db.from('cost_model_lines').upsert(rows, { onConflict: 'organization_id,project_id,component' })
     if (error) {
-      blog.error('cost lines write failed', { orgId: access.orgId, count: rows.length, err: error.message })
+      blog.error('cost lines write failed', { orgId: access.orgId, count: rows.length, err: errorForLog(error) })
       return jsonError(c, 'DB_ERROR', 'The lines could not be saved. Nothing was changed.', 500)
     }
     let removed = 0

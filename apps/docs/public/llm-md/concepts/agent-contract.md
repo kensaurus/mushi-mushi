@@ -84,6 +84,8 @@ This writes:
   opens a browser sign-in on first use and stores the key itself, so no key
   lands in the repo. `--stdio` (or its alias `--ci`) writes a local stdio
   entry instead, which reads the key from the saved CLI config.
+- A short note in `AGENTS.md` or `CLAUDE.md` that tells your coding agent when to use Mushi Mushi.
+  Your own text stays; `--no-agent-note` leaves it out.
 - `.claude/rules/mushi.md` (Claude Code) or `.cursorrules` (Cursor), from
   `--with-rules` — the evolution-loop coding rules.
 - `.mushi/lessons.json`, from `sync-lessons` — the project's promoted lessons.

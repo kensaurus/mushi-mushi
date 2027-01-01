@@ -29,6 +29,7 @@ import type { BaseFileState } from './fix-file-guard.ts'
 import { readRequiredChecks } from './github-required-checks.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { textOnly } from './outbound-text.ts'
 
 const log = rootLog.child('ci-cost-fix')
@@ -264,7 +265,7 @@ export async function loadWorkflowMinutes(
       .order('job_id', { ascending: true })
       .range(start, start + CI_JOB_PAGE - 1)
     if (error) {
-      log.warn('ci_jobs read failed', { err: error.message })
+      log.warn('ci_jobs read failed', { err: errorForLog(error) })
       return null
     }
     const got = (data ?? []) as CostFixCiJobRow[]
@@ -502,7 +503,7 @@ export async function runCiCostFixJob(db: SupabaseClient, jobId: string, deps: C
       .update({ status, ...patch, finished_at: at, updated_at: at })
       .eq('id', job.id)
       .eq('status', 'running')
-    if (error) log.warn('ci_cost_fix_jobs finish failed', { jobId: job.id, err: error.message })
+    if (error) log.warn('ci_cost_fix_jobs finish failed', { jobId: job.id, err: errorForLog(error) })
   }
   const fail = async (code: CostFixErrorCode, detail?: string, text = costFixErrorText(code)): Promise<CostFixRunResult> => {
     await finish('failed', { error_code: code, error: text })
@@ -649,12 +650,12 @@ export async function refreshCostFixMeasurement(
     patch.updated_at = now.toISOString()
     const { error } = await db.from('ci_cost_fix_jobs').update(patch).eq('id', job.id)
     if (error) {
-      log.warn('ci_cost_fix_jobs measurement save failed', { jobId: job.id, err: error.message })
+      log.warn('ci_cost_fix_jobs measurement save failed', { jobId: job.id, err: errorForLog(error) })
       return job
     }
     return { ...job, ...(patch as Partial<CostFixJobRow>) }
   } catch (err) {
-    log.warn('ci cost fix measurement failed', { jobId: job.id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('ci cost fix measurement failed', { jobId: job.id, err: errorForLog(err) })
     return job
   }
 }

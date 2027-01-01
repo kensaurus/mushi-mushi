@@ -25,6 +25,7 @@ import { apiKeyAuth, requireApiKeyScope } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { readProjectOrganizationId } from '../../_shared/project-org.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { runnerIngestSchema } from '../../_shared/schemas.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { jsonError } from '../shared.ts'
@@ -107,7 +108,7 @@ async function ingestRunner(c: Context, deps: RunnerIngestDeps): Promise<Respons
       { onConflict: 'organization_id,host_id' },
     )
     if (error) {
-      clog.error('runner heartbeat upsert failed', { projectId, err: error.message })
+      clog.error('runner heartbeat upsert failed', { projectId, err: errorForLog(error) })
       return jsonError(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
     }
     return c.json({ ok: true, data: { kind: 'heartbeat', hostId: h.host_id, runners: body.runners.length, receivedAt: now.toISOString() } })
@@ -138,7 +139,7 @@ async function ingestRunner(c: Context, deps: RunnerIngestDeps): Promise<Respons
     { onConflict: 'organization_id,host_id,job_key,phase', ignoreDuplicates: true },
   )
   if (error) {
-    clog.error('runner job sample insert failed', { projectId, err: error.message })
+    clog.error('runner job sample insert failed', { projectId, err: errorForLog(error) })
     return jsonError(c, 'DB_ERROR', 'The job sample could not be stored.', 500)
   }
   return c.json({ ok: true, data: { kind: 'job', jobKey: body.job_key, phase: body.phase } })

@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { endpointKeySafety, isKeySafeEndpoint, missingApiKeyReport, resolveStdioCredentials, type CliConfigSnapshot } from '../stdio-config.js'
+import { cliConfigFrom, endpointKeySafety, isKeySafeEndpoint, missingApiKeyReport, resolveStdioCredentials, savedKeyPlace, type CliConfigSnapshot } from '../stdio-config.js'
 
 const DEFAULT_ENDPOINT = 'https://default.example/functions/v1/api'
 const NO_CLI: CliConfigSnapshot = { path: '/home/u/.config/mushi/config.json', found: false }
@@ -47,7 +47,63 @@ describe('placeholder detection', () => {
   })
 })
 
+describe('cliConfigFrom', () => {
+  const PATH = '/home/u/.config/mushi/config.json'
+  const FILE = {
+    version: 2,
+    activeProfile: 'default',
+    profiles: {
+      default: { apiKey: 'mushi_a', projectId: 'project-a' },
+      shop: { apiKey: 'mushi_b', projectId: 'project-b', endpoint: 'https://self.example/api' },
+      empty: {},
+    },
+  }
+
+  it('reads the profiles file mushi login writes, which used to look like no key at all', () => {
+    expect(cliConfigFrom(FILE, PATH, {})).toMatchObject({ apiKey: 'mushi_a', projectId: 'project-a', found: true, profile: 'default' })
+    expect(cliConfigFrom({ ...FILE, activeProfile: 'shop' }, PATH, {})).toMatchObject({ apiKey: 'mushi_b', endpoint: 'https://self.example/api' })
+  })
+
+  it('reads an older flat file as the default profile', () => {
+    expect(cliConfigFrom({ apiKey: 'mushi_flat' }, PATH, {})).toMatchObject({ apiKey: 'mushi_flat', found: true })
+    expect(cliConfigFrom({ apiKey: 'mushi_flat' }, PATH, { MUSHI_PROFILE: 'shop' }).apiKey).toBeUndefined()
+  })
+
+  it('MUSHI_PROFILE wins, and one that does not exist is never replaced by another', () => {
+    expect(cliConfigFrom(FILE, PATH, { MUSHI_PROFILE: 'shop' }).apiKey).toBe('mushi_b')
+    const gone = cliConfigFrom(FILE, PATH, { MUSHI_PROFILE: 'gone', MUSHI_PROJECT_ID: 'project-b' })
+    expect(gone.apiKey).toBeUndefined()
+    const resolved = resolveStdioCredentials({}, gone, DEFAULT_ENDPOINT)
+    expect(missingApiKeyReport({ env: {}, cli: gone, resolved })).toContain('no key in profile "gone"')
+  })
+
+  it('takes the profile saved for the project this server entry names', () => {
+    expect(cliConfigFrom(FILE, PATH, { MUSHI_PROJECT_ID: 'project-b' }).profile).toBe('shop')
+    expect(cliConfigFrom(FILE, PATH, { MUSHI_PROJECT_ID: 'project-c' }).profile).toBe('default')
+  })
+
+  it('survives a file that is not an object, and says where the key is without the key', () => {
+    expect(cliConfigFrom(null, PATH, {})).toMatchObject({ found: true })
+    expect(savedKeyPlace(cliConfigFrom(FILE, PATH, {}))).toBe(`${PATH} (profile "default")`)
+  })
+})
+
 describe('resolveStdioCredentials', () => {
+  it('keeps the saved key at hand beside another env key, only for the server it was saved for', () => {
+    const env = { MUSHI_API_KEY: 'mushi_env' }
+    expect(resolveStdioCredentials(env, CLI_WITH_KEY, DEFAULT_ENDPOINT)).toMatchObject({ apiKey: 'mushi_env', savedKey: 'mushi_fromcli' })
+    expect(resolveStdioCredentials({ ...env, MUSHI_API_ENDPOINT: 'https://other.example/api' }, CLI_WITH_KEY, DEFAULT_ENDPOINT).savedKey).toBe('')
+    expect(resolveStdioCredentials({ MUSHI_API_KEY: 'mushi_fromcli' }, CLI_WITH_KEY, DEFAULT_ENDPOINT).savedKey).toBe('')
+  })
+
+  it('knows when the project does not come with the key', () => {
+    const named = (e: Record<string, string>) => resolveStdioCredentials(e, { ...CLI_WITH_KEY, projectId: 'p-saved' }, DEFAULT_ENDPOINT).projectNamed
+    expect(named({})).toBe(true)
+    expect(named({ MUSHI_API_KEY: 'mushi_env', MUSHI_PROJECT_ID: 'p-env' })).toBe(true)
+    expect(named({ MUSHI_API_KEY: 'mushi_env' })).toBe(false)
+    expect(named({ MUSHI_API_KEY: 'mushi_env', MUSHI_PROJECT_ID: '${MUSHI_PROJECT_ID}' })).toBe(false)
+  })
+
   it('never uses an unexpanded ${MUSHI_API_KEY} as the key', () => {
     const r = resolveStdioCredentials({ MUSHI_API_KEY: '${MUSHI_API_KEY}' }, NO_CLI, DEFAULT_ENDPOINT)
     expect(r.apiKey).toBe('')

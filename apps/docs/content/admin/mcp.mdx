@@ -52,7 +52,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
   "mcpServers": {
     "mushi-myproject": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.43"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.44"],
       "env": {
         "MUSHI_API_ENDPOINT": "https://<your-ref>.supabase.co/functions/v1/api",
         "MUSHI_PROJECT_ID": "<your-project-id>",
@@ -92,7 +92,7 @@ hosted HTTP block keeps `X-Mushi-Project-Id`, because the hosted server cannot r
 
 `core` is the default, with fourteen tools: the reported-bug loop, the one-prompt setup, and `find_tools` and
 `enable_toolset` to turn on another group mid-session. The hosted server cannot change
-a session, so there `enable_toolset` returns the `?features=` URL to use.
+a session, so there `find_tools` and `enable_toolset` return the server address to use.
 Full catalog: append `?features=all` (or set `MUSHI_FEATURES=all` for stdio).
 Chat connectors such as Lovable use `?features=vibe`, fourteen tools that keep the reply
 and docs tools ([guide](/quickstart/lovable-mcp)). Claude on the web, Desktop and mobile

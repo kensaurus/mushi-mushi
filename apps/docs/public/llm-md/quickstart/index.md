@@ -20,13 +20,12 @@ Do you build with an AI editor? Paste this into Cursor (now Grok Build), Claude 
 AI editor that can run commands. It adds the code for you:
 
 ```text
-Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
-`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
-I approve it in my browser. If it prints code, add that code to the file it
-names and make sure the app uses it. In Next.js, wrap {children} in
-app/layout.tsx with the new <Providers>. Then run `npx mushi-mushi doctor` and
-tell me which files you changed and what doctor says.
+Add Mushi Mushi to this app.
+In the project folder, first run `npx mushi-mushi --dry-run --yes` and tell me what it will change.
+Then run `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while I approve it in my browser.
+If it prints code, add that code to the file it names and make sure the app uses it.
+In Next.js, wrap {children} in app/layout.tsx with the new <Providers>.
+Then run `npx mushi-mushi doctor` and tell me which files you changed and what doctor says.
 ```
 
 Or do it yourself. Run this in your app's folder:
@@ -39,8 +38,8 @@ It opens your browser once, where you sign in or make a free account. Then it in
 package and writes your settings. In most apps the last part is yours: it prints a few lines of
 code for you to paste.
 
-**Next.js needs two files.** The terminal prints `app/providers.tsx`. The button appears only
-after `app/layout.tsx` uses it: [copy both files](/quickstart/react#nextjs-app-router).
+**Next.js needs two files.** The terminal prints both, `app/providers.tsx` and `app/layout.tsx`. The
+button appears only after the second one uses the first: [see both files](/quickstart/react#nextjs-app-router).
 Another kind of app? [Pick it below](#pick-your-framework).
 
 Now start your app, or restart it if it was running, and open it in your browser.

@@ -23,6 +23,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { logAudit } from './audit.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { postReporterReply } from './reporter-comms.ts'
 import { resolveSlackBotToken } from './slack.ts'
 
@@ -129,7 +130,7 @@ export async function openReporterReplyModal(
     }
     return { ok: true }
   } catch (err) {
-    replyLog.warn('views.open exception', { err: String(err) })
+    replyLog.warn('views.open exception', { err: errorForLog(err) })
     return { ok: false, message: 'Slack could not open the reply box. Try again.' }
   }
 }
@@ -201,7 +202,7 @@ export async function sendSlackReporterReply(
       authorName: 'Developer',
     })
   } catch (err) {
-    replyLog.error('slack reporter reply threw', { reportId: input.reportId, err: String(err) })
+    replyLog.error('slack reporter reply threw', { reportId: input.reportId, err: errorForLog(err) })
     return { ok: false, message: 'Could not send the reply. Try again in a minute.' }
   }
   if (result.status !== 201 || !result.authorUserId) {
@@ -231,7 +232,7 @@ export async function sendSlackReporterReply(
       { actorType: 'slack' },
     )
   } catch (err) {
-    replyLog.error('slack reporter reply audit failed', { reportId: input.reportId, err: String(err) })
+    replyLog.error('slack reporter reply audit failed', { reportId: input.reportId, err: errorForLog(err) })
   }
   return { ok: true }
 }

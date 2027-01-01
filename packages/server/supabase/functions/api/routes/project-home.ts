@@ -30,6 +30,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { resolveFirecrawl } from '../../_shared/firecrawl.ts'
@@ -673,7 +674,7 @@ async function readHome(
     db.from('ux_runs').select('ttfv_seconds, steps, reached, stalled_at, finished_at, counts').eq('project_id', id).eq('kind', 'fresh_eyes').eq('status', 'done').eq('dry_run', false).order('finished_at', { ascending: false }).limit(1).maybeSingle(),
   ).catch((e) => {
     // Display only: the light is left out, the rest of Home renders.
-    log.warn('home: fresh-eyes run unreadable', { projectId: id, err: e instanceof Error ? e.message : String(e) })
+    log.warn('home: fresh-eyes run unreadable', { projectId: id, err: errorForLog(e) })
     return null
   })
 
@@ -1103,7 +1104,7 @@ async function readHome(
     // (the console then shows no checklist rather than a wrong one).
     activation: (await activationP?.then((r) => {
       if (r.ok) return r.value
-      hlog.warn('home: activation steps read failed', { projectId: id, err: String(r.error instanceof Error ? r.error.message : r.error) })
+      hlog.warn('home: activation steps read failed', { projectId: id, err: errorForLog(r.error) })
       return null
     })) ?? null,
     visitsOff: await visitsOffP,
@@ -1112,7 +1113,7 @@ async function readHome(
     startingPoint: await startingPointP.then((r) => r.ok && r.value === true),
     firstSteps: (await firstStepsP?.then((r) => {
       if (r.ok) return r.value
-      hlog.warn('home: first steps read failed', { projectId: id, goal, err: String(r.error instanceof Error ? r.error.message : r.error) })
+      hlog.warn('home: first steps read failed', { projectId: id, goal, err: errorForLog(r.error) })
       return null
     })) ?? null,
     partial,

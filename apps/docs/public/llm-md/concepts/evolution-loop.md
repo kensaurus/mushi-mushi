@@ -89,7 +89,7 @@ This runs in under 2 seconds. The same vocabulary your team already uses for tri
 - A description grounded in the report and lesson library
 - Test notes (what to verify)
 
-You merge, request changes, or close. The agent does the first pass; you keep the final decision.
+You merge, request changes, or close. The agent does the first pass. The final decision is yours, unless you turn on **Decide for me**.
 
 **Your own AI key** is used first. If it fails, Mushi Mushi's key takes over, unless AI privacy is set to **Keep nothing**.
 

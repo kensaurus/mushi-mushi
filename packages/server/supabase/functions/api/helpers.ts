@@ -395,6 +395,11 @@ export async function ingestReport(
   const { field } = REPORT_LIMITS;
   report.metadata = cutTexts(report.metadata, REPORT_LIMITS.metadata);
   report.environment = cutTexts(scrubEnvironment(report.environment), field);
+  // `mushi test` in a CLI older than 0.57 sends no mark: without one, that canned report would use
+  // up the full diagnosis kept for the app's first real report (first-report.ts).
+  if (report.environment.url === 'cli://test' && report.metadata?.source === undefined) {
+    report.metadata = { ...report.metadata, source: 'cli_wizard' };
+  }
   report.selectedElement = cutTexts(report.selectedElement, field);
   report.sentryContext = cutTexts(report.sentryContext, field);
   report.timeline = report.timeline?.map((e) => ({ ...e, payload: cutTexts(scrubTrail(e.payload), field) }));

@@ -29,6 +29,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { disconnectLinear } from '../_shared/linear-disconnect.ts'
 import { applyLinearIssueEnd, linearIssueEnd } from '../_shared/linear-issue-ended.ts'
 import { dispatchPluginEvent } from '../_shared/plugins.ts'
@@ -205,7 +206,7 @@ Deno.serve(answerAfterBody(async (req: Request) => {
       .select('project_id, linear_webhook_secret_ref')
       .not('linear_webhook_secret_ref', 'is', null)
     if (error) {
-      log.error('Could not read the Linear-connected projects', { deliveryId, err: error.message })
+      log.error('Could not read the Linear-connected projects', { deliveryId, err: errorForLog(error) })
       await auditRow.resolve('error', 503, Date.now() - t0, 'Could not read the Linear-connected projects')
       return new Response('Unavailable', { status: 503 })
     }
@@ -261,7 +262,7 @@ Deno.serve(answerAfterBody(async (req: Request) => {
       await handleEvent(dbAny, projectId, eventType ?? '', payload)
     } catch (err) {
       failed = true
-      log.error('Error handling Linear event', { projectId, deliveryId, err: String(err) })
+      log.error('Error handling Linear event', { projectId, deliveryId, err: errorForLog(err) })
     }
   }
 
@@ -321,6 +322,6 @@ async function tellPlugins(db: any, projectId: string, payload: Record<string, u
     stateType,
     issueData,
   }).catch((err: unknown) => {
-    log.warn('dispatchPluginEvent linear.issue.updated failed', { projectId, deliveryId, err: String(err) })
+    log.warn('dispatchPluginEvent linear.issue.updated failed', { projectId, deliveryId, err: errorForLog(err) })
   })
 }

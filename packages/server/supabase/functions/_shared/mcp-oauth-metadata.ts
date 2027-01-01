@@ -92,6 +92,11 @@ function mcpResourceBase(url: URL, headers: Headers): string {
   return mcpSupabaseFnBase(url)
 }
 
+/** The address a person puts in their client for this server, without a query. The proxy serves it with a slash. */
+export function mcpServerAddress(url: URL, headers: Headers): string {
+  return isPublicProxyRequest(headers) ? `${mcpResourceBase(url, headers)}/` : mcpResourceBase(url, headers)
+}
+
 /** The read-only server's own address: `<base>/read-only` (ADR 0097 amendment 2026-12-07). */
 const READ_ONLY_PATH = '/read-only'
 
