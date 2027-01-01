@@ -11,6 +11,7 @@ import { requireAudit } from '../_shared/audit-required.ts';
 import type { getServiceClient } from '../_shared/db.ts';
 import { HOLD_UNREADABLE, legalHoldFor } from '../_shared/legal-hold.ts';
 import { log } from '../_shared/logger.ts';
+import { errorForLog } from '../_shared/log-error.ts';
 import { moveBillingAnchors } from '../_shared/org-billing.ts';
 import { deleteProjectFiles } from '../_shared/project-files.ts';
 import { readPublicPageStoreConfig, regeneratePublicSitemap, removeProjectPublicPage } from '../_shared/public-page-store.ts';
@@ -84,7 +85,7 @@ export async function deleteProjectCompletely(
     db,
     projectId,
     readPublicPageStoreConfig((name) => Deno.env.get(name)),
-    (err) => log.error('project delete: public diagram page removal failed', { project_id: projectId, error: String(err) }),
+    (err) => log.error('project delete: public diagram page removal failed', { project_id: projectId, error: errorForLog(err) }),
   );
   if (pageRemoval === 'failed') {
     return c.json(
@@ -112,7 +113,7 @@ export async function deleteProjectCompletely(
   }
   const stored = await deleteProjectFiles(db, projectId);
   if (stored.status !== 'done') {
-    log.error('project delete: stored files not all deleted', { project_id: projectId, status: stored.status, deleted: stored.deleted, error: stored.error });
+    log.error('project delete: stored files not all deleted', { project_id: projectId, status: stored.status, deleted: stored.deleted, error: stored.error == null ? stored.error : errorForLog(stored.error) });
     return c.json(
       {
         ok: false,
@@ -134,7 +135,7 @@ export async function deleteProjectCompletely(
 
   // An upload that was under way can land after the first pass.
   const late = await deleteProjectFiles(db, projectId, 15_000);
-  if (late.status !== 'done') log.error('project delete: files that arrived late are still stored', { project_id: projectId, status: late.status, error: late.error });
+  if (late.status !== 'done') log.error('project delete: files that arrived late are still stored', { project_id: projectId, status: late.status, error: late.error == null ? late.error : errorForLog(late.error) });
 
   // The cascade dropped the publication row; drop its URL from the /r/
   // sitemap too. Best-effort: a failure leaves one dead URL until the next
@@ -143,7 +144,7 @@ export async function deleteProjectCompletely(
     await regeneratePublicSitemap(
       db,
       readPublicPageStoreConfig((name) => Deno.env.get(name)),
-      (err) => log.warn('project delete: /r/ sitemap regeneration failed', { project_id: projectId, error: String(err) }),
+      (err) => log.warn('project delete: /r/ sitemap regeneration failed', { project_id: projectId, error: errorForLog(err) }),
     );
   }
 

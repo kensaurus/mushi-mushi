@@ -30,6 +30,7 @@ import type { Variables } from '../types.ts'
 import { z } from 'npm:zod@3'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { createEmbedding, searchRefusal } from '../../_shared/embeddings.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { projectConfigDenied } from '../helpers.ts'
@@ -772,7 +773,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
     } catch (err) {
       const { status, code, message } = searchRefusal(err, 'Lesson search') ??
         { status: 502 as const, code: 'EMBEDDINGS_FAILED', message: 'The search service did not answer. Try again in a minute.' }
-      log.warn('lessons_query_embedding_failed', { code, error: String(err).slice(0, 300) })
+      log.warn('lessons_query_embedding_failed', { code, error: errorForLog(err) })
       return c.json({ ok: false, error: { code, message } }, status)
     }
 

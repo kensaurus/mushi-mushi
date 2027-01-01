@@ -2,6 +2,7 @@ import { fetchWithTimeout } from './http.ts'
 import { customerHostFetch } from './inventory-guards.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { attachTraceparent } from './trace.ts'
 import { isLinearConnected, linearGql } from './linear.ts'
 import { resolveRoutingSecrets } from './routing-secrets.ts'
@@ -107,7 +108,7 @@ export async function createExternalIssue(
   const results: ExternalIssue[] = []
   for (const r of settled) {
     if (r.status === 'fulfilled' && r.value) results.push(r.value)
-    else if (r.status === 'rejected') intLog.error('Dispatch failed', { err: String(r.reason) })
+    else if (r.status === 'rejected') intLog.error('Dispatch failed', { err: errorForLog(r.reason) })
   }
 
   // Without the link, closing the report could not close the issue.
@@ -121,7 +122,7 @@ export async function createExternalIssue(
         external_url: issue.url || null,
       })),
     )
-    if (error) intLog.error('Storing the links to the new issues failed', { reportId: report.id, err: error.message })
+    if (error) intLog.error('Storing the links to the new issues failed', { reportId: report.id, err: errorForLog(error) })
   }
 
   return results
@@ -143,7 +144,7 @@ export async function openIssuesForNewReport(
   traceparent?: string,
 ): Promise<ExternalIssue[]> {
   const shared = await shareGroupedLinearIssue(db, projectId, report.id).catch((err: unknown) => {
-    intLog.warn('Could not look for a Linear issue to share, opening a new one', { reportId: report.id, err: String(err) })
+    intLog.warn('Could not look for a Linear issue to share, opening a new one', { reportId: report.id, err: errorForLog(err) })
     return false
   })
   return createExternalIssue(db, projectId, report, traceparent, { exceptLinear: shared })
@@ -222,7 +223,7 @@ export async function resolveExternalIssue(
     .eq('project_id', projectId)
 
   if (error) {
-    intLog.error('resolveExternalIssue: query failed', { reportId, err: String(error) })
+    intLog.error('resolveExternalIssue: query failed', { reportId, err: errorForLog(error) })
     return
   }
   // Sentry links by numeric issue id came from Sentry itself and are resolved
@@ -240,7 +241,7 @@ export async function resolveExternalIssue(
     .eq('project_id', projectId)
     .in('integration_type', systems)
   if (integrationsError) {
-    intLog.error('resolveExternalIssue: reading the integrations failed', { reportId, err: integrationsError.message })
+    intLog.error('resolveExternalIssue: reading the integrations failed', { reportId, err: errorForLog(integrationsError) })
     return
   }
 
@@ -298,7 +299,7 @@ export async function resolveExternalIssue(
         system: issue.system,
         externalId: issue.external_id,
         reportId,
-        err: String(err),
+        err: errorForLog(err),
       })
     }
   }
@@ -411,7 +412,7 @@ async function resolveLinearIssue(
           commentCreate(input: $input) { success }
         }`,
         { input: { issueId: issue.id, body: 'One of the Mushi Mushi reports linked to this issue is fixed. Another one is still open, so the issue stays open.' } },
-      ).catch((err: unknown) => intLog.warn('The comment in Linear was not saved', { projectId, reportId, err: String(err) }))
+      ).catch((err: unknown) => intLog.warn('The comment in Linear was not saved', { projectId, reportId, err: errorForLog(err) }))
       return
     }
 

@@ -39,6 +39,7 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { invokeFixWorker } from '../../_shared/dispatch.ts'
 import { safetyCheck } from '../../_shared/safety-stops.ts'
 import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts'
@@ -120,7 +121,7 @@ export const defaultFixTogetherDeps: FixTogetherDeps = {
       if (apiKey) await cancelCursorRun({ apiKey }, ask.cursor_agent_id, ask.cursor_run_id)
       else log.warn('ask agent not stopped: its key is gone', { askId: ask.id })
     } catch (err) {
-      log.warn('ask agent not stopped', { askId: ask.id, err: err instanceof Error ? err.message : String(err) })
+      log.warn('ask agent not stopped', { askId: ask.id, err: errorForLog(err) })
     }
   },
   closePull: async (token, ref, n) => (await import('../../_shared/fix-close.ts')).closePullRequest(token, ref, n),
@@ -175,14 +176,14 @@ export async function myFixLanes(db: Db, projectId: string, userId: string): Pro
 async function appFixLanes(db: Db, projectId: string, userId: string): Promise<MyLane[]> {
   const { data: lanes, error } = await db.from('work_lanes').select('id, name, project_id, host_id, mode, min_severity').eq('project_id', projectId).eq('mode', 'fix')
   if (error) {
-    log.warn('app lanes not read', { projectId, err: error.message })
+    log.warn('app lanes not read', { projectId, err: errorForLog(error) })
     return []
   }
   const rows = (lanes ?? []) as LaneRow[]
   if (!rows.length) return []
   const { data: hosts, error: hostErr } = await db.from('work_hosts').select('id, takes, owner_user_id').in('id', [...new Set(rows.map((l) => l.host_id))]).is('revoked_at', null)
   if (hostErr) {
-    log.warn('app lane machines not read', { projectId, err: hostErr.message })
+    log.warn('app lane machines not read', { projectId, err: errorForLog(hostErr) })
     return []
   }
   return fixLanesOn(rows, (hosts ?? []) as HostTakes[], userId).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
@@ -388,7 +389,7 @@ async function startFixes(
         ...(answer ? { personAnswer: { ...answer } } : {}),
       })
       if ('error' in q) {
-        log.warn('combined fix not queued', { projectId, lead, err: q.error })
+        log.warn('combined fix not queued', { projectId, lead, err: errorForLog(q.error) })
         notStarted.push({ reportIds: group, reason: 'It could not be queued. Try again.' })
         continue
       }
@@ -413,7 +414,7 @@ async function startFixes(
         .select('id')
         .single()
       if (error || !job) {
-        log.warn('combined fix not dispatched', { projectId, lead, err: error?.message })
+        log.warn('combined fix not dispatched', { projectId, lead, err: error ? errorForLog(error) : 'no row' })
         notStarted.push({ reportIds: group, reason: 'Mushi Mushi could not start the fix. Try again.' })
         continue
       }
@@ -439,7 +440,7 @@ async function startFixes(
         report_ids: g.reportIds,
         dispatch_id: g.dispatchId ?? null,
         ...(input.replaced ? { replaced_pr_url: input.replaced.url } : {}),
-      }).catch((e) => log.error('combined fix started without an audit row', { projectId, reportId, err: String((e as Error)?.message ?? e).slice(0, 200) }))
+      }).catch((e) => log.error('combined fix started without an audit row', { projectId, reportId, err: errorForLog(e) }))
     }
   }
 
@@ -551,7 +552,7 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
   try {
     ended = await endActiveAsks(db as never, lead.id, 'You started over.', deps.now())
   } catch (err) {
-    log.warn('start over refused: active ask not ended', { fixId: lead.id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('start over refused: active ask not ended', { fixId: lead.id, err: errorForLog(err) })
     return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not stop the changes being made to this pull request. It is still open; try again.', 500)
   }
   for (const ask of ended) {

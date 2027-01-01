@@ -32,6 +32,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { validTimeZone } from '../../_shared/ops-rules.ts'
 import { jsonError } from '../shared.ts'
@@ -212,7 +213,7 @@ export function registerPushRoutes(
       .select('id, endpoint, created_at')
       .maybeSingle()
     if (error) {
-      log.error('subscription_upsert_failed', { userId, err: error.message })
+      log.error('subscription_upsert_failed', { userId, err: errorForLog(error) })
       return jsonError(c, 'DB_ERROR', 'Could not store the push subscription', 500)
     }
     const row = (data ?? {}) as { id?: string; endpoint?: string; created_at?: string }
@@ -234,7 +235,7 @@ export function registerPushRoutes(
       .select('endpoint')
       .eq('user_id', c.get('userId') as string)
     if (error) {
-      log.error('subscriptions_read_failed', { err: error.message })
+      log.error('subscriptions_read_failed', { err: errorForLog(error) })
       return jsonError(c, 'DB_ERROR', 'Your devices could not be read', 500)
     }
     return c.json({ ok: true, endpoints: ((data ?? []) as Array<{ endpoint: string }>).map((d) => d.endpoint) })
@@ -251,7 +252,7 @@ export function registerPushRoutes(
     const own = db.from('user_push_subscriptions').delete().eq('user_id', userId)
     const { data, error } = await ('endpoint' in parsed.data ? own.eq('endpoint', parsed.data.endpoint) : own).select('id')
     if (error) {
-      log.error('subscription_delete_failed', { userId, err: error.message })
+      log.error('subscription_delete_failed', { userId, err: errorForLog(error) })
       return jsonError(c, 'DB_ERROR', 'Could not remove the push subscription', 500)
     }
     return c.json({ ok: true, removed: Array.isArray(data) ? data.length : 0 })
@@ -266,7 +267,7 @@ export function registerPushRoutes(
       .eq('user_id', c.get('userId') as string)
       .maybeSingle()
     if (error) {
-      log.error('notice_settings_read_failed', { err: error.message })
+      log.error('notice_settings_read_failed', { err: errorForLog(error) })
       return jsonError(c, 'DB_ERROR', 'Your notice settings could not be read', 500)
     }
     return c.json({ ok: true, settings: data ?? null })
@@ -298,7 +299,7 @@ export function registerPushRoutes(
       ;({ data, error } = made.error ? { data: null, error: made.error } : await save())
     }
     if (error || !data) {
-      log.error('notice_settings_save_failed', { userId, err: error?.message ?? 'no row' })
+      log.error('notice_settings_save_failed', { userId, err: error ? errorForLog(error) : 'no row' })
       return jsonError(c, 'DB_ERROR', 'Your notice settings could not be saved', 500)
     }
     return c.json({ ok: true, settings: data })

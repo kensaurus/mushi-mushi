@@ -43,6 +43,7 @@ import { DEFAULT_PUBLIC_ORIGIN, publicOrigin } from '../../_shared/public-origin
 import { limitBody } from '../../_shared/body-limit.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { resolveFirecrawl } from '../../_shared/firecrawl.ts'
 import { emitProductEvent } from '../../_shared/product-events.ts'
@@ -119,7 +120,7 @@ async function claim(db: Db, actor: string, scope: string, max: number, window: 
   const { error } = await db.rpc('scoped_rate_limit_claim', { p_user_id: actor, p_scope: scope, p_max_per_window: max, p_window: window })
   if (!error) return 'ok'
   if ((error.message ?? '').includes('rate_limit_exceeded')) return 'limited'
-  plog.warn('rate limit claim failed; refusing the check', { scope, err: error.message })
+  plog.warn('rate limit claim failed; refusing the check', { scope, err: errorForLog(error) })
   return 'error'
 }
 
@@ -301,7 +302,7 @@ export async function runAndStore(
     result = await run(row.url, { firecrawlKey: cred.key, ...(cred.baseUrl ? { firecrawlBaseUrl: cred.baseUrl } : {}), resolver: runtimeResolver() })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    plog.warn('production check failed', { checkId: row.id, err: msg.slice(0, 200) })
+    plog.warn('production check failed', { checkId: row.id, err: errorForLog(err) })
     didNotRun = /FIRECRAWL_(NO_CREDITS|AUTH_FAILED|RATE_LIMITED|HTTP_40[123]|HTTP_429)/.test(msg)
     failure = didNotRun ? PRODUCTION_CHECK_DID_NOT_RUN : 'The check could not finish. Try again in a few minutes.'
   }
@@ -319,7 +320,7 @@ export async function runAndStore(
           : { status: 'failed', error: failure, finished_at: finishedAt },
     )
     .eq('id', row.id)
-  if (error) plog.warn('could not store the check', { checkId: row.id, err: error.message })
+  if (error) plog.warn('could not store the check', { checkId: row.id, err: errorForLog(error) })
 
   let emailed = false
   if (result && row.email) {
@@ -365,7 +366,7 @@ export function registerProductionCheckRoutes(app: Hono<{ Variables: Variables }
     const checked = checkPublicUrl(body?.url)
     if (!checked.ok) return c.json({ ok: false, error: { code: checked.code, message: checked.message } }, 400)
     const dnsOk = await resolvesPublic(checked.url.hostname, runtimeResolver(), (err) =>
-      plog.warn('DNS lookup failed; hostname rules only', { err: String(err).slice(0, 200) }),
+      plog.warn('DNS lookup failed; hostname rules only', { err: errorForLog(err) }),
     )
     if (!dnsOk) {
       return c.json({ ok: false, error: { code: 'NOT_PUBLIC', message: UNREACHABLE_ADDRESS } }, 400)
@@ -395,7 +396,7 @@ export function registerProductionCheckRoutes(app: Hono<{ Variables: Variables }
       .order('created_at', { ascending: false })
       .limit(5)
     if (recentErr) {
-      plog.warn('recent-check read failed', { err: recentErr.message })
+      plog.warn('recent-check read failed', { err: errorForLog(recentErr) })
       return c.json({ ok: false, error: { code: 'UNAVAILABLE', message: 'The check is not available right now. Try again in a minute.' } }, 503)
     }
     const hit = (recent ?? []).find((r) => isFresh(r as { status: string; created_at: string }, Date.now())) as { id: string; status: string } | undefined
@@ -457,7 +458,7 @@ export function registerProductionCheckRoutes(app: Hono<{ Variables: Variables }
     })
     const row = (Array.isArray(begun) ? begun[0] : begun) as { check_id?: string; cached?: boolean } | null
     if (beginErr || !row?.check_id) {
-      plog.warn('production_check_begin failed', { err: beginErr?.message })
+      plog.warn('production_check_begin failed', { err: errorForLog(beginErr) })
       return c.json({ ok: false, error: { code: 'UNAVAILABLE', message: 'The check is not available right now. Try again in a minute.' } }, 503)
     }
     if (row.cached) return c.json({ ok: true, data: { id: row.check_id, status: 'running', cached: true, emailed: false } })

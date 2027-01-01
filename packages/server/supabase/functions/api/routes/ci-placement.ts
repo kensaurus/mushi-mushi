@@ -36,6 +36,7 @@ import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { claimTenantRateLimit, logOrgAudit } from '../../_shared/tenant-observability.ts'
 import { parseGithubRepoUrl, placementGithubToken } from '../../_shared/github.ts'
 import {
@@ -494,7 +495,7 @@ async function getPlacement(c: Context, deps: CiPlacementRouteDeps): Promise<Res
       },
     })
   } catch (err) {
-    plog.error('ci placement read failed', { err: err instanceof Error ? err.message : String(err) })
+    plog.error('ci placement read failed', { err: errorForLog(err) })
     return jsonError(c, 'CI_PLACEMENT_FAILED', 'Mushi Mushi could not read where this project\'s CI runs. Try again in a minute.', 500)
   }
 }
@@ -611,7 +612,7 @@ async function decideRoute(c: Context, deps: CiPlacementRouteDeps, verb: 'approv
     started_at: deps.now().toISOString(),
     status: 'watching',
   })
-  if (watchErr) plog.warn('ci placement watch not started', { actionId: row.id, err: watchErr.message })
+  if (watchErr) plog.warn('ci placement watch not started', { actionId: row.id, err: errorForLog(watchErr) })
   // A revert closes the watch of the change it undoes.
   const revertOf = typeof (row.payload as { revertOf?: unknown }).revertOf === 'string' ? (row.payload as { revertOf: string }).revertOf : null
   if (revertOf) await db.from('ci_placement_watches').update({ status: 'reverted', updated_at: deps.now().toISOString() }).eq('action_id', revertOf)

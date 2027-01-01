@@ -45,6 +45,7 @@ import { limitBody } from '../../_shared/body-limit.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -190,7 +191,7 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded')
       if (limited) c.header('Retry-After', '3600')
-      if (!limited) log.warn('report file rate limit check failed', { projectId, err: rateErr.message })
+      if (!limited) log.warn('report file rate limit check failed', { projectId, err: errorForLog(rateErr) })
       return c.json(
         {
           ok: false,
@@ -235,7 +236,7 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
         const stored = await adapter.upload({ key: `${projectId}/${crypto.randomUUID()}.${picture.ext}`, body: picture.bytes, contentType: picture.contentType })
         screenshotPath = stored.storagePath
       } catch (err) {
-        log.error('picture of a filed report not stored', { projectId, err: String(err) })
+        log.error('picture of a filed report not stored', { projectId, err: errorForLog(err) })
         return c.json({ ok: false, error: { code: 'PICTURE_NOT_STORED', message: 'The picture could not be stored, so nothing was filed. Try again in a moment.' } }, 503)
       }
     }
@@ -246,7 +247,7 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
     const { error: insertError } = await db.from('reports').insert(row)
     if (insertError) {
       // No report, so nobody could ever find or delete the picture.
-      if (screenshotPath) await deleteStoredObject(db, projectId, screenshotPath).catch((err) => log.warn('picture of an unfiled report left behind', { projectId, err: String(err) }))
+      if (screenshotPath) await deleteStoredObject(db, projectId, screenshotPath).catch((err) => log.warn('picture of an unfiled report left behind', { projectId, err: errorForLog(err) }))
       // The same report, sent twice at once: the other one was first.
       const other = key && (insertError as { code?: string }).code === '23505' ? await filedBefore(db, key, projectId, userId) : null
       if (other?.row) return answerFiled(c, other.row)
@@ -262,14 +263,14 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
         { onConflict: 'report_id,stage', ignoreDuplicates: true },
       )
     if (queueError && (queueError as { code?: string }).code !== '23505') {
-      log.error('filed report not queued for classification', { reportId, errMsg: queueError.message })
+      log.error('filed report not queued for classification', { reportId, errMsg: errorForLog(queueError) })
     }
     triggerClassification(reportId, projectId)
 
     let queued: { laneId: string } | null = null
     if (lane) {
       const q = await enqueueReports(db, lane, [reportId], { source: 'report_file', addedBy: userId })
-      if ('error' in q) log.warn('filed report not queued for its lane', { reportId, laneId: lane.id, err: q.error })
+      if ('error' in q) log.warn('filed report not queued for its lane', { reportId, laneId: lane.id, err: errorForLog(q.error) })
       else queued = { laneId: lane.id }
     }
 
@@ -284,7 +285,7 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
           metadata: { report_id: reportId, source: 'admin_file' },
         }),
       ).then(({ error }) => {
-        if (error) log.warn('usage event insert failed', { reportId, err: error.message })
+        if (error) log.warn('usage event insert failed', { reportId, err: errorForLog(error) })
       }),
       'usage_events insert',
     )

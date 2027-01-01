@@ -14,6 +14,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { normalizeAdminStatus, toStoredStatus } from './report-status.ts';
 import { CLOSING_STATUSES } from './report-close-runs.ts';
 import { duplicatesFixedReport, notifyReportStatusTransition } from './report-status-notify.ts';
@@ -105,7 +106,7 @@ export function runStatusTransitionSideEffects(
   if (reopensReport(input.previousStatus, input.newStatus)) {
     keepAlive(
       reopenSentryLinks(db, input.projectId, input.reportId, ...(input.seenAgain?.openInSentry ? ([{ inSentry: false }] as const) : ([] as const))).catch((e: unknown) =>
-        transitionLog.error('Reopening Sentry links failed', { reportId: input.reportId, err: String(e) }),
+        transitionLog.error('Reopening Sentry links failed', { reportId: input.reportId, err: errorForLog(e) }),
       ),
     );
   }
@@ -120,13 +121,13 @@ export function runStatusTransitionSideEffects(
     }).catch((e) =>
       transitionLog.warn('Plugin dispatch failed', {
         event: 'report.status_changed',
-        err: String(e),
+        err: errorForLog(e),
       }),
     );
   } catch (e) {
     transitionLog.warn('Plugin dispatch failed (sync)', {
       event: 'report.status_changed',
-      err: String(e),
+      err: errorForLog(e),
     });
   }
   // `resolved` arrives here in its stored form `fixed`; both spell "done".
@@ -135,7 +136,7 @@ export function runStatusTransitionSideEffects(
       resolveExternalIssue(input.reportId, input.projectId, db, { endedInLinear: input.actor.id === LINEAR_WEBHOOK_ACTOR }).catch((e: unknown) =>
         transitionLog.error('resolveExternalIssue failed', {
           reportId: input.reportId,
-          err: String(e),
+          err: errorForLog(e),
         }),
       ),
     );
@@ -153,14 +154,14 @@ export function runStatusTransitionSideEffects(
         .then((r) => {
           if (r.failed.length) transitionLog.error('Sentry resolve on fixed failed', { reportId: input.reportId, failed: r.failed })
         })
-        .catch((e: unknown) => transitionLog.error('Sentry resolve on fixed threw', { reportId: input.reportId, err: String(e) })),
+        .catch((e: unknown) => transitionLog.error('Sentry resolve on fixed threw', { reportId: input.reportId, err: errorForLog(e) })),
     );
   }
   // The last open report of a Linear issue: a decision about its bug completes the issue when another one was fixed.
   if (input.newStatus === 'dismissed') {
     keepAlive(
       completeSharedIssue(db, input).catch((e: unknown) =>
-        transitionLog.error('resolveExternalIssue failed', { reportId: input.reportId, err: String(e) }),
+        transitionLog.error('resolveExternalIssue failed', { reportId: input.reportId, err: errorForLog(e) }),
       ),
     );
   }
@@ -176,7 +177,7 @@ export function runStatusTransitionSideEffects(
         .then((r) => {
           if (r.failed.length) transitionLog.error('Sentry archive on close failed', { reportId: input.reportId, failed: r.failed })
         })
-        .catch((e: unknown) => transitionLog.error('Sentry archive on close threw', { reportId: input.reportId, err: String(e) })),
+        .catch((e: unknown) => transitionLog.error('Sentry archive on close threw', { reportId: input.reportId, err: errorForLog(e) })),
     );
   }
 
@@ -184,7 +185,7 @@ export function runStatusTransitionSideEffects(
   if (DONE_STATUSES.has(input.newStatus) && input.actor.kind !== 'slack') {
     keepAlive(
       markReportCardClosed(db, { reportId: input.reportId, projectId: input.projectId, status: input.newStatus }).catch((e: unknown) =>
-        transitionLog.warn('Closing the Slack card failed', { reportId: input.reportId, err: String(e) }),
+        transitionLog.warn('Closing the Slack card failed', { reportId: input.reportId, err: errorForLog(e) }),
       ),
     );
   }
@@ -195,7 +196,7 @@ export function runStatusTransitionSideEffects(
         projectId: input.projectId,
         reportStatus: input.newStatus,
       }).catch((e: unknown) =>
-        transitionLog.warn('Closing the report pipelines failed', { reportId: input.reportId, err: String(e) }),
+        transitionLog.warn('Closing the report pipelines failed', { reportId: input.reportId, err: errorForLog(e) }),
       ),
     );
   }
@@ -212,7 +213,7 @@ export function runStatusTransitionSideEffects(
         byReporter: input.actor.id === REPORTER_REPLY_ACTOR,
         ...(input.seenAgain ? { onlyIfToldFixedSince: input.seenAgain.previousReopenedAt } : {}),
       }).catch((e) =>
-        transitionLog.error('Notification failed', { reportId: input.reportId, err: String(e) }),
+        transitionLog.error('Notification failed', { reportId: input.reportId, err: errorForLog(e) }),
       ),
     );
   }

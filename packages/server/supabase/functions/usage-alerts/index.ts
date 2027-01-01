@@ -38,6 +38,7 @@ import { getServiceClient } from '../_shared/db.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { countOrgUsage, resolveOrgBilling } from '../_shared/org-billing.ts'
 import { diagnosisOverageBillable, usageWindow } from '../_shared/billing-rules.ts'
 import { notifyOperator } from '../_shared/operator-notify.ts'
@@ -70,7 +71,7 @@ async function sendEmail(to: string, build: () => AlertEmail): Promise<void> {
     mail = build()
   } catch (err) {
     // The kit refuses a non-https link.
-    aLog.warn('usage alert email not built', { error: err instanceof Error ? err.message : String(err) })
+    aLog.warn('usage alert email not built', { error: errorForLog(err) })
     return
   }
   const result = await sendTransactionalEmail({ to, subject: mail.subject, html: mail.html, text: mail.text })
@@ -86,7 +87,7 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
   const db = getServiceClient()
 
   await reportOpenPaymentExceptions(db, new Date()).catch((err) => {
-    aLog.error('open payment exceptions not reported', { err: err instanceof Error ? err.message : String(err) })
+    aLog.error('open payment exceptions not reported', { err: errorForLog(err) })
   })
 
   // Monthly AI budget alerts next: the diagnosis check below returns early in
@@ -120,7 +121,7 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
       return ((data ?? []) as Array<{ email?: string }>)[0]?.email ?? null
     },
   }, { consoleUrl: CONSOLE_URL }).catch((err) => {
-    aLog.error('AI budget alerts failed', { err: err instanceof Error ? err.message : String(err) })
+    aLog.error('AI budget alerts failed', { err: errorForLog(err) })
     return { checked: 0, sent: 0, errors: 1 }
   })
   aLog.info('AI budget alerts', budget)
@@ -135,7 +136,7 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
     },
     ownerEmail: notify.ownerEmail,
   }, { consoleUrl: CONSOLE_URL }).catch((err) => {
-    aLog.error('AI spend alerts failed', { err: err instanceof Error ? err.message : String(err) })
+    aLog.error('AI spend alerts failed', { err: errorForLog(err) })
     return { checked: 0, sent: 0, errors: 1 }
   })
   aLog.info('AI spend alerts', spendAlerts)
@@ -143,7 +144,7 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
   // Automatic safety stops (ADR 0092): evaluate active apps, send stops not
   // sent yet, and the daily behaviour-drift alerts.
   const safety = await runSafetySweep(db, notify).catch((err) => {
-    aLog.error('safety sweep failed', { err: err instanceof Error ? err.message : String(err) })
+    aLog.error('safety sweep failed', { err: errorForLog(err) })
     return { evaluated: 0, tripped: 0, notified: 0, driftAlerts: 0, errors: 1 }
   })
   aLog.info('safety sweep', { ...safety })
@@ -191,7 +192,7 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
     try {
       billing = await resolveOrgBilling(db, orgId, { includeProjectIds: true })
     } catch (err) {
-      aLog.warn('team billing read failed; skipping', { orgId, err: err instanceof Error ? err.message : String(err) })
+      aLog.warn('team billing read failed; skipping', { orgId, err: errorForLog(err) })
       continue
     }
     // Mushi Mushi pays for complimentary teams; there is nothing to warn about.
@@ -214,7 +215,7 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
       { excludeShadow: true },
     )
     if (countErr) {
-      aLog.warn('team diagnosis count failed; skipping', { orgId, err: countErr.message })
+      aLog.warn('team diagnosis count failed; skipping', { orgId, err: errorForLog(countErr) })
       continue
     }
     checked++

@@ -41,6 +41,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import {
   getLinearActorToken,
   getAgentSessionContext,
@@ -253,7 +254,7 @@ export async function findOrCreateLinearReport(
     external_url: issue.url,
   })
   if (linkErr && linkErr.code !== '23505') {
-    log.warn('report_external_issues link insert failed (non-fatal)', { reportId, err: linkErr.message })
+    log.warn('report_external_issues link insert failed (non-fatal)', { reportId, err: errorForLog(linkErr) })
   }
   return { reportId, created: true }
 }
@@ -360,7 +361,7 @@ export async function runLinearAgentDispatch(
       body: textOnly(message),
     })
   } catch (err) {
-    log.warn('Failed to post Linear dispatch outcome activity', { agentSessionId, err: String(err) })
+    log.warn('Failed to post Linear dispatch outcome activity', { agentSessionId, err: errorForLog(err) })
   }
 
   return outcome
@@ -451,7 +452,7 @@ export async function handler(req: Request): Promise<Response> {
   try {
     projectRows = await linearProjectCandidates(db, organizationId)
   } catch (err) {
-    log.error('Could not read the Linear-connected projects', { deliveryId, err: String(err) })
+    log.error('Could not read the Linear-connected projects', { deliveryId, err: errorForLog(err) })
     await auditRow.resolve('error', 503, Date.now() - t0, 'Could not read the Linear-connected projects')
     return new Response('Unavailable', { status: 503 })
   }
@@ -520,7 +521,7 @@ export async function handler(req: Request): Promise<Response> {
     })
     log.info('Posted Linear agent acknowledgement', { agentSessionId, projectId })
   } catch (err) {
-    log.error('Failed to post Linear agent thought', { agentSessionId, err: String(err) })
+    log.error('Failed to post Linear agent thought', { agentSessionId, err: errorForLog(err) })
     // Don't return early — still attempt to dispatch even if acknowledgement fails
   }
 
@@ -550,7 +551,7 @@ export async function handler(req: Request): Promise<Response> {
         session: sessionCtx,
       })
     } catch (err) {
-      log.error('Linear agent background dispatch failed', { agentSessionId, err: String(err) })
+      log.error('Linear agent background dispatch failed', { agentSessionId, err: errorForLog(err) })
       // Best-effort error activity
       try {
         await postAgentActivity(actorToken, agentSessionId, {
