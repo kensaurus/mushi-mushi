@@ -1236,7 +1236,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       projectId: null as string | null,
       projectName: null as string | null,
       projectRewardsEnabled: false,
-      /** The app that testers, points and activity were counted for; null = the whole team. */
+      /** The app that testers, points, activity and quests were counted for; null = the whole team. */
       countedProjectId: null as string | null,
       enabledRulesCount: 0,
       enabledTiersCount: 0,
@@ -1321,11 +1321,15 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         .eq('organization_id', orgId)
         .in('status', ['pending', 'processing'])
         .single(),
-      db
-        .from('reward_quests')
-        .select('id', { count: 'exact', head: true })
-        .eq('organization_id', orgId)
-        .eq('enabled', true),
+      (() => {
+        // The open app's quests and the team-wide ones; with no checked app, every enabled quest of the team.
+        const quests = db
+          .from('reward_quests')
+          .select('id', { count: 'exact', head: true })
+          .eq('organization_id', orgId)
+          .eq('enabled', true)
+        return app ? quests.or(`project_id.eq.${app},project_id.is.null`) : quests
+      })(),
       db
         .from('reward_disputes')
         .select('id', { count: 'exact', head: true })
