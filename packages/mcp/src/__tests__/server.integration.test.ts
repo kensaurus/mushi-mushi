@@ -377,10 +377,28 @@ describe('tool → REST contract', () => {
     const [ct, st] = InMemoryTransport.createLinkedPair()
     const accountClient = new Client({ name: 'test', version: '0.0.0' }, { capabilities: {} })
     await Promise.all([server.connect(st), accountClient.connect(ct)])
+    stub.enqueue({ ok: true, data: { projects: [{ id: other, name: 'Other' }], total: 1 } })
     stub.enqueue({ ok: true, data: { results: [] } })
     const res = await accountClient.callTool({ name: 'search_reports', arguments: { query: 'pay button', projectId: other } })
     expect(res.isError).toBeFalsy()
-    expect(stub.calls[0].body).toMatchObject({ query: 'pay button', projectId: other })
+    expect(stub.calls[1].body).toMatchObject({ query: 'pay button', projectId: other })
+    await accountClient.close()
+  })
+
+  it('a projectId the key cannot open is "not found" with the projects it opens, never an empty list', async () => {
+    const stub = createStubFetch()
+    const server = createMushiServer({ version: '0.0.0-test', apiEndpoint: API_ENDPOINT, apiKey: API_KEY, fetch: stub.stub })
+    const [ct, st] = InMemoryTransport.createLinkedPair()
+    const accountClient = new Client({ name: 'test', version: '0.0.0' }, { capabilities: {} })
+    await Promise.all([server.connect(st), accountClient.connect(ct)])
+    const mine = { ok: true, data: { projects: [{ id: '44444444-4444-4444-8444-444444444444', name: 'Mine' }], total: 1 } }
+    // Asked twice: a project made after the server started is not in the kept answer.
+    stub.enqueue(mine)
+    stub.enqueue(mine)
+    const res = await accountClient.callTool({ name: 'triage_next_steps', arguments: { projectId: '33333333-3333-4333-8333-333333333333' } })
+    expect(res.isError).toBe(true)
+    expect(JSON.stringify(res.content)).toMatch(/not found.*Mine/)
+    expect(stub.calls).toHaveLength(2)
     await accountClient.close()
   })
 
