@@ -34,7 +34,7 @@ import {
   EMPTY_CODE_HEALTH_STATS,
   type CodeHealthStats,
 } from '../components/code-health/CodeHealthStatsTypes'
-import { bundleSizeSeries, largestFileSeries, type CodeHealthResponse, type CodeHealthSummary, type SizeSeries } from '../components/code-health/codeSizes'
+import { bundleSizeSeries, largestFileSeries, sizeWords, type CodeHealthResponse, type CodeHealthSummary, type SizeSeries } from '../components/code-health/codeSizes'
 import { LargeFiles, largestFirst } from '../components/code-health/LargeFiles'
 import { BundleTrendChart, LocTrendChart } from '../components/code-health/SizeTrendCharts'
 import { CodeHealthReadout } from '../components/code-health/CodeHealthReadout'
@@ -55,7 +55,7 @@ import { holesSplit, holesSplitWords } from '../components/recipe/dependencyHole
 export function codeSizeStatus(summary: CodeHealthSummary, bundles: readonly SizeSeries[] = []): { tone: PageStatusTone; sentence: string } {
   const { error_count: errors, warn_count: warnings, max_loc: maxLoc, latest_bundle_kb: kb } = summary
   const named = bundles.find((s) => s.points.at(-1)?.value === kb)?.label
-  const bundle = kb != null ? ` ${named ? `The ${named.replace(/^[WM]/, (c) => c.toLowerCase())}` : 'Your latest bundle'} is ${kb.toFixed(1)} KB gzipped.` : ''
+  const bundle = kb != null ? ` ${named ? `The ${named.replace(/^[WM]/, (c) => c.toLowerCase())}` : 'Your latest bundle'} is ${sizeWords(kb)} gzipped.` : ''
   if (errors > 0) {
     const largest = maxLoc != null ? ` The largest has ${maxLoc.toLocaleString()} lines.` : ''
     return { tone: 'danger', sentence: `${codeHealthErrorsHint(errors)}${largest}${bundle}` }
@@ -293,7 +293,7 @@ export function CodeHealthPage() {
                 icon={null}
                 action={
                   <span className="text-xs text-fg-secondary whitespace-nowrap">
-                    gzipped KB · last 90 days
+                    gzipped · last 90 days
                   </span>
                 }
               >

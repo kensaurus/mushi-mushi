@@ -50,7 +50,7 @@ You need:
 
 - Mushi Mushi in your app ([quickstart](/quickstart)).
 - At least one report: from the SDK, the one `npx mushi-mushi` sends at the end, or a Sentry alert.
-- MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). The agent needs write access to close the report as fixed (it then reads **Live**). Signing in through the hosted MCP (the default for Cursor and Claude Code) gives it; a key with only `mcp:read` does not.
+- MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). Reading reports works at once. For closing a report as fixed from your editor, tick **Also allow changes** when you sign in. Without it, close the bug in the console.
 
 ### Pick a report
 
@@ -157,17 +157,8 @@ Try *"list mushi tools"*, then *"Get the latest Mushi Mushi report and fix it."*
 
 **You'll see:** the Mushi Mushi tools in the list, then a fix brief: the cause, the files to change and how to check it.
 
-**Prefer your AI editor to do it?** Paste this into Cursor or Claude Code:
-
-```text
-Set up Mushi Mushi in this app. In the project folder, first run
-`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
-`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
-I approve it. It sends a test report at the end. If it prints code and names a
-file, add the code there. Then run `npx mushi-mushi doctor` and tell me what it
-reports. Last, run `npx mushi-mushi setup --ide cursor` (or `--ide claude`) so
-you can read Mushi Mushi reports over MCP.
-```
+**Is the report button not in your app yet?** Do that first, with [one prompt for your AI editor](/quickstart).
+Without an app in Mushi Mushi, the sign-in page has nothing to connect to.
 
 The rest of this page is detail: how sign-in works, manual config files,
 the hosted transport for headless agents, and the tool list.
@@ -426,57 +417,77 @@ description: Install Mushi Mushi with npx mushi-mushi, connect Cursor or Claude 
   **Built with Lovable or Bolt?** You need no terminal: [paste one prompt](/quickstart/lovable-bolt).
   **A phone app?** Go to [your phone app](/quickstart/mobile).
 
-Four steps: install it, report something, read the cause in your editor, then put it on your live site.
+Five steps: add the button, report something, read why it broke, let your AI fix it, then put the button on your live site.
 
-### Install
+### Add the button
 
-Run this in your app's folder. It finds your framework, signs you in through
-your browser and installs what it needs.
+Do you build with an AI editor? Paste this into Cursor (now Grok Build), Claude Code or any
+AI editor that can run commands. It adds the code for you:
+
+```text
+Add Mushi Mushi to this app. In the project folder, first run
+`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
+`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
+I approve it in my browser. If it prints code, add that code to the file it
+names and make sure the app uses it. In Next.js, wrap {children} in
+app/layout.tsx with the new <Providers>. Then run `npx mushi-mushi doctor` and
+tell me which files you changed and what doctor says.
+```
+
+Or do it yourself. Run this in your app's folder:
 
 ```bash
 npx mushi-mushi
 ```
 
-At the end it tells you what is left to do, usually a few lines of code to paste.
+It opens your browser once, where you sign in or make a free account. Then it installs the
+package and writes your settings. In most apps the last part is yours: it prints a few lines of
+code for you to paste.
 
-**You'll see:** a report button in your app, once the code is in and the app is running.
+**Next.js needs two files.** The terminal prints `app/providers.tsx`. The button appears only
+after `app/layout.tsx` uses it: [copy both files](/quickstart/react#nextjs-app-router).
+Another kind of app? [Pick it below](#pick-your-framework).
 
-Would you rather have your AI editor do it? [Copy this prompt](#rather-let-your-ai-editor-do-it).
+Now start your app, or restart it if it was running, and open it in your browser.
 
-### Send your first report
+**You'll see:** a small button with a bug on it, in a corner of your app. No button? See [the first answer here](#troubleshooting).
 
-Open your app on your own computer. Tap the button and write one sentence about
-something that is really wrong.
+### Report something real
+
+Tap the button and write one sentence about something that is really wrong.
 
 Nothing wrong right now? Break something small on purpose. Make a button do
 nothing, or let a total come out wrong. With a made-up sentence there is nothing
 to find.
 
-The wizard asks the same question at the end of the setup (from version 0.54.0 of
-the CLI) and prints the likely cause. That answer comes from your terminal, so it
-does not test the button.
+If you ran the setup yourself, it also asks at the end what is wrong in your app, and prints the
+likely cause. That answer comes from your terminal, so it does not test the button.
 
-**You'll see:** the report in the [console](https://mushi.kensaur.us) with a title, how bad it is and the likely cause, in about 10 seconds.
+### Read why it broke
 
-### Read the cause in your editor
+Open the [console](https://mushi.kensaur.us), the website where your reports arrive. In the menu,
+open **Catch**, then **Bugs**, and click your report.
 
-Connect your AI editor, with one click on the [Connect page](https://kensaur.us/mushi-mushi/docs/connect) or with this:
+You may also find a short test report there, sent by the setup. Yours is the one with your own sentence.
 
-```bash
-npx mushi-mushi setup --ide cursor
-```
+**You'll see:** how bad it is and the likely cause, in plain English. It takes about 10 seconds.
 
-Then ask it: *"Get the latest Mushi Mushi report and fix it."*
+This is your first diagnosis. It may not name a file yet, because Mushi Mushi has not seen your code.
+To change that, open **Settings**, then **Connect**, and connect your GitHub repository. The next
+report can name the file.
 
-To name the file, Mushi Mushi has to see your code. Connect your GitHub
-repository on the console's **Connect** page (under **Settings**). Without it you still get the likely
-cause, but no file names.
+### Let your AI fix it
 
-**You'll see:** what went wrong and how to check the fix. Read the change before it goes live.
+On the same page, go to **Fix it with your coding agent** and press **Copy fix prompt**. Paste it
+into your AI editor.
+
+**You'll see:** your AI name the cause and change the code. Read the change before it goes live.
+
+Later you can [connect your editor](/quickstart/mcp), so it reads the reports itself and you copy nothing.
 
 ### Add your keys where your site is hosted
 
-Please don't skip this one. The wizard wrote your settings to `.env.local`, and
+Please don't skip this one. The setup wrote your settings to `.env.local`, and
 that file stays on your computer. Without this step the button does not appear on
 your live site.
 
@@ -495,29 +506,16 @@ nothing here. Your own server, or no such file? Here are
 
 Your button is live. From here on:
 
-1. **A user reports a bug.** You ask your editor for the latest report and fix it:
+1. **Once a day, open the console.** It takes five minutes at most:
+   [what to look at every day](/admin).
+2. **A user reports a bug.** You copy its fix prompt, or ask your editor for the latest report:
    [from a report to a fix](/quickstart/incident-loop).
-2. **The fix goes live.** The person who reported it is asked whether it works for
+3. **The fix goes live.** The person who reported it is asked whether it works for
    them: [after the fix](/quickstart/live-to-confirmed).
-
-## Rather let your AI editor do it?
-
-Paste this into Cursor (now Grok Build), Claude Code or any AI editor that can run commands:
-
-```text
-Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
-`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
-I approve it in my browser. It sends a test report at the end. If it prints
-code and names a file, add the code there. Then run `npx mushi-mushi doctor`
-and tell me which file you changed and what doctor says.
-```
-
-**You'll see:** a browser page to approve, then your editor names the file it changed. Open your app and look for the report button.
 
 ## Pick your framework
 
-The wizard finds it for you. Here is what it installs and what goes in your code.
+The setup finds it for you. Here is what it installs and what goes in your code.
 
 Previews for native apps: [iOS](/quickstart/ios) · [Android](/quickstart/android) · [Flutter](/quickstart/flutter).
 No SDK for your stack? Send reports with [one curl](/quickstart/http-api).
@@ -640,37 +638,32 @@ With your own server, add [its address](#api-endpoint) too.
 
 ---
 
-## Bug report widget for React
+## Bug report widget for Next.js and React
 
 Source: https://kensaur.us/mushi-mushi/docs/quickstart/react
 
 ---
-title: Bug report widget for React
+title: Bug report widget for Next.js and React
 description: "Free, open-source bug report widget for React and Next.js: install mushi-mushi, add your project key, and get a plain-English diagnosis per report."
 ---
 
-# Bug report widget for React
+# Bug report widget for Next.js and React
 
-This page adds a report button to a React app (Vite or Next.js). When
+This page adds a report button to a Next.js app or a React app made with Vite. When
 something breaks, your users tap it and write one sentence. You get a
 screenshot, what the app was doing, and the likely cause in plain English
 with a fix your AI editor can apply.
 
 The fastest way is one command in your app's folder, `npx mushi-mushi`. It
 gets your keys and installs the package, then prints the code for step 2 for
-you to paste. The steps below are the same thing by hand.
+you to paste. Did you run it already? Go straight to [step 2](#2-wrap-your-app).
+The other steps are the same thing by hand.
 
   The wizard makes two keys (passwords your tools use to talk to Mushi Mushi): an SDK key that can only send reports, which goes in your app, and a CLI key that can also read them, which stays on your computer and also works for the MCP tools in your editor.
 
-  **Coming from Create React App?** Migrate to Vite first: see
-  the [CRA → Vite migration guide](/migrations/cra-to-vite). All Mushi Mushi React
-  examples below assume Vite + React 19.
-
-## Try it live
-
 ## Get your project ID and API key
 
-The SDK needs two values from a Mushi Mushi project.
+The package (the SDK) needs two values from your app in Mushi Mushi.
 
 - **Fastest:** run `npx mushi-mushi` in your app's folder. It signs you in
   through the browser, creates or picks a project, installs the SDK and writes
@@ -678,12 +671,12 @@ The SDK needs two values from a Mushi Mushi project.
 - **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-react)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
-  once. You can mint another under **Set up → Make an app key**.
+  once. You can make another under **Set up → Make an app key**.
 - **Self-hosting?** Your own console gives you the same two values, and your
   app needs [your server's address](/concepts/credentials#api-endpoint) too.
 
-Put them in `.env.local` as `VITE_MUSHI_PROJECT_ID` and `VITE_MUSHI_API_KEY`
-(`NEXT_PUBLIC_MUSHI_PROJECT_ID` and `NEXT_PUBLIC_MUSHI_API_KEY` on Next.js).
+Put them in `.env.local`. On Next.js the names are `NEXT_PUBLIC_MUSHI_PROJECT_ID` and
+`NEXT_PUBLIC_MUSHI_API_KEY`. On Vite they are `VITE_MUSHI_PROJECT_ID` and `VITE_MUSHI_API_KEY`.
 
   **`.env.local` never reaches your host.** Before you deploy, add the same two
   settings where your site is built: in Vercel, Project → Settings →
@@ -705,28 +698,13 @@ the core types, so you only need this one dependency.
 
 ## 2. Wrap your app
 
-```tsx filename="src/main.tsx"
-import { MushiProvider } from 'mushi-mushi/react'
-import { App } from './App'
-
-export function Root() {
-  return (
-    <MushiProvider
-      config={{
-        projectId: import.meta.env.VITE_MUSHI_PROJECT_ID,
-        apiKey: import.meta.env.VITE_MUSHI_API_KEY,
-      }}
-    >
-      <App />
-    </MushiProvider>
-  )
-}
-```
-
 ### Next.js App Router
 
-`<MushiProvider>` uses React context, so it goes in a client component, not
-straight into `app/layout.tsx`:
+Two files, and you need both. Does your app keep its code in a `src` folder? Then they are
+`src/app/providers.tsx` and `src/app/layout.tsx`. An older app with a `pages` folder has no layout:
+put `<MushiProvider>` around `<Component>` in `pages/_app.tsx` instead.
+
+First, make this file. It is a client component, because `<MushiProvider>` uses React context:
 
 ```tsx filename="app/providers.tsx"
 'use client'
@@ -746,6 +724,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
 }
 ```
 
+Then open the layout you already have and put `<Providers>` around `{children}`. Keep the rest of
+the file as it is:
+
 ```tsx filename="app/layout.tsx"
 import { Providers } from './providers'
 
@@ -760,20 +741,42 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
-`npx mushi-mushi` prints this `providers.tsx` code when it detects Next.js,
-ready to paste (or to hand to your AI editor). It does not edit your files.
+`npx mushi-mushi` prints only the first file. It does not change your app's code, and its
+checklist ticks the code as added once the first file is there. Without the second file there is
+no button.
 
-**You'll see:** a small report button in the corner of your app when you reload it.
 Keep callbacks such as `beforeSend` inside `providers.tsx`, because a Server
 Component cannot pass functions to a client one.
+
+### React with Vite
+
+```tsx filename="src/main.tsx"
+import { createRoot } from 'react-dom/client'
+import { MushiProvider } from 'mushi-mushi/react'
+import { App } from './App'
+
+createRoot(document.getElementById('root')!).render(
+  <MushiProvider
+    config={{
+      projectId: import.meta.env.VITE_MUSHI_PROJECT_ID,
+      apiKey: import.meta.env.VITE_MUSHI_API_KEY,
+    }}
+  >
+    <App />
+  </MushiProvider>,
+)
+```
+
+**You'll see:** a small report button in the corner of your app after you start it again.
 
   The key in this code is meant to be public. It can send reports, but it can't
   open your list of bugs. Never put a different key here, such as one for an AI
   editor.
 
-## 3. Trigger reports
+## 3. Send reports from your own code (optional)
 
-Add a hook anywhere in your tree to capture programmatic reports:
+The button is enough for most apps. To send a report from your code too, use this
+hook in any component inside the provider:
 
 ```tsx filename="src/components/CrashFallback.tsx"
 import { useMushiSdk } from 'mushi-mushi/react'
@@ -795,15 +798,12 @@ export function CrashFallback({ error }: { error: Error }) {
 `?.`. To open the report widget from a button instead, use
 `const { report } = useMushi()` and call `report()`.
 
-Or rely on the built-in widget, with no extra code. The launcher mounts as
-soon as `<MushiProvider>` initialises.
-
-## 4. Verify
+## 4. Check that it works
 
 Tap the report button in your app and write one sentence. Then open the console at [mushi.kensaur.us](https://mushi.kensaur.us) (or your self-hosted
 instance).
 
-**You'll see:** your report on the **Bugs** page within seconds, and its plain-English diagnosis shortly after.
+**You'll see:** your report in the menu under **Catch**, then **Bugs**, within seconds, and its plain-English diagnosis shortly after.
 
 A one-sentence test report gets a thin diagnosis. For a real one, bring in a
 bug you already know about: see
@@ -814,8 +814,15 @@ the console's **Connect** page.
 Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
 `analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
 
+## Try it live
+
+  **Coming from Create React App?** Migrate to Vite first: see
+  the [CRA → Vite migration guide](/migrations/cra-to-vite). All Mushi Mushi React
+  examples here assume Vite + React 19.
+
 ## Next steps
 
+- [Read the report and fix the bug](/quickstart#read-why-it-broke)
 - [Concepts → Classification pipeline](/concepts/classification)
 - [SDK reference → mushi-mushi/react](/sdks/react)
 - [Plugins → Receive a webhook in your own service](/plugins/building)

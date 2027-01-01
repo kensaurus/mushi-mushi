@@ -137,7 +137,8 @@ describe('stopping an agent apart from starting one', () => {
   it('no api function uploads agent-adapters.ts', () => {
     for (const fn of ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo', 'api-work']) expect(uploads(`${fn}/index.ts`), fn).not.toContain('_shared/agent-adapters.ts')
     expect(uploads('api/index.ts')).toContain('_shared/cloud-agent-stop.ts')
-    expect(uploads('api-ext/index.ts')).toContain('_shared/cloud-agent-stop.ts')
+    // Skill pipelines, which stop their agents, run in api-work since 2027-01-01.
+    expect(uploads('api-work/index.ts')).toContain('_shared/cloud-agent-stop.ts')
   })
 
   it('agent-adapters.ts passes them on, so its readers are unchanged', async () => {

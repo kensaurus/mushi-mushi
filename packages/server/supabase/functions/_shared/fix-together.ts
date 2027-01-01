@@ -13,6 +13,7 @@
 import { composeFixPacket, type FixPacketContext } from './fix-packet.ts'
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.ts'
 import { withPlainWriting } from './plain-writing.ts'
+import { sourceNamedByReport } from './report-seeds.ts'
 import { hasLiveAttempt, type AttemptLite } from './work-lanes.ts'
 import { signalDispatchBlock } from './report-signal.ts'
 import { featureRequestDispatchBlock } from './report-category.ts'
@@ -267,9 +268,9 @@ export function interleaveTogetherFiles<T extends { filePath: string }>(perRepor
 }
 
 /** The code search query of one report: what went wrong, what the person did, and where. */
-export function togetherRagQuery(r: Record<string, unknown>): { symptom: string; action: string; component: string } {
+export function togetherRagQuery(r: Record<string, unknown>): { symptom: string; action: string; component: string; named: string[] } {
   const text = (v: unknown) => (typeof v === 'string' ? v : '')
-  return { symptom: text(r.summary) || text(r.description).slice(0, 200), action: text(r.user_intent), component: text(r.component) }
+  return { symptom: text(r.summary) || text(r.description).slice(0, 200), action: text(r.user_intent), component: text(r.component), named: sourceNamedByReport(r) }
 }
 
 /** Files a combined fix may read: four more per extra report, at most 16; the byte budget stays the same. */

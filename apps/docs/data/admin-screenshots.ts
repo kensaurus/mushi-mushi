@@ -23,12 +23,6 @@ export const GLOTIT_DEMO_URL = 'https://kensaur.us/glot-it'
 
 /** Only pages with a picture of today's console. A page without an entry shows none. */
 export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
-  index: {
-    image: 'console-bug-light.png',
-    alt: 'One bug in the Mushi Mushi console: the five steps on top, how far the bug got, why it broke and what fixes it',
-    caption: 'One bug: why it broke, what fixes it, and the merged pull request',
-    route: '/reports',
-  },
   explore: {
     image: 'code-map-light.png',
     alt: 'Code map, the Layers view: the files of the app in columns for UI, library, backend, tests, config and other',

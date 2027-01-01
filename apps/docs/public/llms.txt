@@ -47,7 +47,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 ## All pages
 
 - [Mushi Mushi: the bug button for apps built with AI](https://kensaur.us/mushi-mushi/docs): The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
-- [Mushi Mushi admin console](https://kensaur.us/mushi-mushi/docs/admin): Guide to the Mushi Mushi admin console. The five steps of its menu, the note on every page, what a button tells you, and links to every page.
+- [Your daily five minutes in the console](https://kensaur.us/mushi-mushi/docs/admin): What to open in the Mushi Mushi console every day, what each page wants from you and what can wait. Then the whole menu, page by page.
 - [Acceptance checks](https://kensaur.us/mushi-mushi/docs/admin/acceptance-checks): Turn a report's acceptance criteria into a check that must fail before the fix and pass after, approved once by a person.
 - [User activity](https://kensaur.us/mushi-mushi/docs/admin/activity): The User activity view on Home in the Mushi Mushi console shows an app's end-user sessions, top pages, and signed-in vs anonymous users over the last 30 days.
 - [Sudden jumps](https://kensaur.us/mushi-mushi/docs/admin/anomalies): The Sudden jumps page in the Mushi Mushi console watches your metrics and files a bug report when a jump starts right after a release.
@@ -90,7 +90,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [Editor agents (MCP)](https://kensaur.us/mushi-mushi/docs/admin/mcp): The Editor agents page connects Cursor, Claude Code, Windsurf and other MCP clients to Mushi Mushi and lists the tools your agent can call from the editor.
 - [MCP OAuth consent](https://kensaur.us/mushi-mushi/docs/admin/mcp-auth): The consent page the hosted Mushi Mushi MCP server opens when your editor signs in over OAuth, what you approve, and how the authorization flow works.
 - [Answers to reporters](https://kensaur.us/mushi-mushi/docs/admin/notifications): Answers to reporters lists the widget messages your reporters see, so you can check they hear back when a bug is diagnosed, fixed and shipped.
-- [Onboarding](https://kensaur.us/mushi-mushi/docs/admin/onboarding): Get your first bug report into Mushi Mushi with the console's Set up page, from naming your project to a report with a plain-English diagnosis.
+- [Set up](https://kensaur.us/mushi-mushi/docs/admin/onboarding): Get your first bug report into Mushi Mushi with the console's Set up page, from naming your project to a report with a plain-English diagnosis.
 - [Alarms](https://kensaur.us/mushi-mushi/docs/admin/ops): The Alarms page in Mushi Mushi shows every app's payments, releases and alerts in one feed, which app is not reporting, and what is still open.
 - [Overview (Apps view)](https://kensaur.us/mushi-mushi/docs/admin/overview): The Overview view on Apps in the Mushi Mushi console shows seven-day activity and open bugs for every connected app in a team at a glance.
 - [Test people](https://kensaur.us/mushi-mushi/docs/admin/personas): Test people are the made-up visitors that try your app in a first visit test. How to add one, what each setting does, and how a test gets past your sign-up.
@@ -244,7 +244,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [Ask Lovable why it broke](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-mcp): Add Mushi Mushi to Lovable as an MCP connector in three steps; Lovable reads the plain-English diagnosis and fixes the bug. Claude Code and Cursor in one paste.
 - [MCP server for bug fixing in Cursor & Claude Code](https://kensaur.us/mushi-mushi/docs/quickstart/mcp): Set up the Mushi Mushi MCP server with npx mushi-mushi setup. Read bug reports, get fix context, and dispatch fixes from Cursor, Claude Code or any MCP client.
 - [Your phone app: Expo, React Native or Capacitor](https://kensaur.us/mushi-mushi/docs/quickstart/mobile): Add a shake-to-report button to your Expo, React Native or Capacitor app. Reports wait for the phone to go back online, then get a plain-English diagnosis.
-- [Bug report widget for React](https://kensaur.us/mushi-mushi/docs/quickstart/react): Free, open-source bug report widget for React and Next.js: install mushi-mushi, add your project key, and get a plain-English diagnosis per report.
+- [Bug report widget for Next.js and React](https://kensaur.us/mushi-mushi/docs/quickstart/react): Free, open-source bug report widget for React and Next.js: install mushi-mushi, add your project key, and get a plain-English diagnosis per report.
 - [Bug report widget for React Native and Expo](https://kensaur.us/mushi-mushi/docs/quickstart/react-native): Free, open-source bug report widget for React Native and Expo: shake to report, a floating bug button, then a plain-English diagnosis of each report.
 - [Mushi Mushi in Replit](https://kensaur.us/mushi-mushi/docs/quickstart/replit): Add the Mushi Mushi report button to a Replit app with one prompt, then connect Replit Agent over MCP so it reads the plain-English diagnosis and fixes the bug.
 - [Bug report widget for Svelte and SvelteKit](https://kensaur.us/mushi-mushi/docs/quickstart/svelte): Free, open-source bug report widget for Svelte and SvelteKit: install mushi-mushi and call initMushi from hooks.client.ts or a root layout.

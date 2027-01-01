@@ -134,7 +134,7 @@ const LANDING_HERO_START_JA: Localized<typeof LANDING_HERO_START> = {
 
 /** Pasted into an AI editor: Japanese works there, and the commands stay as they are. */
 const LANDING_SETUP_PROMPT_JA: Localized<typeof LANDING_SETUP_PROMPT> =
-  'このアプリに Mushi Mushi を追加してください。プロジェクトのフォルダで `npx mushi-mushi --yes` を実行し、私がブラウザでサインインを終えるまで待ってください。そのあと `npx mushi-mushi test` を実行し、Mushi Mushi のツールで、そのテスト報告と診断を見せてください。'
+  'このアプリに Mushi Mushi を追加してください。プロジェクトのフォルダで `npx mushi-mushi --yes` を実行してください。サインイン用のリンクが表示されるので、私に見せて、ブラウザで承認するまで待ってください。コードが表示されたら、指定されたファイルに追加し、アプリがそれを使うようにしてください。Next.js では、app/layout.tsx の {children} を新しい <Providers> で囲んでください。最後に `npx mushi-mushi doctor` を実行し、変更したファイルと doctor の結果を教えてください。'
 
 const LANDING_FIX_PROMPT_JA: Localized<typeof LANDING_FIX_PROMPT> = 'Mushi Mushi に届いた最新の報告を取得して、修正してください。'
 
@@ -142,16 +142,16 @@ const LANDING_INSTALL_JA: Localized<typeof LANDING_INSTALL> = {
   label: '使っているツール',
   tabs: [
     { id: 'lovable', label: 'Lovable・Bolt', connect: '無料で登録して、セットアップ画面の Script tag タブからスクリプトタグをコピーします。' },
-    { id: 'claude-code', label: 'Claude Code', connect: 'ターミナルで実行すると、Claude Code に Mushi Mushi が追加されます。' },
-    { id: 'cursor', label: 'Cursor', connect: 'クリックして Cursor に Mushi Mushi を追加し、チャットを開きます。' },
-    { id: 'other', label: 'ほかのエディタ', connect: 'VS Code、Windsurf、Zed、Claude Desktop などから選べます。' },
+    { id: 'claude-code', label: 'Claude Code', connect: 'ターミナルで実行すると、Claude Code に Mushi Mushi が追加されます。手順 2 のあとで claude mcp login mushi を実行してサインインします。' },
+    { id: 'cursor', label: 'Cursor', connect: 'クリックして Cursor に Mushi Mushi を追加し、チャットを開きます。サインインはあとでブラウザに表示されます。先に手順 2 を行ってください。' },
+    { id: 'other', label: 'ほかのエディタ', connect: 'VS Code、Windsurf、Zed、Claude Desktop などから選べます。サインインはあとでブラウザに表示されます。先に手順 2 を行ってください。' },
   ],
   steps: {
     connect: 'エディタをつなぐ',
     setup: 'このプロンプトを貼る',
     fix: '実際のバグを直す',
   },
-  setupCheck: 'アプリに報告ボタンが付きます。最初のテスト報告と、Mushi Mushi からの答えも届きます。',
+  setupCheck: 'アプリを起動し直すと、報告ボタンが表示されます。タップして、本当に困っていることをひとつ報告してみてください。',
   fixLead: 'バグが報告されたら、AI にこう頼みます：',
   fixCheck: '何が起きたか、どのファイルを変えるか、どう確かめるかがわかります。公開する前に、変更を読んでください。',
   cursorAlt: 'Cursor に Mushi Mushi を追加',

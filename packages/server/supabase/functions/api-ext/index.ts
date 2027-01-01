@@ -42,6 +42,7 @@
  *          dependencies (ADR 0038) and repo clean-up (ADR 0051) since 2026-11-30.
  *          SDK upgrade PRs run in `api-repo` since 2026-12-09 (api-ext over its
  *          upload budget), and skill runs since 2026-12-16 (the same budget).
+ *          Agent skills run in `api-work` since 2027-01-01 (the same budget).
  */
 
 import { Hono } from 'npm:hono@4'
@@ -68,7 +69,6 @@ import { registerAskMushiRoutes } from '../api/routes/ask-mushi.ts'
 import { registerFeatureBoardRoutes } from '../api/routes/feature-board.ts'
 import { registerVerifyRoutes } from '../api/routes/verify.ts'
 import { registerModernizationHealthSuperRoutes } from '../api/routes/modernization-health-super.ts'
-import { registerSkillsRoutes } from '../api/routes/skills.ts'
 import { registerAnthropicModelRoutes } from '../api/routes/anthropic-models.ts'
 import { registerQaCoverageRoutes } from '../api/routes/qa-coverage.ts'
 import { registerFullstackAuditRoutes } from '../api/routes/fullstack-audit.ts'
@@ -129,7 +129,6 @@ registerCiCostFixRoutes(app)
 registerCiCostFixBundleRoutes(app)
 registerVerifyRoutes(app)
 registerModernizationHealthSuperRoutes(app)
-registerSkillsRoutes(app)
 registerAnthropicModelRoutes(app)
 registerQaCoverageRoutes(app)
 registerFullstackAuditRoutes(app)
@@ -239,6 +238,17 @@ for (const path of [
 ]) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-ext(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
+
+// Agent skills moved to api-work on 2027-01-01 for this function's upload budget. The previous `api` still sends
+// them here while a deploy runs and after a rollback of api alone. Remove after the next release.
+for (const path of ['/v1/admin/skills', '/v1/admin/skills/*']) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-work', c.req.path.replace(/^\/api-ext(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
       clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
     }),

@@ -137,13 +137,16 @@ describe('lastChangeLine', () => {
 })
 
 describe('pausedByStops', () => {
-  const open = (...scopes: string[]) => scopes.map((scope) => ({ scope, reset_at: null }))
+  const open = (...scopes: string[]) => scopes.map((scope) => ({ scope, reset_at: null, message: 'm' }))
   it('names only what the open stops pause', () => {
     expect(pausedByStops(open('project', 'lane:a'))).toBe('Automatic fixes are paused')
     expect(pausedByStops(open('lane:a', 'lane:a'))).toBe('One worker on your computer is paused')
     expect(pausedByStops(open('lane:a', 'lane:b'))).toBe('2 workers on your computer are paused')
+    const named = { scope: 'lane:a', reset_at: null, message: 'Local lane "my-app" failed 8 times in a row, so Mushi paused that lane.' }
+    expect(pausedByStops([named])).toBe('Your worker my-app is paused')
+    expect(pausedByStops([named, ...open('cloud')])).toBe('Cloud fixes and your worker my-app are paused')
     expect(pausedByStops(open('cloud'))).toBe('Cloud fixes are paused')
     expect(pausedByStops(open('cloud', 'lane:a'))).toBe('Cloud fixes and one worker on your computer are paused')
-    expect(pausedByStops([{ scope: 'project', reset_at: '2026-12-01T00:00:00Z' }])).toBeNull()
+    expect(pausedByStops([{ scope: 'project', reset_at: '2026-12-01T00:00:00Z', message: 'm' }])).toBeNull()
   })
 })

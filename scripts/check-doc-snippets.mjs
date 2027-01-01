@@ -76,7 +76,7 @@ const DOC_GLOBS = [
  */
 export const KNOWN_FAILING = new Map([
   ['apps/docs/content/quickstart/react-native.mdx#1', { reason: "<RootNavigator /> is the reader's own component", errors: ['TS2552'] }],
-  ['apps/docs/content/quickstart/react.mdx#1', { reason: "imports the reader's ./App", errors: ['TS2307'] }],
+  ['apps/docs/content/quickstart/react.mdx#3', { reason: "imports the reader's ./App", errors: ['TS2307'] }],
   ['packages/angular/README.md#1', { reason: 'bootstrapApplication and AppComponent are used without imports', errors: ['TS2304'] }],
   ['packages/react/README.md#1', { reason: "<YourApp /> is the reader's own component", errors: ['TS2304'] }],
   [

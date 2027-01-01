@@ -1,19 +1,18 @@
-# Onboarding
+# Set up
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/onboarding
 
 ---
-title: Onboarding
+title: Set up
 description: Get your first bug report into Mushi Mushi with the console's Set up page, from naming your project to a report with a plain-English diagnosis.
 ---
 
-# Onboarding
+# Set up
 
 **Route:** `/onboarding` (sidebar: **Settings › Set up & connect › Set up**)
 
 > **Scenario:** You signed up 5 minutes ago. Your goal: get a real bug report from your
-> app into Mushi Mushi before your afternoon standup. The page's own target is a first
-> plain-English diagnosis in under 2 minutes.
+> app into Mushi Mushi today.
 
 The **Set up** page is the shortest path from signup to a report in your queue.
 

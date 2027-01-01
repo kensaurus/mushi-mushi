@@ -39,7 +39,7 @@ You need:
 
 - Mushi Mushi in your app ([quickstart](/quickstart)).
 - At least one report: from the SDK, the one `npx mushi-mushi` sends at the end, or a Sentry alert.
-- MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). The agent needs write access to close the report as fixed (it then reads **Live**). Signing in through the hosted MCP (the default for Cursor and Claude Code) gives it; a key with only `mcp:read` does not.
+- MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). Reading reports works at once. For closing a report as fixed from your editor, tick **Also allow changes** when you sign in. Without it, close the bug in the console.
 
 ### Pick a report
 

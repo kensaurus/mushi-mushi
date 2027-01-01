@@ -195,6 +195,72 @@ describe('the sweep', () => {
     expect(repo1()).toMatchObject({ commit_sha: 'head-1', index_files_behind: 0, index_continue: false, index_coverage_state: 'capped' })
   })
 
+  it('a full index takes new code in and lets a test go; with a second repo nothing is swapped', async () => {
+    plan.cap = 3
+    const files = github['acme/app']!.files = { 'src/a.ts': code('a'), 'src/a.test.ts': code('aTest'), 'src/b.test.ts': code('bTest') } as Record<string, string>
+    await sweep()
+    files['src/new.ts'] = code('fresh')
+    db.table('project_repos').push(repoRow({ id: R2, repo_url: 'https://github.com/acme/api', is_primary: false }))
+    github['acme/api'] = { files: {}, branch: 'main', head: 'h' }
+    await sweep()
+    expect(livePaths()).toEqual(['src/a.test.ts', 'src/a.ts', 'src/b.test.ts'])
+    db.table('project_repos').pop()
+    await sweep()
+    expect(livePaths()).toEqual(['src/a.ts', 'src/b.test.ts', 'src/new.ts'])
+    expect(repo1()).toMatchObject({ index_files_behind: 0, index_continue: false, index_coverage_state: 'capped' })
+    fetched = []
+    await sweep()
+    expect(fetched).toEqual([])
+    expect(livePaths()).toEqual(['src/a.ts', 'src/b.test.ts', 'src/new.ts'])
+  })
+
+  it('a large swap takes several sweeps, each asks for the next, and no test comes back', async () => {
+    plan.cap = 150
+    const files = github['acme/app']!.files = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`src/t${i}.test.ts`, code(`t${i}`)]))
+    await sweep()
+    expect(livePaths()).toHaveLength(150)
+    Object.assign(files, many(130))
+    await sweep()
+    const tests = () => livePaths().filter((p) => p.endsWith('.test.ts'))
+    const first = tests()
+    expect([first.length, livePaths().length]).toEqual([50, 150])
+    expect(repo1()).toMatchObject({ index_files_behind: 30, index_continue: true })
+    await sweep()
+    const second = tests()
+    expect([second.length, livePaths().length]).toEqual([20, 150])
+    expect(second.every((p) => first.includes(p))).toBe(true)
+    expect(repo1()).toMatchObject({ index_files_behind: 0, index_continue: false })
+    await sweep()
+    expect(tests()).toEqual(second)
+  })
+
+  it('a push of new code to a full index asks the next sweep to make room', async () => {
+    plan.cap = 2
+    const files = github['acme/app']!.files = { 'src/a.ts': code('a'), 'src/a.test.ts': code('aTest') } as Record<string, string>
+    await sweep()
+    files['src/new.ts'] = code('fresh')
+    github['acme/app']!.head = 'head-2'
+    await push({ added: ['src/new.ts'] })
+    expect(livePaths()).toEqual(['src/a.test.ts', 'src/a.ts'])
+    expect(repo1()).toMatchObject({ index_files_behind: 1, index_continue: true })
+    await sweep()
+    expect(livePaths()).toEqual(['src/a.ts', 'src/new.ts'])
+    expect(repo1()).toMatchObject({ index_files_behind: 0, index_continue: false, commit_sha: 'head-2' })
+  })
+
+  it('new code whose first read failed still gets the place that was made for it', async () => {
+    plan.cap = 2
+    const files = github['acme/app']!.files = { 'src/a.ts': code('a'), 'src/a.test.ts': code('aTest') } as Record<string, string>
+    await sweep()
+    files['src/new.ts'] = code('fresh')
+    h.state.failEmbed = true
+    await sweep()
+    h.state.failEmbed = false
+    await sweep()
+    await sweep()
+    expect(livePaths()).toEqual(['src/a.ts', 'src/new.ts'])
+  })
+
   it('a failed embedder keeps the commit where it is', async () => {
     await sweep()
     github['acme/app']!.head = 'head-2'

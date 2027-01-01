@@ -287,13 +287,12 @@ describe('a diagnosis', () => {
     })
     it('leaves out the files of that repo only, and those it cannot place', async () => {
       expect(await search('src/cart.ts', 'api/orders.py', 'sent.ts', 'both-on.ts', 'both-off.ts', 'failed.ts', 'old.ts')).toEqual(['ok', ['api/orders.py', 'sent.ts', 'both-on.ts']])
-      // The search cannot leave a repo out, so it is asked for more.
+      // The search cannot leave a repo out, nor give source its places, so it is asked for more than it returns.
       expect(asked.match_count).toBe(50)
       expect(await search('src/cart.ts')).toEqual(['switched_off', []])
       expect(await search()).toEqual(['no_matches', []])
       db.tables.project_repos![0]!.indexing_enabled = true
       expect((await search('src/cart.ts'))[0]).toBe('ok')
-      expect(asked.match_count).toBe(5)
     })
     it('reads nothing when the origin of the files cannot be read', async () => {
       failTable('project_codebase_index_files')

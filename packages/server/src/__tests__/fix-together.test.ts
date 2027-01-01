@@ -198,10 +198,11 @@ describe("a combined fix finds each report's code", () => {
     expect(interleaveTogetherFiles([])).toEqual([])
   })
 
-  it("searches with each report's own summary, action and page", () => {
-    expect(togetherRagQuery({ summary: 'Editor keys read as connected', user_intent: 'check my keys', component: '/mcp' })).toEqual({ symptom: 'Editor keys read as connected', action: 'check my keys', component: '/mcp' })
+  it("searches with each report's own summary, action, page and the files it names", () => {
+    expect(togetherRagQuery({ summary: 'Editor keys read as connected', user_intent: 'check my keys', component: '/mcp' })).toEqual({ symptom: 'Editor keys read as connected', action: 'check my keys', component: '/mcp', named: [] })
+    expect(togetherRagQuery({ description: 'src/keys.ts reads the wrong field' }).named).toEqual(['src/keys.ts'])
     expect(togetherRagQuery({ description: 'x'.repeat(300) }).symptom).toHaveLength(200)
-    expect(togetherRagQuery({})).toEqual({ symptom: '', action: '', component: '' })
+    expect(togetherRagQuery({})).toEqual({ symptom: '', action: '', component: '', named: [] })
   })
 
   it('reads four more files per extra report, at most 16', () => {

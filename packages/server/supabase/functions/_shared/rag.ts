@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { codeIsRead, hitsToAskFor, keepReadable, loadCodeReading } from './code-index-use.ts'
+import { codeIsRead, keepReadable, loadCodeReading } from './code-index-use.ts'
 import { createEmbedding } from './embeddings.ts'
+import { isTestOrDocPath } from './fix-context.ts'
 import { textForModel } from './report-for-model.ts'
 import { indexAgeLine } from './index-age.ts'
 import { log } from './logger.ts'
@@ -19,6 +20,17 @@ export interface CodeContext {
   lineEnd?: number | null
   /** The last time this was the file's text (withReadTimes); the packets for agents say so. */
   readAt?: string
+  /** The report names this file; it stays ahead of files that are only similar. */
+  named?: true
+}
+
+/** What the search looks for. */
+interface CodeQuery {
+  symptom?: string
+  action?: string
+  component?: string
+  /** Files the report names (sourceNamedByReport in report-seeds.ts). Only paths the index holds come back, never this text. */
+  named?: readonly string[]
 }
 
 export type RagSkipReason =
@@ -34,6 +46,38 @@ export type RagSkipReason =
 
 /** Files a diagnosis gets from the search. */
 const MATCHES = 5
+/** What the search is asked for (its own limit), so that the places can be given out below. */
+const HITS = 50
+/** Of the matches, the most that may be files the report names. */
+const NAMED_MATCHES = 3
+/**
+ * Of the matches, the most that may be a test or a doc. They repeat a feature's words, so they used to
+ * take two of the five places; none at all would hide the file of a bug that is in a test.
+ */
+const TEST_MATCHES = 1
+
+/**
+ * The app's own files that the names mean: the same path, or the only one that ends with it. The text is
+ * a stranger's, so it is compared here with the paths of this app's index and never put in a query; what
+ * comes back is the index's own path. The most exact names first. A failed read finds nothing (logged).
+ */
+async function indexedPaths(db: SupabaseClient, projectId: string, names: readonly string[]): Promise<string[]> {
+  const asked = [...new Set(names)].sort((a, b) => b.length - a.length)
+  if (asked.length === 0) return []
+  // Every path the app's index holds, in one answer. No repo: only the paths are wanted.
+  const { data, error } = await db.rpc('codebase_index_state', { p_project: projectId, p_repo: null })
+  if (error) {
+    logDbFailure(ragLog, 'named file lookup failed', error, { projectId })
+    return []
+  }
+  const held = ((data ?? []) as Array<[string, string | null]>).filter(([, writtenAt]) => writtenAt !== null).map(([path]) => path)
+  const found = asked.flatMap((name) => {
+    if (held.includes(name)) return [name]
+    const ending = held.filter((p) => p.endsWith(`/${name}`))
+    return ending.length === 1 ? ending : []
+  })
+  return [...new Set(found)].slice(0, NAMED_MATCHES)
+}
 
 export interface RagResult {
   files: CodeContext[]
@@ -45,7 +89,7 @@ export interface RagResult {
 export async function getRelevantCode(
   db: SupabaseClient,
   projectId: string,
-  extraction: { symptom?: string; action?: string; component?: string },
+  extraction: CodeQuery,
 ): Promise<CodeContext[]> {
   const r = await getRelevantCodeWithReason(db, projectId, extraction)
   return r.files
@@ -54,7 +98,7 @@ export async function getRelevantCode(
 export async function getRelevantCodeWithReason(
   db: SupabaseClient,
   projectId: string,
-  extraction: { symptom?: string; action?: string; component?: string },
+  extraction: CodeQuery,
 ): Promise<RagResult> {
   // Before the embedding: an app without code pays for none.
   const reading = await loadCodeReading(db, projectId)
@@ -81,12 +125,13 @@ export async function getRelevantCodeWithReason(
     return { files: [], reason: 'embedding_failed', detail }
   }
 
-  const { data: files, error } = await db.rpc('match_codebase_files', {
-    query_embedding: embedding,
-    match_project: projectId,
-    match_count: hitsToAskFor(reading, MATCHES),
-    path_prefix: null,
-  })
+  const search = (count: number, path: string | null) =>
+    db.rpc('match_codebase_files', { query_embedding: embedding, match_project: projectId, match_count: count, path_prefix: path })
+  const [{ data: files, error }, namedParts] = await Promise.all([
+    search(HITS, null),
+    // Of a named file, the part that fits the report best.
+    indexedPaths(db, projectId, extraction.named ?? []).then((paths) => Promise.all(paths.map((p) => search(1, p)))),
+  ])
 
   if (error) {
     // A gateway page collapses to its title, and an outage is a warn. A
@@ -97,7 +142,7 @@ export async function getRelevantCodeWithReason(
     return { files: [], reason: 'rpc_failed', detail }
   }
 
-  const mapped = (files ?? []).map((f: Record<string, unknown>) => ({
+  const toContext = (f: Record<string, unknown>): CodeContext => ({
     filePath: f.file_path as string,
     preview: f.content_preview as string,
     componentTag: f.component_tag as string | undefined,
@@ -106,7 +151,14 @@ export async function getRelevantCodeWithReason(
     signature: (f.signature as string | null | undefined) ?? null,
     lineStart: (f.line_start as number | null | undefined) ?? null,
     lineEnd: (f.line_end as number | null | undefined) ?? null,
-  }))
+  })
+  const named = namedParts.flatMap((r) => {
+    if (r.error) logDbFailure(ragLog, 'named file not read', r.error, { projectId })
+    return ((r.data ?? []) as Record<string, unknown>[]).map((f): CodeContext => ({ ...toContext(f), named: true }))
+  })
+  const namedPaths = new Set(named.map((f) => f.filePath))
+  const similar = ((files ?? []) as Record<string, unknown>[]).map(toContext).filter((f) => !namedPaths.has(f.filePath))
+  const mapped = [...named, ...similar]
 
   if (mapped.length === 0) {
     return { files: [], reason: 'no_matches' }
@@ -114,7 +166,19 @@ export async function getRelevantCodeWithReason(
   const kept = await keepReadable(db, projectId, reading, mapped, (f: CodeContext) => f.filePath)
   if (kept === null) return { files: [], reason: 'not_checked' }
   if (kept.length === 0) return { files: [], reason: 'switched_off', detail: 'the matching files are from a repo whose indexing is off' }
-  return { files: kept.slice(0, MATCHES), reason: 'ok' }
+  return { files: pickMatches(kept), reason: 'ok' }
+}
+
+/** The places of a diagnosis, in order of fit: every named file, then at most TEST_MATCHES tests or docs while source is left. */
+function pickMatches(files: readonly CodeContext[]): CodeContext[] {
+  let tests = 0
+  const first: CodeContext[] = []
+  const later: CodeContext[] = []
+  for (const f of files) {
+    if (!f.named && isTestOrDocPath(f.filePath) && ++tests > TEST_MATCHES) later.push(f)
+    else first.push(f)
+  }
+  return [...first, ...later].slice(0, MATCHES)
 }
 
 /**
@@ -148,7 +212,8 @@ function pathTokens(value: string): string[] {
 /**
  * Stable re-rank: similarity plus additive boosts when a file's path or
  * component tag overlaps a measured signal. Never removes files, only
- * reorders — the budget in formatCodeContext does the trimming.
+ * reorders — the budget in formatCodeContext does the trimming. A file the
+ * report names stays first: what it says beats how similar it looks.
  */
 export function rerankCodeContext(files: CodeContext[], signals: RerankSignals): CodeContext[] {
   const componentTokens = signals.component ? pathTokens(signals.component) : []
@@ -166,7 +231,7 @@ export function rerankCodeContext(files: CodeContext[], signals: RerankSignals):
   })
 
   return scored
-    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .sort((a, b) => Number(b.f.named ?? false) - Number(a.f.named ?? false) || b.score - a.score || a.index - b.index)
     .map((s) => s.f)
 }
 

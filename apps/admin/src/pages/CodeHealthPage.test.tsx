@@ -85,6 +85,22 @@ describe('App weight with sizes from CI', () => {
     expect(text()).toMatch(/Largest file in app2,450 lines↑\+350 since the last pushover the budget of 2,000/)
   })
 
+  // Console walk 2027-01-01: "19718.0 KB", "3844% over the target of 500 KB", for iOS and Android added up.
+  it('shows a large size in MB, and holds the two phone apps together to no target', async () => {
+    h.size = { ...FULL, trends: { ...FULL.trends, web: [], mobile: { combined: points('combined', 19500, 19718) } }, summary: { ...FULL.summary, latest_bundle_kb: 19718 } }
+    await open()
+    expect(part('code-size-status')!.textContent).toContain('The mobile bundle (iOS and Android together) is 19.3 MB gzipped.')
+    expect(text()).toMatch(/iOS and Android together\)19\.3 MB↑\+218\.0 KB since the last push/)
+    expect(text()).not.toContain('the target of')
+  })
+
+  it('a mobile size sent with no platform is one app: it keeps its target', async () => {
+    h.size = { ...FULL, trends: { ...FULL.trends, web: [], mobile: { combined: points(null, 420, 410) } } }
+    await open()
+    expect(text()).toMatch(/Mobile bundle410\.0 KB.*within the target of 500 KB/)
+    expect(text()).not.toContain('together')
+  })
+
   it('lists the files worst first, each with how to split it', async () => {
     await open()
     const rows = [...host.querySelectorAll('#god-files li')].map((li) => li.textContent!)

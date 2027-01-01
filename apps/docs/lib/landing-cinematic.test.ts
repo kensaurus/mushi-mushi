@@ -143,9 +143,16 @@ describe('landing cinematic copy SSOT', () => {
     expect(Object.values(LANDING_INSTALL.steps)).toEqual(['Connect your editor', 'Paste this prompt', 'Fix a real bug'])
     expect(LANDING_INSTALL.fixCheck).toMatch(/You review the change/)
     // The prompt has the AI run the wizard non-interactively (an agent shell
-    // cannot answer prompts) and send a test report it can show.
+    // cannot answer prompts). That run prints the code and sends a test report itself.
     expect(LANDING_SETUP_PROMPT).toContain('npx mushi-mushi --yes')
-    expect(LANDING_SETUP_PROMPT).toContain('npx mushi-mushi test')
+    // REGRESSION (docs newcomer test, 2027-01-01): nothing told the AI to add the printed code, and in Next.js
+    // the button shows only once app/layout.tsx uses it. `npx mushi-mushi test` sent a second canned report, which
+    // the server takes for the project's first real one (first-report.ts), so the person's own could miss its full diagnosis.
+    for (const prompt of [LANDING_SETUP_PROMPT, landingCopy('ja').LANDING_SETUP_PROMPT, read('content', 'quickstart', 'index.mdx')]) {
+      expect(prompt).toContain('app/layout.tsx')
+      expect(prompt).toContain('npx mushi-mushi doctor')
+      expect(prompt).not.toContain('npx mushi-mushi test')
+    }
     expect(LANDING_FIX_PROMPT).toMatch(/latest Mushi Mushi report/)
     // One box, in LandingInstall, once on each page (ADR 0150); the diagnosis page links to its #install.
     expect(read('components', 'landing', 'LandingInstall.tsx').match(/<LandingInstallStrip \/>/g)).toHaveLength(1)

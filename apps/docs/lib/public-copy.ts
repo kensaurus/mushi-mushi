@@ -11,8 +11,8 @@ export interface PublicFaqItem {
 
 export const PUBLIC_FAQ: readonly PublicFaqItem[] = [
   {
-    q: 'The lime banner never appears in my store build',
-    a: 'Native builds bake Mushi Mushi env vars at compile time. Open Admin → Connect → Native app CI secrets and sync the missing vars, or run scripts/check-mushi-env.mjs in your prebuild.',
+    q: 'I see no report button in my app',
+    a: 'On your computer: start the app again, so that it reads .env.local. In Next.js, app/layout.tsx must wrap {children} in <Providers>; the file app/providers.tsx alone shows nothing, and the setup still ticks it as done. On your live site: add the MUSHI settings from .env.local at your host, then publish again.',
   },
   {
     q: 'Reports return 401 or never show up',
@@ -25,6 +25,10 @@ export const PUBLIC_FAQ: readonly PublicFaqItem[] = [
   {
     q: 'Widget shows but classification stays pending',
     a: 'On Mushi Mushi Cloud you need no AI key: open Billing and check whether this app has reached its diagnoses for the month. Self-hosters: add your Anthropic or OpenAI key under Settings → AI keys, and confirm migrations are applied and the classify worker is deployed.',
+  },
+  {
+    q: 'The report button never appears in my store build',
+    a: 'A phone app takes the Mushi Mushi settings in when it is built. In the console, open Settings → Connect → Native app CI secrets and send the missing ones to GitHub, then build again.',
   },
 ] as const
 
@@ -133,7 +137,7 @@ export const CONNECT_MORE = {
 } as const
 
 export const QUICKSTART_HUB_LEDE =
-  'Four steps: install it, report something, read the cause in your editor, then put it on your live site.'
+  'Five steps: add the button, report something, read why it broke, let your AI fix it, then put the button on your live site.'
 
 export const QUICKSTART_ONE_KEY_CALLOUT =
   'The wizard makes two keys (passwords your tools use to talk to Mushi Mushi): an SDK key that can only send reports, which goes in your app, and a CLI key that can also read them, which stays on your computer and also works for the MCP tools in your editor.'
@@ -142,7 +146,7 @@ export const CONCEPTS_INDEX_LEDE =
   'A user runs into something broken. Mushi Mushi records it, tells you in plain English what went wrong, and gives your editor instructions for the fix.'
 
 export const ADMIN_INDEX_LEDE =
-  'The console shows what your users reported, what broke and what is fixed.'
+  'The console is the website where your bug reports arrive. This is what to look at each day, and what to leave alone.'
 
 export const INCIDENT_LOOP_LEDE =
   'A user hit a bug in your live app, and you want your AI to fix it. The bug arrives in your Mushi Mushi list with the likely cause, and you paste its fix prompt into Cursor. If you build with AI, start here.'

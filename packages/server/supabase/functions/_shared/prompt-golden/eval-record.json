@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-23T11:03:36.571Z",
+  "recordedAt": "2027-01-01T09:52:56.685Z",
   "recordedBy": "pnpm prompts:eval",
   "note": "Golden-set scores for the built-in prompts on the default models (ADR 0089). CI checks that these inputs match the code; review the scores and misses in the diff.",
   "inputs": {
     "files": {
       "packages/server/supabase/functions/_shared/stage1-prompt.ts": "15f73b814e747a5777b0d515fda8a4979148d1c79965237edc2655112fb6d903",
-      "packages/server/supabase/functions/_shared/stage2-prompt.ts": "ff1f44bc15243658fd1ae3b1c272f5f3264a973d937ef1f47ce5fe6d73fabf22",
+      "packages/server/supabase/functions/_shared/stage2-prompt.ts": "60e801eb59c4de25e5cea6828289cef2463801b9c316d614d6039140c79f0fd1",
       "packages/server/supabase/functions/_shared/classify-stage2-schema.ts": "4d0954c98af895dda7c49d7fb55b80a47ba789bed8739daac36d4551fda91947",
       "packages/server/supabase/functions/_shared/judge-prompt.ts": "293ad15417c3532bce090606a8ee310a65e511f03d8ceddf94f236d0e28e3a68",
       "packages/server/supabase/functions/_shared/plain-writing.ts": "aa3593fbafd0e632170138db2be0330e63ebc18de6d8806a358bbaa05ae442c3",
@@ -60,12 +60,21 @@
       "datasetId": "stage2-golden",
       "datasetSha256": "df6d352172e45e8093a5bb7a09bde9b65d85ccbc1210e64106c04e13f46106e8",
       "caseCount": 23,
-      "passedCount": 23,
-      "score": 1,
+      "passedCount": 22,
+      "score": 0.9855,
       "minScore": 0.7,
       "passed": true,
-      "previousScore": 0.9855,
-      "misses": []
+      "previousScore": 1,
+      "misses": [
+        {
+          "id": "s2-ebt-dup-load-more",
+          "got": {
+            "category": "bug",
+            "severity": "medium",
+            "eb_primary": "mis"
+          }
+        }
+      ]
     },
     "judge": {
       "model": "claude-sonnet-5-5",

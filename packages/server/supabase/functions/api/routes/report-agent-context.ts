@@ -26,6 +26,7 @@ import { composeFixPacket, fixPacketContextFromReport, fixPacketNotice, type Fix
 import { nativePlaybookForReport, playbookSource } from '../../_shared/native-playbook.ts';
 import { withReadTimes } from '../../_shared/index-age.ts';
 import { getRelevantCode } from '../../_shared/rag.ts';
+import { sourceNamedByReport } from '../../_shared/report-seeds.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { canAccessReportProject, dbError, parseUuidParam } from '../shared.ts';
 import { viewerOnly } from '../viewer-gate.ts';
@@ -67,7 +68,7 @@ export async function buildReportFixPacket(
   let ragFiles: FixPacketFile[] = [];
   if (codeSearch && typeof row.summary === 'string' && row.summary && typeof row.project_id === 'string') {
     try {
-      const rag = await getRelevantCode(db, row.project_id, { symptom: row.summary });
+      const rag = await getRelevantCode(db, row.project_id, { symptom: row.summary, named: sourceNamedByReport(row) });
       ragFiles = (await withReadTimes(db, row.project_id, rag.slice(0, 5))).map((f) => ({
         path: f.filePath,
         snippet: f.preview?.slice(0, 600) ?? '',

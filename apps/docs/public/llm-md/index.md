@@ -59,5 +59,5 @@ More: [How it works, on video](/how-it-works) · [What else it does](/what-it-do
 [Sentry, Linear, Slack and other tools](/plugins) ·
 [Compared with Sentry](/compare/sentry-vs-mushi) ·
 [More ways to install](/quickstart) ·
-[A tour of the console](/admin) ·
+[What to look at every day](/admin) ·
 [Self-host](/self-hosting)

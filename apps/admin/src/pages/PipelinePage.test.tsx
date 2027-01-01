@@ -838,6 +838,18 @@ describe('PipelinePage round-3 review (2026-11-19)', () => {
     expect(q('pipeline-openers')!.querySelector('summary')!.textContent).toContain('Apps that opened a fix, last 24 hours: server ')
   })
 
+  it('says which bugs the agent gave back when nothing is stuck, and its button lists them', async () => {
+    const data = state.data as PipelineData
+    for (const st of data.stages) st.groups = []
+    const pr = data.stages.find((s) => s.id === 'pr')!
+    pr.groups = [{ id: 'agent_failed_person', stage: 'pr', tone: 'failed', label: '2 reports: the agent says a person must do it, no PR opened', count: 2, oldestAt: '2026-10-25T00:00:00Z', actions: ['dismiss'], settings: null, items: [item('f7', { prUrl: null, prNumber: null, repo: null, blocked: {} })] }]
+    await render()
+    expect(q('pipeline-status')!.textContent).toContain(`The agent gave 2 bugs back for you to decide, under ${pr.label}.`)
+    expect(q('pipeline-groups')).toBeNull()
+    await click(q('pipeline-top-handed'))
+    expect(q('pipeline-group-agent_failed_person')).not.toBeNull()
+  })
+
   it('says a safety stop is why nothing opens fixes, and leads to its Reset', async () => {
     const d = state.data as PipelineData
     for (const s of d.stages) Object.assign(s, { groups: [], count: 0, stuck: 0 })

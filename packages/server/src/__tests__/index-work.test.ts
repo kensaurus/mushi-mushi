@@ -3,7 +3,7 @@
  * the line Explore shows (_shared/index-work.ts).
  */
 import { describe, expect, it } from 'vitest'
-import { IndexBudget, indexNote, isCurrent, planIndexRemoval, planIndexWork, type IndexedFile } from '../../supabase/functions/_shared/index-work.ts'
+import { IndexBudget, indexNote, isCurrent, planIndexRemoval, planIndexSwap, planIndexWork, SWAP_PER_SWEEP, type IndexedFile } from '../../supabase/functions/_shared/index-work.ts'
 
 const held = (over: Partial<IndexedFile> = {}): IndexedFile => ({
   live: true, sha: null, parts: 1, writtenAt: '2026-11-01T00:00:00Z', failedAt: null, uploaded: false, ...over,
@@ -57,6 +57,92 @@ describe('planIndexWork', () => {
   it('application source comes before tests among new files', () => {
     const files = ['tests/a.test.ts', 'src/z.ts'].map((p) => file(p))
     expect(paths(planIndexWork({ files, state: new Map(), framePaths: [], planCap: 1 }))).toEqual(['src/z.ts'])
+  })
+})
+
+describe('planIndexSwap', () => {
+  /** Sweeps until nothing is left to do, `perRun` files at a time. */
+  function sweep(files: ReturnType<typeof file>[], state: Map<string, IndexedFile>, planCap: number, framePaths: string[] = [], perRun = 2) {
+    const removed: string[] = []
+    for (let run = 0; run < 50; run++) {
+      const out = planIndexSwap({ files, state, framePaths, planCap })
+      for (const p of out) state.delete(p)
+      removed.push(...out)
+      const work = planIndexWork({ files, state, framePaths, planCap })
+      if (out.length + work.length === 0) return { removed, live: [...state].filter(([, f]) => f.live).map(([p]) => p).sort() }
+      for (const f of work.slice(0, perRun)) state.set(f.path, held({ sha: f.sha }))
+    }
+    throw new Error('the sweep never ends')
+  }
+  const at = (paths: string[], over: Partial<IndexedFile> = {}) => new Map(paths.map((p) => [p, held({ sha: `new-${p}`, ...over })] as const))
+
+  it('a full index lets new code in and tests out, once, and stays at the limit', () => {
+    const inside = ['src/a.ts', 'scripts/x.mjs', 'src/a.test.ts', 'src/b.test.ts', 'tests/c.ts']
+    const files = [...inside, 'src/new1.ts', 'src/new2.ts', 'src/new3.ts', 'src/new.test.ts'].map((p) => file(p))
+    const { removed, live } = sweep(files, at(inside), 5)
+    expect(removed.sort()).toEqual(['src/a.test.ts', 'src/b.test.ts', 'tests/c.ts'])
+    expect(live).toEqual(['scripts/x.mjs', 'src/a.ts', 'src/new1.ts', 'src/new2.ts', 'src/new3.ts'])
+  })
+
+  it('takes only the places that are missing, and none while there is room or no new code', () => {
+    const files = ['src/a.test.ts', 'src/b.test.ts', 'src/new1.ts', 'src/new2.ts'].map((p) => file(p))
+    const state = at(['src/a.test.ts', 'src/b.test.ts'])
+    expect(planIndexSwap({ files, state, framePaths: [], planCap: 3 })).toEqual(['src/a.test.ts'])
+    expect(planIndexSwap({ files, state, framePaths: [], planCap: 4 })).toEqual([])
+    expect(planIndexSwap({ files: files.slice(0, 2), state, framePaths: [], planCap: 2 })).toEqual([])
+  })
+
+  it('tests and docs go before scripts, a bounded number per sweep, and none of them ever comes back', () => {
+    const scripts = Array.from({ length: 60 }, (_, i) => `scripts/s${i}.mjs`)
+    const tests = Array.from({ length: 200 }, (_, i) => `src/t${i}.test.ts`)
+    const code = Array.from({ length: 230 }, (_, i) => `src/new${i}.ts`)
+    const files = [...scripts, ...tests, ...code].map((p) => file(p))
+    const state = at([...scripts, ...tests])
+    const gone = new Set<string>()
+    const perSweep: number[] = []
+    for (let run = 0; run < 6; run++) {
+      const out = planIndexSwap({ files, state, framePaths: [], planCap: 260 })
+      for (const p of out) { state.delete(p); gone.add(p) }
+      perSweep.push(out.length)
+      if (run < 2) expect(out.every((p) => p.endsWith('.test.ts'))).toBe(true)
+      const work = planIndexWork({ files, state, framePaths: [], planCap: 260 })
+      expect(work.filter((f) => gone.has(f.path))).toEqual([])
+      for (const f of work) state.set(f.path, held({ sha: f.sha }))
+      expect(state.size).toBe(260)
+    }
+    expect(perSweep).toEqual([SWAP_PER_SWEEP, SWAP_PER_SWEEP, 30, 0, 0, 0])
+    expect(code.every((p) => state.has(p))).toBe(true)
+    expect(scripts.filter((p) => state.has(p))).toHaveLength(30)
+  })
+
+  it('code never makes room for code; a file of an open error and an uploaded one stay', () => {
+    const inside = ['src/a.ts', 'src/frame.test.ts', 'src/sent.test.ts']
+    const state = at(inside)
+    state.set('src/sent.test.ts', held({ uploaded: true }))
+    const files = [...inside, 'src/new.ts'].map((p) => file(p))
+    expect(planIndexSwap({ files, state, framePaths: ['src/frame.test.ts'], planCap: 3 })).toEqual([])
+  })
+
+  it('a file that always fails keeps one place empty and pushes nothing more out', () => {
+    const files = ['src/a.test.ts', 'src/b.test.ts', 'src/broken.ts'].map((p) => file(p))
+    const state = at(['src/a.test.ts', 'src/b.test.ts'])
+    expect(planIndexSwap({ files, state, framePaths: [], planCap: 2 })).toEqual(['src/a.test.ts'])
+    state.delete('src/a.test.ts')
+    state.set('src/broken.ts', held({ live: false, parts: null, failedAt: '2026-12-20T08:00:00Z' }))
+    expect(planIndexSwap({ files, state, framePaths: [], planCap: 2 })).toEqual([])
+    expect(paths(planIndexWork({ files, state, framePaths: [], planCap: 2 }))).toEqual(['src/broken.ts'])
+  })
+
+  it('a file that cannot be read pushes nothing out', () => {
+    const files = ['src/a.test.ts', 'src/broken.ts'].map((p) => file(p))
+    const state = at(['src/a.test.ts'])
+    state.set('src/broken.ts', held({ live: false, parts: null, failedAt: '2026-12-20T08:00:00Z' }))
+    expect(planIndexSwap({ files, state, framePaths: [], planCap: 1 })).toEqual([])
+  })
+
+  it('a plan that got smaller empties nothing', () => {
+    const inside = ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/a.test.ts']
+    expect(planIndexSwap({ files: [...inside, 'src/new.ts'].map((p) => file(p)), state: at(inside), framePaths: [], planCap: 2 })).toEqual([])
   })
 })
 

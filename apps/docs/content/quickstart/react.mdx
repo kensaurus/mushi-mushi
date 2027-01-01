@@ -1,39 +1,30 @@
 ---
-title: Bug report widget for React
+title: Bug report widget for Next.js and React
 description: "Free, open-source bug report widget for React and Next.js: install mushi-mushi, add your project key, and get a plain-English diagnosis per report."
 ---
 
 import { Callout } from 'nextra/components'
 import { QUICKSTART_ONE_KEY_CALLOUT } from '@/lib/public-copy'
 
-# Bug report widget for React
+# Bug report widget for Next.js and React
 
-This page adds a report button to a React app (Vite or Next.js). When
+This page adds a report button to a Next.js app or a React app made with Vite. When
 something breaks, your users tap it and write one sentence. You get a
 screenshot, what the app was doing, and the likely cause in plain English
 with a fix your AI editor can apply.
 
 The fastest way is one command in your app's folder, `npx mushi-mushi`. It
 gets your keys and installs the package, then prints the code for step 2 for
-you to paste. The steps below are the same thing by hand.
+you to paste. Did you run it already? Go straight to [step 2](#2-wrap-your-app).
+The other steps are the same thing by hand.
 
 <Callout type="info">
   {QUICKSTART_ONE_KEY_CALLOUT}
 </Callout>
 
-<Callout type="info">
-  **Coming from Create React App?** Migrate to Vite first: see
-  the [CRA → Vite migration guide](/migrations/cra-to-vite). All Mushi Mushi React
-  examples below assume Vite + React 19.
-</Callout>
-
-## Try it live
-
-<Playground scenario="react" file="src/App.tsx" title="React 19 + Vite" />
-
 ## Get your project ID and API key
 
-The SDK needs two values from a Mushi Mushi project.
+The package (the SDK) needs two values from your app in Mushi Mushi.
 
 - **Fastest:** run `npx mushi-mushi` in your app's folder. It signs you in
   through the browser, creates or picks a project, installs the SDK and writes
@@ -41,12 +32,12 @@ The SDK needs two values from a Mushi Mushi project.
 - **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-react)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
-  once. You can mint another under **Set up → Make an app key**.
+  once. You can make another under **Set up → Make an app key**.
 - **Self-hosting?** Your own console gives you the same two values, and your
   app needs [your server's address](/concepts/credentials#api-endpoint) too.
 
-Put them in `.env.local` as `VITE_MUSHI_PROJECT_ID` and `VITE_MUSHI_API_KEY`
-(`NEXT_PUBLIC_MUSHI_PROJECT_ID` and `NEXT_PUBLIC_MUSHI_API_KEY` on Next.js).
+Put them in `.env.local`. On Next.js the names are `NEXT_PUBLIC_MUSHI_PROJECT_ID` and
+`NEXT_PUBLIC_MUSHI_API_KEY`. On Vite they are `VITE_MUSHI_PROJECT_ID` and `VITE_MUSHI_API_KEY`.
 
 <Callout type="warning">
   **`.env.local` never reaches your host.** Before you deploy, add the same two
@@ -70,28 +61,13 @@ the core types, so you only need this one dependency.
 
 ## 2. Wrap your app
 
-```tsx filename="src/main.tsx"
-import { MushiProvider } from 'mushi-mushi/react'
-import { App } from './App'
-
-export function Root() {
-  return (
-    <MushiProvider
-      config={{
-        projectId: import.meta.env.VITE_MUSHI_PROJECT_ID,
-        apiKey: import.meta.env.VITE_MUSHI_API_KEY,
-      }}
-    >
-      <App />
-    </MushiProvider>
-  )
-}
-```
-
 ### Next.js App Router
 
-`<MushiProvider>` uses React context, so it goes in a client component, not
-straight into `app/layout.tsx`:
+Two files, and you need both. Does your app keep its code in a `src` folder? Then they are
+`src/app/providers.tsx` and `src/app/layout.tsx`. An older app with a `pages` folder has no layout:
+put `<MushiProvider>` around `<Component>` in `pages/_app.tsx` instead.
+
+First, make this file. It is a client component, because `<MushiProvider>` uses React context:
 
 ```tsx filename="app/providers.tsx"
 'use client'
@@ -111,6 +87,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
 }
 ```
 
+Then open the layout you already have and put `<Providers>` around `{children}`. Keep the rest of
+the file as it is:
+
 ```tsx filename="app/layout.tsx"
 import { Providers } from './providers'
 
@@ -125,12 +104,33 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
-`npx mushi-mushi` prints this `providers.tsx` code when it detects Next.js,
-ready to paste (or to hand to your AI editor). It does not edit your files.
+`npx mushi-mushi` prints only the first file. It does not change your app's code, and its
+checklist ticks the code as added once the first file is there. Without the second file there is
+no button.
 
-<YouWillSee>**You'll see:** a small report button in the corner of your app when you reload it.</YouWillSee>
 Keep callbacks such as `beforeSend` inside `providers.tsx`, because a Server
 Component cannot pass functions to a client one.
+
+### React with Vite
+
+```tsx filename="src/main.tsx"
+import { createRoot } from 'react-dom/client'
+import { MushiProvider } from 'mushi-mushi/react'
+import { App } from './App'
+
+createRoot(document.getElementById('root')!).render(
+  <MushiProvider
+    config={{
+      projectId: import.meta.env.VITE_MUSHI_PROJECT_ID,
+      apiKey: import.meta.env.VITE_MUSHI_API_KEY,
+    }}
+  >
+    <App />
+  </MushiProvider>,
+)
+```
+
+<YouWillSee>**You'll see:** a small report button in the corner of your app after you start it again.</YouWillSee>
 
 <Callout type="info" emoji="🔐">
   The key in this code is meant to be public. It can send reports, but it can't
@@ -138,9 +138,10 @@ Component cannot pass functions to a client one.
   editor.
 </Callout>
 
-## 3. Trigger reports
+## 3. Send reports from your own code (optional)
 
-Add a hook anywhere in your tree to capture programmatic reports:
+The button is enough for most apps. To send a report from your code too, use this
+hook in any component inside the provider:
 
 ```tsx filename="src/components/CrashFallback.tsx"
 import { useMushiSdk } from 'mushi-mushi/react'
@@ -162,15 +163,12 @@ export function CrashFallback({ error }: { error: Error }) {
 `?.`. To open the report widget from a button instead, use
 `const { report } = useMushi()` and call `report()`.
 
-Or rely on the built-in widget, with no extra code. The launcher mounts as
-soon as `<MushiProvider>` initialises.
-
-## 4. Verify
+## 4. Check that it works
 
 Tap the report button in your app and write one sentence. Then open the console at [mushi.kensaur.us](https://mushi.kensaur.us) (or your self-hosted
 instance).
 
-<YouWillSee>**You'll see:** your report on the **Bugs** page within seconds, and its plain-English diagnosis shortly after.</YouWillSee>
+<YouWillSee>**You'll see:** your report in the menu under **Catch**, then **Bugs**, within seconds, and its plain-English diagnosis shortly after.</YouWillSee>
 
 A one-sentence test report gets a thin diagnosis. For a real one, bring in a
 bug you already know about: see
@@ -181,8 +179,19 @@ the console's **Connect** page.
 Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
 `analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
 
+## Try it live
+
+<Playground scenario="react" file="src/App.tsx" title="React 19 + Vite" />
+
+<Callout type="info">
+  **Coming from Create React App?** Migrate to Vite first: see
+  the [CRA → Vite migration guide](/migrations/cra-to-vite). All Mushi Mushi React
+  examples here assume Vite + React 19.
+</Callout>
+
 ## Next steps
 
+- [Read the report and fix the bug](/quickstart#read-why-it-broke)
 - [Concepts → Classification pipeline](/concepts/classification)
 - [SDK reference → mushi-mushi/react](/sdks/react)
 - [Plugins → Receive a webhook in your own service](/plugins/building)

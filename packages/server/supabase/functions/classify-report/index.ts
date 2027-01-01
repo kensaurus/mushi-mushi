@@ -18,6 +18,7 @@ import { errorForLog } from '../_shared/log-error.ts';
 import { logDbFailure } from '../_shared/error-codes.ts';
 import { getAvailableTags, formatTagsForPrompt, applyTags } from '../_shared/ontology.ts';
 import { getRelevantCodeWithReason, formatCodeContext, rerankCodeContext } from '../_shared/rag.ts';
+import { sourceNamedByReport } from '../_shared/report-seeds.ts';
 import { getPromptForStage } from '../_shared/prompt-ab.ts';
 import {
   buildStage2UserPrompt,
@@ -457,7 +458,12 @@ Deno.serve(
       // sequentially cost ~1.2s per report; Promise.all shaves ~500ms off.
       const ragSpan = trace.span('stage2.rag');
       const [ragResult, ontologyTags, inventoryCandidates, mcpTriageContext] = await Promise.all([
-        getRelevantCodeWithReason(db, projectId, extraction ?? {}),
+        // The air gap holds: of the reporter's words only the names of files the index holds are used, and
+        // what comes back is the app's own code. A new diagnosis leaves out what the last one wrote.
+        getRelevantCodeWithReason(db, projectId, {
+          ...extraction,
+          named: sourceNamedByReport(report.stage2_analysis ? { description: report.description } : report),
+        }),
         getAvailableTags(db, projectId),
         // v2 inventory grounding (whitepaper §4.7). Reads SDK hints from
         // the scrubbed environment — both fields are optional so older

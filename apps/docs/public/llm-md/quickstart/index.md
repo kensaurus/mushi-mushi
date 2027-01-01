@@ -12,57 +12,77 @@ description: Install Mushi Mushi with npx mushi-mushi, connect Cursor or Claude 
   **Built with Lovable or Bolt?** You need no terminal: [paste one prompt](/quickstart/lovable-bolt).
   **A phone app?** Go to [your phone app](/quickstart/mobile).
 
-Four steps: install it, report something, read the cause in your editor, then put it on your live site.
+Five steps: add the button, report something, read why it broke, let your AI fix it, then put the button on your live site.
 
-### Install
+### Add the button
 
-Run this in your app's folder. It finds your framework, signs you in through
-your browser and installs what it needs.
+Do you build with an AI editor? Paste this into Cursor (now Grok Build), Claude Code or any
+AI editor that can run commands. It adds the code for you:
+
+```text
+Add Mushi Mushi to this app. In the project folder, first run
+`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
+`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
+I approve it in my browser. If it prints code, add that code to the file it
+names and make sure the app uses it. In Next.js, wrap {children} in
+app/layout.tsx with the new <Providers>. Then run `npx mushi-mushi doctor` and
+tell me which files you changed and what doctor says.
+```
+
+Or do it yourself. Run this in your app's folder:
 
 ```bash
 npx mushi-mushi
 ```
 
-At the end it tells you what is left to do, usually a few lines of code to paste.
+It opens your browser once, where you sign in or make a free account. Then it installs the
+package and writes your settings. In most apps the last part is yours: it prints a few lines of
+code for you to paste.
 
-**You'll see:** a report button in your app, once the code is in and the app is running.
+**Next.js needs two files.** The terminal prints `app/providers.tsx`. The button appears only
+after `app/layout.tsx` uses it: [copy both files](/quickstart/react#nextjs-app-router).
+Another kind of app? [Pick it below](#pick-your-framework).
 
-Would you rather have your AI editor do it? [Copy this prompt](#rather-let-your-ai-editor-do-it).
+Now start your app, or restart it if it was running, and open it in your browser.
 
-### Send your first report
+**You'll see:** a small button with a bug on it, in a corner of your app. No button? See [the first answer here](#troubleshooting).
 
-Open your app on your own computer. Tap the button and write one sentence about
-something that is really wrong.
+### Report something real
+
+Tap the button and write one sentence about something that is really wrong.
 
 Nothing wrong right now? Break something small on purpose. Make a button do
 nothing, or let a total come out wrong. With a made-up sentence there is nothing
 to find.
 
-The wizard asks the same question at the end of the setup (from version 0.54.0 of
-the CLI) and prints the likely cause. That answer comes from your terminal, so it
-does not test the button.
+If you ran the setup yourself, it also asks at the end what is wrong in your app, and prints the
+likely cause. That answer comes from your terminal, so it does not test the button.
 
-**You'll see:** the report in the [console](https://mushi.kensaur.us) with a title, how bad it is and the likely cause, in about 10 seconds.
+### Read why it broke
 
-### Read the cause in your editor
+Open the [console](https://mushi.kensaur.us), the website where your reports arrive. In the menu,
+open **Catch**, then **Bugs**, and click your report.
 
-Connect your AI editor, with one click on the [Connect page](https://kensaur.us/mushi-mushi/docs/connect) or with this:
+You may also find a short test report there, sent by the setup. Yours is the one with your own sentence.
 
-```bash
-npx mushi-mushi setup --ide cursor
-```
+**You'll see:** how bad it is and the likely cause, in plain English. It takes about 10 seconds.
 
-Then ask it: *"Get the latest Mushi Mushi report and fix it."*
+This is your first diagnosis. It may not name a file yet, because Mushi Mushi has not seen your code.
+To change that, open **Settings**, then **Connect**, and connect your GitHub repository. The next
+report can name the file.
 
-To name the file, Mushi Mushi has to see your code. Connect your GitHub
-repository on the console's **Connect** page (under **Settings**). Without it you still get the likely
-cause, but no file names.
+### Let your AI fix it
 
-**You'll see:** what went wrong and how to check the fix. Read the change before it goes live.
+On the same page, go to **Fix it with your coding agent** and press **Copy fix prompt**. Paste it
+into your AI editor.
+
+**You'll see:** your AI name the cause and change the code. Read the change before it goes live.
+
+Later you can [connect your editor](/quickstart/mcp), so it reads the reports itself and you copy nothing.
 
 ### Add your keys where your site is hosted
 
-Please don't skip this one. The wizard wrote your settings to `.env.local`, and
+Please don't skip this one. The setup wrote your settings to `.env.local`, and
 that file stays on your computer. Without this step the button does not appear on
 your live site.
 
@@ -81,29 +101,16 @@ nothing here. Your own server, or no such file? Here are
 
 Your button is live. From here on:
 
-1. **A user reports a bug.** You ask your editor for the latest report and fix it:
+1. **Once a day, open the console.** It takes five minutes at most:
+   [what to look at every day](/admin).
+2. **A user reports a bug.** You copy its fix prompt, or ask your editor for the latest report:
    [from a report to a fix](/quickstart/incident-loop).
-2. **The fix goes live.** The person who reported it is asked whether it works for
+3. **The fix goes live.** The person who reported it is asked whether it works for
    them: [after the fix](/quickstart/live-to-confirmed).
-
-## Rather let your AI editor do it?
-
-Paste this into Cursor (now Grok Build), Claude Code or any AI editor that can run commands:
-
-```text
-Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
-`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
-I approve it in my browser. It sends a test report at the end. If it prints
-code and names a file, add the code there. Then run `npx mushi-mushi doctor`
-and tell me which file you changed and what doctor says.
-```
-
-**You'll see:** a browser page to approve, then your editor names the file it changed. Open your app and look for the report button.
 
 ## Pick your framework
 
-The wizard finds it for you. Here is what it installs and what goes in your code.
+The setup finds it for you. Here is what it installs and what goes in your code.
 
 Previews for native apps: [iOS](/quickstart/ios) · [Android](/quickstart/android) · [Flutter](/quickstart/flutter).
 No SDK for your stack? Send reports with [one curl](/quickstart/http-api).

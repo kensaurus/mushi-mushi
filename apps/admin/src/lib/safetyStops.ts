@@ -137,15 +137,18 @@ export function openStops(view: Pick<SafetyView, 'stops'>): SafetyStop[] {
  * What the open stops really pause, as a heading. One stopped local lane read "Automatic fixes are
  * paused" while every other worker went on (console walk, 2027-01-01). Null when none is open.
  */
-export function pausedByStops(stops: readonly Pick<SafetyStop, 'scope' | 'reset_at'>[]): string | null {
+export function pausedByStops(stops: readonly Pick<SafetyStop, 'scope' | 'reset_at' | 'message'>[]): string | null {
   const open = stops.filter((s) => !s.reset_at)
   if (open.length === 0) return null
-  const lanes = new Set(open.filter((s) => s.scope.startsWith('lane:')).map((s) => s.scope)).size
+  const laneStops = open.filter((s) => s.scope.startsWith('lane:'))
+  const lanes = new Set(laneStops.map((s) => s.scope)).size
+  // The stop names its worker in its message only: `Local lane "my-app" failed 8 times in a row, …`.
+  const name = laneStops[0]?.message.match(/^Local lane "(.+)" failed /)?.[1]
   const cloud = open.some((s) => s.scope === 'cloud')
   if (open.some((s) => s.scope !== 'cloud' && !s.scope.startsWith('lane:'))) return 'Automatic fixes are paused'
-  const lane = lanes === 1 ? 'one worker on your computer' : `${lanes} workers on your computer`
+  const lane = lanes === 1 ? (name ? `your worker ${name}` : 'one worker on your computer') : `${lanes} workers on your computer`
   if (cloud) return lanes > 0 ? `Cloud fixes and ${lane} are paused` : 'Cloud fixes are paused'
-  return lanes === 1 ? 'One worker on your computer is paused' : `${lanes} workers on your computer are paused`
+  return lanes === 1 ? `${name ? `Your worker ${name}` : 'One worker on your computer'} is paused` : `${lanes} workers on your computer are paused`
 }
 
 /** "AI calls" stays "AI calls" mid-sentence; only the first letter drops. */

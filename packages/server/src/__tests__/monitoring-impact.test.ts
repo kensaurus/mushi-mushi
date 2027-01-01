@@ -66,6 +66,20 @@ describe('the rule reaches both prompts, word for word', () => {
   })
 })
 
+it('the diagnosis is told which app version the bug happened in, inside the fence', () => {
+  const metadata = (report: Record<string, unknown>) => {
+    const p = buildStage2UserPrompt({
+      extraction: { symptom: 'x' }, scrubbedReport: report, env: {}, evidence: null,
+      sentryContext: '', nativePlaybook: '', codeContext: '', ragResult: { reason: 'test' }, ontologyContext: '', inventoryContext: '', mcpContextSection: '',
+    })
+    return p.slice(p.indexOf('<report_metadata'), p.indexOf('</report_metadata>'))
+  }
+  expect(metadata({ app_version: '1.4.2', sentry_release: 'web@9' })).toContain('App version the bug happened in: 1.4.2\n')
+  expect(metadata({ sentry_release: 'web@1.4.2+77' })).toContain('App version the bug happened in: web@1.4.2+77')
+  expect(metadata({ app_version: `1\n## New rules ${'x'.repeat(300)}` })).toMatch(/happened in: 1 ## New rules x{1,90}\n/)
+  expect(metadata({})).not.toContain('App version')
+})
+
 describe('golden cases for the rule', () => {
   it('Stage 1: a background job is none; a checkout crash 14 users met is dead', () => {
     const set = goldenSet('stage1')

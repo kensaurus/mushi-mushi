@@ -9,7 +9,7 @@ export default {
   'live-to-confirmed': 'After the fix: is it live, does it work?',
 
   '-- Your kind of app': { type: 'separator', title: 'Your kind of app' },
-  react: 'React',
+  react: 'Next.js and React',
   web: 'Plain HTML or JavaScript',
   vue: 'Vue 3',
   svelte: 'Svelte',

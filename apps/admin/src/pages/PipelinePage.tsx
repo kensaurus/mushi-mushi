@@ -178,6 +178,11 @@ export function PipelinePage() {
   const counted = useMemo(() => needsYouCount(stages), [stages])
   const needYou = counted.total
   const stuckGroups = useMemo(() => stages.flatMap((s) => s.groups.filter((g) => g.tone === 'stuck' || g.id === 'expired')).sort((a, b) => b.count - a.count), [stages])
+  // Bugs the agent gave back: a run that ended with an answer is not stuck work, so the page said
+  // "Nothing is stuck" while two of them waited a month for a person (console walk, 2027-01-01).
+  const handedStage = stages.find((s) => s.groups.some((g) => g.id === 'agent_failed_person' && g.tone !== 'stuck'))
+  const handed = handedStage?.groups.find((g) => g.id === 'agent_failed_person')?.count ?? 0
+  const handedLine = handedStage && handed > 0 ? ` The agent gave ${handed} ${handed === 1 ? 'bug' : 'bugs'} back for you to decide, under ${handedStage.label}.` : ''
   const showApp = scope === 'all'
   // "What's stuck": each stuck group as one cause with its one action (lib/stuckCauses.ts).
   const causes = useMemo(() => stuckCauses(stages, projectNames, new Set(workerLanes.map((l) => l.projectId))), [stages, projectNames, workerLanes])
@@ -292,7 +297,7 @@ export function PipelinePage() {
         : noApps
           ? 'No apps yet, so no fixes are tracked'
           : data
-          ? `${needYou} ${needYou === 1 ? 'item is' : 'items are'} stuck; ${waitingForFix} ${waitingForFix === 1 ? 'bug waits' : 'bugs wait'} for a fix${pausedByStop ? `. ${pausedByStop} by a safety stop` : ''}`
+          ? `${needYou} ${needYou === 1 ? 'item is' : 'items are'} stuck; ${waitingForFix} ${waitingForFix === 1 ? 'bug waits' : 'bugs wait'} for a fix${pausedByStop ? `. ${pausedByStop} by a safety stop` : ''}${handedLine && `.${handedLine.slice(0, -1)}`}`
           : page.error
             ? "Fix progress couldn't load"
             : 'Loading fix progress',
@@ -474,7 +479,7 @@ export function PipelinePage() {
                     // Red only for work that failed (or nothing can open a fix, or reports are lost at
                     // intake); stuck backlog alone is a warning (2026-11-18).
                     // With nothing stuck there is no colour at all (ADR 0163).
-                    tone={counted.failing > 0 || nothingOpens || rejectedTotal > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral'}
+                    tone={counted.failing > 0 || nothingOpens || rejectedTotal > 0 ? 'danger' : needYou > 0 || handedLine ? 'warn' : 'neutral'}
                     sentence={
                       top && !heroRun
                         ? // No one button runs the top group (its choices are per report, or it closes reports):
@@ -500,11 +505,11 @@ export function PipelinePage() {
                             `Stuck for ${stuckReasons} ${stuckReasons === 1 ? 'reason' : 'reasons'}, and none has a step to take here. Each row under What's stuck says where it is fixed.`
                         : nothingOpens
                           ? pausedByStop
-                            ? `${pausedByStop} by a safety stop, and nothing opened a fix in the last day.`
+                            ? `${pausedByStop} by a safety stop, and nothing opened a fix in the last day.${handedLine}`
                             : agentCredits.state?.out
-                            ? `${agentCreditsTitle(agentCredits.state)}, so nothing opens fixes. Nothing already open is stuck.`
-                            : 'Nothing already open is stuck, but nothing opened a fix in the last day.'
-                          : 'Nothing is stuck.'
+                            ? `${agentCreditsTitle(agentCredits.state)}, so nothing opens fixes. Nothing already open is stuck.${handedLine}`
+                            : `Nothing already open is stuck, but nothing opened a fix in the last day.${handedLine}`
+                          : `Nothing is stuck.${handedLine}`
                     }
                     // Each number once: "Waiting for a fix" is the Triaged stage's count and "Merged, 7 days"
                     // the pace row's, so they are not repeated here. Who opens fixes and intake rejections
@@ -543,6 +548,10 @@ export function PipelinePage() {
                         // /credits#who-fixes shows, per app, who fixes, who pays and the one step that is missing.
                         <Btn kind="open" size="sm" variant="primary" onClick={() => navigate('/credits#who-fixes')} data-testid="pipeline-top-workers">
                           Set up who fixes
+                        </Btn>
+                      ) : handedStage && handedLine && needYou === 0 ? (
+                        <Btn kind="open" size="sm" variant="primary" onClick={() => setStage(handedStage.id)} data-testid="pipeline-top-handed">
+                          See what to decide
                         </Btn>
                       ) : undefined
                     }
