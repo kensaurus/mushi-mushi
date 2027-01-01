@@ -369,7 +369,7 @@ describe('the button to the page that owns a check', () => {
 // Consistency pass 2026-12-06: a check last run two months ago still read "Passing".
 describe('check words', () => {
   const check = (status: string, stale: boolean, open: number, severity = 'warn', gate = 'crawl') =>
-    ({ gate, status, stale, open, findings: Array.from({ length: open }, () => ({ severity })) }) as unknown as Parameters<typeof checkWord>[0]
+    ({ gate, status, stale, open, findings: Array.from({ length: open }, () => ({ severity })) }) as unknown as Parameters<typeof isQuiet>[0]
 
   it('asks nobody to act on notes alone, except an upgrade to make', () => {
     expect(checkWord(check('warn', false, 2, 'info'))).toBe('ok')
