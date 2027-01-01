@@ -12,6 +12,7 @@
  *          `--with-rules` text goes into its file the same way.
  */
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import type { McpClient } from './mcp-config.js'
 
@@ -90,6 +91,14 @@ export function agentNoteFiles(cwd: string, ide: McpClient): string[] {
   return [ide === 'claude' ? 'CLAUDE.md' : 'AGENTS.md']
 }
 
+/** A CLAUDE.md in a folder above `dir`. By default Claude Code then reads no AGENTS.md; ~/.claude/CLAUDE.md does not count. */
+function claudeMdAbove(dir: string): string | undefined {
+  const up = dirname(dir)
+  if (up === dir) return undefined
+  const own = join(homedir(), '.claude', 'CLAUDE.md')
+  return ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md'].map((f) => join(up, f)).find((f) => f !== own && existsSync(f)) ?? claudeMdAbove(up)
+}
+
 /** A link in a cloned repo may point anywhere: what we write stays inside the app folder. */
 function staysInside(cwd: string, path: string): boolean {
   let there = path
@@ -146,7 +155,11 @@ export function writeAgentNotes(opts: { cwd: string; ide: McpClient; projectId?:
   } catch (err) {
     return [`! Could not read CLAUDE.md: ${err instanceof Error ? err.message : String(err)}. No note for your coding agent was written.`]
   }
-  return files.flatMap((file) => writeBlock({ cwd: opts.cwd, file, block, does: 'tells your coding agent when to use Mushi Mushi', dryRun: opts.dryRun }))
+  const lines = files.flatMap((file) => writeBlock({ cwd: opts.cwd, file, block, does: 'tells your coding agent when to use Mushi Mushi', dryRun: opts.dryRun }))
+  const noClaudeMd = !existsSync(join(opts.cwd, 'CLAUDE.md')) && !existsSync(join(opts.cwd, '.claude', 'CLAUDE.md'))
+  const above = opts.ide === 'claude' && noClaudeMd && files.includes('AGENTS.md') ? claudeMdAbove(opts.cwd) : undefined
+  if (above) lines.push(`! Claude Code may not read this AGENTS.md by default, because of ${above}. A CLAUDE.md beside it with the line @AGENTS.md solves it.`)
+  return lines
 }
 
 /**
