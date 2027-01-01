@@ -143,11 +143,20 @@ describe('FixStopsAndon', () => {
     expect(container.textContent).not.toContain('Automatic fixes are paused')
   })
 
-  it('leads with Reset: one filled button, and no red pause while fixes are already paused', async () => {
+  it('leads with Reset beside the heading when one cause stopped fixes, once', async () => {
     state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
+    await render({ stops: STOPS.slice(0, 1), held: HELD, projectId: PID })
+    const resets = container.querySelectorAll('[data-testid^="fix-stops-andon-reset"]')
+    expect(resets).toHaveLength(1)
+    expect(resets[0]!.closest('h2')).not.toBeNull()
+    expect(resets[0]!.getAttribute('data-button-strength')).toBe('main')
+  })
+
+  it('with two causes each row has its own outlined Reset, and no pause is red while fixes are paused', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: { ...SAFETY, stops: [...SAFETY.stops, { ...SAFETY.stops[0]!, id: 's3', cause: 'spend_spike' }] } })
     await render({ stops: STOPS, held: HELD, projectId: PID })
-    const reset = Array.from(container.querySelectorAll('[data-testid^="fix-stops-andon-reset"]'))
-    expect(reset.filter((b) => b.getAttribute('data-button-strength') === 'main')).toHaveLength(1)
+    const resets = Array.from(container.querySelectorAll('[data-testid^="fix-stops-andon-reset"]'))
+    expect(resets.map((b) => [b.closest('li') != null, b.getAttribute('data-button-strength')])).toEqual([[true, 'second'], [true, 'second']])
     const pauses = Array.from(container.querySelectorAll<HTMLElement>('[data-testid^="fix-stops-andon-pause"], [data-testid="fix-stops-andon-stop-all"]')).filter((b) => b.tagName === 'BUTTON')
     expect(pauses.length).toBeGreaterThan(1)
     expect(pauses.map((b) => b.getAttribute('data-button-kind'))).toEqual(pauses.map(() => 'quiet'))
