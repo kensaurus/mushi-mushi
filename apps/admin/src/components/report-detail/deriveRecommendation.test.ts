@@ -535,6 +535,18 @@ describe('classification state agrees with the rest of the page', () => {
     )
     expect(rec.title).not.toMatch(/Classification failed/)
   })
+
+  it('a report over the plan limit waits: no failure, no fix to start, the way to Billing', () => {
+    const rec = deriveRecommendation(
+      makeReport({ status: 'new', stage1_classification: { category: 'bug' }, stage2_analysis: null, processing_error: 'quota_exceeded:SPEND_CAP_REACHED' }),
+      makeDispatchState(),
+      0,
+      noop,
+    )
+    expect(rec.title).toBe('Not diagnosed yet: limit reached')
+    expect(rec.description).not.toContain('SPEND_CAP_REACHED')
+    expect(rec.actions).toEqual([{ label: 'Open Billing', to: '/billing', tone: 'primary' }])
+  })
 })
 
 // ── One dispatch path (group B #19) ──────────────────────────────────────────

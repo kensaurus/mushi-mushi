@@ -224,7 +224,7 @@ async function historyLossOf(change: Resolved): Promise<HistoryLoss | null> {
   if (!change.organizationId || to.retention_days >= from.retention_days) return null;
   const db = getServiceClient();
   try {
-    return await historyLoss(db, await orgProjectIds(db, change.organizationId), to.retention_days, new Date());
+    return await historyLoss(db, await orgProjectIds(db, change.organizationId), from.retention_days, to.retention_days, new Date());
   } catch (err) {
     clog.error('history_count_failed', { err: err instanceof Error ? err.message : String(err) });
     return { keeps_days: to.retention_days, reports: null };

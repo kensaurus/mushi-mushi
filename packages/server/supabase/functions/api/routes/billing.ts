@@ -443,7 +443,10 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
           teamDiagnosesByOrg.set(orgId, r.count);
           if (!planView && freeDays && live && isLive(live.status) && !givenOrgs.has(orgId)) {
             const ends = new Date(live.current_period_end ?? Date.now());
-            cancelLossByOrg.set(orgId, await historyLoss(db, ids, freeDays, ends.getTime() > Date.now() ? ends : new Date()));
+            const current = await getPlan(live.plan_id);
+            if (current.retention_days > freeDays) {
+              cancelLossByOrg.set(orgId, await historyLoss(db, ids, current.retention_days, freeDays, ends.getTime() > Date.now() ? ends : new Date()));
+            }
           }
         }),
       );

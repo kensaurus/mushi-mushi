@@ -29,6 +29,8 @@ const log = rootLog.child('diagnosis-limit')
 /** Most reports started for one team, and in all, in one run. The rest wait for the next hour. */
 const PER_TEAM = 20
 const PER_RUN = 60
+/** No new start after this long: the usage alerts run after this in the same call. */
+const MAX_MS = 60_000
 /** Most apps with waiting reports looked at in one run. */
 const MAX_APPS = 500
 /**
@@ -156,8 +158,9 @@ export async function releaseHeldReports(db: Db, start: StartDiagnosis = startDi
   const waiting = (await appsWithHeld(db)).map((a) => a.projectId)
   const done = new Set<string>()
   let started = 0
+  const stopAt = Date.now() + MAX_MS
   for (const projectId of waiting) {
-    if (started >= PER_RUN) break
+    if (started >= PER_RUN || Date.now() > stopAt) break
     if (done.has(projectId)) continue
     const quota = await readDiagnosisQuota(db, projectId)
     // Already logged where it failed; the next run reads it again.
@@ -185,6 +188,7 @@ export async function releaseHeldReports(db: Db, start: StartDiagnosis = startDi
       continue
     }
     for (const row of (data ?? []) as HeldRow[]) {
+      if (Date.now() > stopAt) break
       if (used !== null && !decideDiagnosisQuota({ ...quota.input, used }).allowed) break
       if ((await release(db, row, start)) !== 'started') continue
       started++

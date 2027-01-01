@@ -11,7 +11,7 @@
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 interface Team {
   apps: string[]
@@ -106,6 +106,11 @@ beforeEach(() => {
   world.ownKey.clear()
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
 describe('a report over the plan limit', () => {
   it('waits where neither pipeline recovery, a stuck count nor the daily put-back touches it', () => {
     expect(LIMIT_HELD_ATTEMPTS).toBeGreaterThan(PARKED_ATTEMPTS)
@@ -177,6 +182,29 @@ describe('releaseHeldReports', () => {
     const start = accepted()
     const rows = [waiting('a', 1, { restricted_at: '2026-12-02' }), waiting('a', 2, { status: 'dismissed' }), waiting('a', 3, { stage2_analysis: {} })]
     expect(await releaseHeldReports(fakeDb(rows), start)).toBe(0)
+  })
+
+  it('stops after a minute, so the usage alerts behind it still run', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['Date'] })
+    world.teams = [{ apps: ['a'], limit: 300, used: 0 }]
+    const slow = vi.fn(async () => {
+      vi.setSystemTime(Date.now() + 25_000)
+      return { status: 202 }
+    })
+    expect(await releaseHeldReports(fakeDb([1, 2, 3, 4, 5, 6].map((d) => waiting('a', d))), slow)).toBe(3)
+  })
+
+  it('calls the diagnosis as the first check does: the stored first result, and never the raw report', async () => {
+    world.teams = [{ apps: ['a'], limit: 300, used: 0 }]
+    const env: Record<string, string> = { SUPABASE_URL: 'https://x.test', SUPABASE_SERVICE_ROLE_KEY: 'k' }
+    vi.stubGlobal('Deno', { env: { get: (name: string) => env[name] } })
+    const sent = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}', { status: 202 }))
+    vi.stubGlobal('fetch', sent)
+    expect(await releaseHeldReports(fakeDb([waiting('a', 1)]))).toBe(1)
+    const request = new Request(...sent.mock.calls[0]!)
+    expect(request.url).toBe('https://x.test/functions/v1/classify-report')
+    expect(request.headers.get('authorization')).toBe('Bearer k')
+    expect(await request.json()).toEqual({ reportId: 'r1', projectId: 'a', stage1Extraction: { category: 'bug' }, evidence: { errors: 1 }, airGap: true })
   })
 
   it('puts a report back when the start failed', async () => {
