@@ -140,10 +140,10 @@ describe('pausedByStops', () => {
   const open = (...scopes: string[]) => scopes.map((scope) => ({ scope, reset_at: null }))
   it('names only what the open stops pause', () => {
     expect(pausedByStops(open('project', 'lane:a'))).toBe('Automatic fixes are paused')
-    expect(pausedByStops(open('lane:a', 'lane:a'))).toBe('One local lane is paused')
-    expect(pausedByStops(open('lane:a', 'lane:b'))).toBe('2 local lanes are paused')
+    expect(pausedByStops(open('lane:a', 'lane:a'))).toBe('One worker on your computer is paused')
+    expect(pausedByStops(open('lane:a', 'lane:b'))).toBe('2 workers on your computer are paused')
     expect(pausedByStops(open('cloud'))).toBe('Cloud fixes are paused')
-    expect(pausedByStops(open('cloud', 'lane:a'))).toBe('Cloud fixes and one local lane are paused')
+    expect(pausedByStops(open('cloud', 'lane:a'))).toBe('Cloud fixes and one worker on your computer are paused')
     expect(pausedByStops([{ scope: 'project', reset_at: '2026-12-01T00:00:00Z' }])).toBeNull()
   })
 })

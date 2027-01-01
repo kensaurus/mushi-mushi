@@ -143,9 +143,9 @@ export function pausedByStops(stops: readonly Pick<SafetyStop, 'scope' | 'reset_
   const lanes = new Set(open.filter((s) => s.scope.startsWith('lane:')).map((s) => s.scope)).size
   const cloud = open.some((s) => s.scope === 'cloud')
   if (open.some((s) => s.scope !== 'cloud' && !s.scope.startsWith('lane:'))) return 'Automatic fixes are paused'
-  const lane = lanes === 1 ? 'one local lane' : `${lanes} local lanes`
+  const lane = lanes === 1 ? 'one worker on your computer' : `${lanes} workers on your computer`
   if (cloud) return lanes > 0 ? `Cloud fixes and ${lane} are paused` : 'Cloud fixes are paused'
-  return lanes === 1 ? 'One local lane is paused' : `${lanes} local lanes are paused`
+  return lanes === 1 ? 'One worker on your computer is paused' : `${lanes} workers on your computer are paused`
 }
 
 /** "AI calls" stays "AI calls" mid-sentence; only the first letter drops. */
