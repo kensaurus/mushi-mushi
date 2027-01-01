@@ -50,6 +50,14 @@ export interface SizeSeries {
   points: TrendPoint[]
 }
 
+/** A size sent in KB, in MB once it is that large: "19718.0 KB" is hard to read. */
+export function sizeWords(kb: number): string {
+  return Math.abs(kb) >= 1000 ? `${(kb / 1024).toFixed(1)} MB` : `${kb.toFixed(1)} KB`
+}
+
+/** iOS and Android added up. Nobody downloads both, so no target fits it. */
+export const BOTH_PHONES = 'Mobile bundle (iOS and Android together)'
+
 /** The web bundle first, then each mobile one. */
 export function bundleSizeSeries(trends: BundleTrends | undefined): SizeSeries[] {
   if (!trends) return []
@@ -62,7 +70,8 @@ export function bundleSizeSeries(trends: BundleTrends | undefined): SizeSeries[]
   const MOBILE_LABELS: Record<string, string> = { combined: 'Mobile bundle', ios: 'iOS bundle', android: 'Android bundle' }
   for (const [dim, points] of Object.entries(trends.mobile)) {
     series.push({
-      label: MOBILE_LABELS[dim] ?? `Mobile, ${dim}`,
+      // The server files a size sent with no platform under `combined` too: that one is not a sum.
+      label: dim === 'combined' && points.at(-1)?.dimension === 'combined' ? BOTH_PHONES : (MOBILE_LABELS[dim] ?? `Mobile, ${dim}`),
       points,
     })
   }

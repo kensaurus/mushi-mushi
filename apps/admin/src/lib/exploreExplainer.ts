@@ -57,7 +57,7 @@ export const EXPLORE_ATLAS_TABS: ExploreTabDefinition[] = [
     id: 'graph',
     label: 'Graph',
     plain: 'Visual map of files and imports — nodes coloured by layer.',
-    whenToUse: 'Spotting god-files, circular deps, or where a change will ripple.',
+    whenToUse: 'Spotting very large files, circular deps, or where a change will ripple.',
   },
   {
     id: 'layers',

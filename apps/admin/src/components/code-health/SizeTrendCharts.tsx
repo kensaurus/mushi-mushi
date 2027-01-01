@@ -6,7 +6,7 @@
 
 import { BarSparkline } from '../charts'
 import { formatChartDayLabel } from '../charts/chartAxis'
-import type { SizeSeries } from './codeSizes'
+import { BOTH_PHONES, sizeWords, type SizeSeries } from './codeSizes'
 
 /** What the last push changed. Coloured only while the size is over its budget: growth inside it is no problem. */
 function SinceLastPush({ delta, over, text }: { delta: number; over: string | null; text: string }) {
@@ -80,27 +80,28 @@ export function BundleTrendChart({ series }: { series: SizeSeries }) {
   const latestVal = values[values.length - 1] ?? 0
   const prevVal = values.length > 1 ? (values[values.length - 2] ?? 0) : null
   const delta = prevVal != null ? latestVal - prevVal : null
-  const target = BUNDLE_TARGETS[series.label] ?? BUNDLE_TARGETS.default
-  const overTarget = latestVal > target
-  const pctVsTarget = target > 0 ? ((latestVal / target - 1) * 100) : 0
+  const target = series.label === BOTH_PHONES ? null : (BUNDLE_TARGETS[series.label] ?? BUNDLE_TARGETS.default)
+  const overTarget = target != null && latestVal > target
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline gap-2">
         <p className="text-sm font-semibold text-fg">{series.label}</p>
         <span className={`text-lg font-semibold tabular-nums ${overTarget ? 'text-warn' : 'text-fg'}`}>
-          {latestVal.toFixed(1)} KB
+          {sizeWords(latestVal)}
         </span>
-        {delta != null && <SinceLastPush delta={delta} over={overTarget ? 'text-warn' : null} text={`${delta > 0 ? '+' : ''}${delta.toFixed(1)} KB`} />}
-        <span className={`text-xs ${overTarget ? 'text-warn font-medium' : 'text-fg-secondary'}`}>
-          {overTarget ? `${pctVsTarget.toFixed(0)}% over` : 'within'} the target of {target} KB
-        </span>
+        {delta != null && <SinceLastPush delta={delta} over={overTarget ? 'text-warn' : null} text={`${delta > 0 ? '+' : ''}${sizeWords(delta)}`} />}
+        {target != null && (
+          <span className={`text-xs ${overTarget ? 'text-warn font-medium' : 'text-fg-secondary'}`}>
+            {overTarget ? `${((latestVal / target - 1) * 100).toFixed(0)}% over` : 'within'} the target of {target} KB
+          </span>
+        )}
       </div>
       <BarSparkline
         values={values}
         timestamps={timestamps}
         xLabels={xLabels}
-        barTitles={xLabels.map((l, i) => `${l}: ${(values[i] ?? 0).toFixed(1)} KB`)}
+        barTitles={xLabels.map((l, i) => `${l}: ${sizeWords(values[i] ?? 0)}`)}
         height={72}
         accent="bg-fg-muted"
         scaleToData

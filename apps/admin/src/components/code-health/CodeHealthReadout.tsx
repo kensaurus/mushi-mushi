@@ -23,7 +23,7 @@ export function CodeHealthReadout({ stats, fetchedAt, validating }: CodeHealthRe
 
   const rows: DetailRowItem[] = [
     {
-      label: 'God files',
+      label: 'Very large files',
       value: String(stats.godFileCount),
       tone: stats.godFileCount > 0 ? 'warn' : 'ok',
     },
@@ -50,7 +50,7 @@ export function CodeHealthReadout({ stats, fetchedAt, validating }: CodeHealthRe
     // No "Updated" time before the first CI run sent numbers (round 3).
     <ReadoutPanel title="App weight readout" freshness={stats.hasRun ? { at: fetchedAt ?? null, isValidating: validating } : undefined}>
       <p className="mb-4 text-xs leading-relaxed text-fg-muted">
-        Host CI posts bundle KB and god-file findings here via{' '}
+        Host CI posts bundle sizes and very large files here via{' '}
         <code className="font-mono text-2xs">MUSHI_INGEST_KEY</code>. Separate from the in-app reporter SDK.
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
