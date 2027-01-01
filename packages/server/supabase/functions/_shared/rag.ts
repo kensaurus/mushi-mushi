@@ -44,6 +44,7 @@ export type RagSkipReason =
   | 'rpc_failed'
   | 'no_matches'
 
+// Before you change how the places are given out: scripts/retrieval-recall.sql counts how often a right file is among them.
 /** Files a diagnosis gets from the search. */
 const MATCHES = 5
 /** What the search is asked for (its own limit), so that the places can be given out below. */
