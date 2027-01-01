@@ -43,6 +43,20 @@ words, and how the fix arrives. Both places read `data/sample-report.json`. The 
 Japanese card adds our own translation of the cause. The model's answer moves to `/demo/diagnosis`, under the sample.
 This takes back the reason given below against the sample: an answer nobody can read shows less than a sample we label.
 
+**Note of 2027-01-01 on one idea per screen (Accepted by Kenji 2027-01-01).** A newcomer read two products on the first
+screen, code in a step that promised none, and a sample whose label a phone did not show. So, in both languages:
+
+- **Hero:** the subline is the brand ladder's `micro` line with "likely", and two facts stay, the price first.
+- **Sample card:** the line that says it is a sample comes first. Then the report, the plain answer and the text to
+  paste. The full text and the technical part open on a tap.
+- **Install box:** one step is open at a time, with "Next". For Lovable and Bolt no code shows before a tap, and the
+  example line has no Copy button, because it cannot work. The message asks for "every page", not for `index.html`:
+  Lovable's new projects have been built on TanStack Start since May 2026.
+- **The visit question** waits until the sample and the install box are above it, so it never covers what a button led
+  to. Somebody who leaves before that is not asked, and counts only in the count that needs no consent.
+- **One name for one thing:** every link to the sign-up starts with "Sign up free". The menu button to `/quickstart` is
+  "Setup guide" (it was "Get started").
+
 ## Consequences
 
 - With the install box still in the hero, the diagnosis started 3.0 screens down on a phone and 1.6 on a desktop. The

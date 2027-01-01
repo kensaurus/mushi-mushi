@@ -35,7 +35,7 @@ Send the message in your project's chat. It looks like this:
 <div className="docs-paste">
 
 ```text
-Add this script tag inside the <head> of index.html exactly as written, and change nothing else:
+Add this script tag to the <head> of every page of this app, exactly as written, and change nothing else:
 <script async src="https://cdn.jsdelivr.net/npm/@mushi-mushi/web@1/dist/mushi.loader.global.js" data-project="YOUR_PROJECT_ID" data-key="YOUR_SDK_KEY"></script>
 ```
 
@@ -126,7 +126,7 @@ This app uses Mushi Mushi to collect bug reports. When you send a report, it inc
 
 ## How to remove it
 
-1. Ask Lovable or Bolt: "Remove the Mushi Mushi script tag from index.html."
+1. Ask Lovable or Bolt: "Remove the Mushi Mushi script tag from every page."
 2. Publish your app. The report button is gone and nothing more is sent.
 3. To delete what was already collected, open **Manage apps** in the console (in the menu under **Settings**), open the **⋯** menu next to your app and choose **Delete app**. You type the app's short name to confirm, and you have 8 seconds to undo. This deletes its reports and keys.
 4. To delete your whole account, email [kensaurus@gmail.com](mailto:kensaurus@gmail.com) from the address you signed up with.
@@ -169,10 +169,9 @@ The full list is on the [script-tag reference](/quickstart/web#no-bundler-script
   older keys keep working.
 - **Your line says `YOUR_SDK_KEY`:** the key is not filled in yet. Make one as
   above, then copy the line again and replace the old one in your app.
-- **No button:** ask Lovable or Bolt to show you the `<head>` of
-  `index.html` and check the line is there, unchanged. Then publish again.
-- **Your project has no `index.html`** (a Next.js app, for example): ask it to
-  add the same line to the page `<head>` of the root layout instead.
+- **No button:** ask Lovable or Bolt: "Is the Mushi Mushi line in the `<head>`
+  of every page, unchanged?" It belongs in `index.html`, or in the root layout
+  if your project has no `index.html`. Then publish again.
 - **Button, but no report in the console:** check that `data-project` and
   `data-key` in your app match the line in the console exactly, with no spaces.
 - **Still stuck:** the [troubleshooting list](/quickstart#troubleshooting)

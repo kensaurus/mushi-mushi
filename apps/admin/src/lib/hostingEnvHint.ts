@@ -63,7 +63,7 @@ const MAKE_KEY =
 /** @internal Exported for tests. */
 export function builderPrompt(projectId: string, apiKey: string, endpoint?: string): string {
   const own = ownServerAddress(endpoint)
-  return `Add this script tag inside the <head> of index.html exactly as written, and change nothing else:
+  return `Add this script tag to the <head> of every page of this app, exactly as written, and change nothing else:
 <script async src="${LOADER_CDN_URL}" data-project="${projectId}" data-key="${apiKey}"${own ? ` data-endpoint="${own}"` : ''}></script>`
 }
 

@@ -34,17 +34,35 @@ describe('landing diagnosis card', () => {
 
   it('says that we wrote both halves, and that a real one can be wrong', () => {
     expect(LANDING_DIAGNOSIS.provenance).toMatch(/sample: we wrote the report and the diagnosis/)
-    expect(LANDING_DIAGNOSIS.provenance).toMatch(/can be wrong/)
+    expect(LANDING_DIAGNOSIS.caution).toMatch(/can be wrong/)
     const ja = landingCopy('ja').LANDING_DIAGNOSIS
-    expect(ja.provenance).toMatch(/サンプルです。報告も診断も、.*私たちが書きました/)
-    expect(ja.provenance).toContain('間違うこともあります')
+    expect(ja.provenance).toMatch(/サンプルです。報告も診断も、私たちが書きました/)
+    expect(ja.caution).toContain('間違うこともあります')
     // The Japanese words for the cause are ours, and the label says so.
     expect(text(card('ja'))).toContain(`${ja.labels.translation} ${ja.translation}`)
+    for (const lang of ['en', 'ja'] as const) {
+      const shown = text(card(lang))
+      expect(shown).toContain(landingCopy(lang).LANDING_DIAGNOSIS.caution)
+      // First on the card: on a phone a note under it was a screen away.
+      expect(shown.indexOf(landingCopy(lang).LANDING_DIAGNOSIS.provenance)).toBeLessThan(shown.indexOf(report.description))
+    }
     expect(LANDING_DIAGNOSIS.evidence.replace('’', "'")).toBe(report.evidence.signs)
   })
 
-  it('has no word only a programmer knows', () => {
-    const shown = text(card('en'))
+  it('keeps the technical part and the full text closed, and its button says it copies the sample', () => {
+    const html = card('en')
+    expect(html.match(/<details[^>]*>/g)).toEqual(['<details class="landing-tap">', '<details class="landing-tap">'])
+    expect(html).toContain(`<summary>${LANDING_DIAGNOSIS.technicalLabel}</summary>`)
+    const closed = [...html.matchAll(/<details[\s\S]*?<\/details>/g)].map((m) => text(m[0]))
+    expect(closed[0]).toContain('SAMPLE, do not fix')
+    expect(closed[1]).toContain(report.stage2_analysis.rootCause)
+    expect(LANDING_DIAGNOSIS.copyLabel).toBe('Copy the sample text')
+    expect(text(html)).toContain(LANDING_DIAGNOSIS.copyLabel)
+  })
+
+  it('has no word only a programmer knows before a tap', () => {
+    const shown = text(card('en').replace(/<details[\s\S]*?<\/details>/g, ' '))
+    expect(shown).toContain(report.stage2_analysis.summary)
     for (const word of [/handler/i, /\bstate\b/, /props/i, /async/i, /\bAPI\b/, /undefined|null/i, /\.tsx?\b/, /component/i, /haptic/i, /regression/i, /fails silently/i, /\bXP\b/]) {
       expect(shown).not.toMatch(word)
     }

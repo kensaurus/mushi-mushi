@@ -165,11 +165,11 @@ export function Paused() {
     <div className="space-y-4" data-testid="check-paused">
       <h1 className="text-3xl font-bold tracking-tight text-mushi-ink sm:text-4xl">The free check is paused right now</h1>
       <p className="text-base text-mushi-ink">
-        We can’t check sites at the moment. Reports that were already made still open from their link.
+        The check opens your live site like a first visitor and lists what is broken, such as pages that fail and dead
+        links. Reports that were already made still open from their link.
       </p>
       <p className="text-base text-mushi-ink">
-        You can add the report button to your app today. People tap it when something is broken, and Mushi Mushi tells
-        you the likely cause in plain English. It is free for three apps, with no card.
+        You can still add the report button, so people can tell you themselves. It is free for three apps, with no card.
       </p>
       <Link
         href="/#install"
@@ -185,7 +185,7 @@ export function Paused() {
         </Link>
       </p>
       <p lang="ja" className="text-sm text-mushi-ink-muted">
-        無料チェックは、いま休止中です。作成済みのレポートは、リンクからそのまま開けます。報告ボタンの追加は
+        無料チェックは、いま休止中です。公開中のサイトを初めての人のように開き、開けないページや切れたリンクを見つけるチェックです。作成済みのレポートは、リンクからそのまま開けます。報告ボタンの追加は
         <Link href="/ja#install" className="font-medium text-mushi-vermillion hover:underline">
           こちら
         </Link>

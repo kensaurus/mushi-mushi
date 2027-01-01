@@ -457,6 +457,26 @@ export function decorateSignupHref(href: string, input: SignupDecoration): strin
   return relative ? `${url.pathname}${url.search}${url.hash}` : url.toString()
 }
 
+// ─── When the visit question may show ────────────────────────────────────────
+
+/** The bar waits for the first scroll, so it never sits on the landing's hero when the page opens. */
+const CONSENT_BAR_SCROLL_PX = 120
+/** What the bar takes at the bottom of the window, its margin included: about 96px on a phone. */
+const CONSENT_BAR_ROOM_PX = 128
+
+/**
+ * The visit question may show once the person has scrolled (a page too short
+ * to scroll shows it at once) and has the parts marked `data-consent-waits`
+ * above it: the diagnosis and the install box of the landing, which a button
+ * sends people to. `waitBottoms` are the bottom edges of those parts in the
+ * window. The question covered them until 2027-01-01.
+ */
+export function consentBarMayShow(at: { scrollY: number; innerHeight: number; scrollHeight: number; waitBottoms: readonly number[] }): boolean {
+  const canScroll = at.scrollHeight > at.innerHeight + CONSENT_BAR_SCROLL_PX
+  if (canScroll && at.scrollY < CONSENT_BAR_SCROLL_PX) return false
+  return at.waitBottoms.every((bottom) => bottom <= at.innerHeight - CONSENT_BAR_ROOM_PX)
+}
+
 // ─── Do Not Track / Global Privacy Control ───────────────────────────────────
 
 /**

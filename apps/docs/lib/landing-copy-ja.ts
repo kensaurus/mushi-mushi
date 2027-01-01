@@ -63,10 +63,9 @@ type Localized<T> = T extends string
 
 export const LANDING_HERO_JA: Localized<typeof LANDING_HERO> = {
   eyebrow: 'オープンソース',
-  lead: 'アプリにボタンを置くだけ。ユーザーがバグを報告すると、Mushi Mushi がスクリーンショットとコンソール、通信ログを読み、考えられる原因を挙げて、Cursor・Claude Code・Lovable・Bolt でそのまま使える修正プロンプトを書きます。',
+  lead: 'ユーザーが押すと、ありそうな原因と直し方が届きます。',
   facts: [
     'アプリ 3 本まで無料（診断は月 300 件、カード登録なし）',
-    'セットアップは 5 分ほど',
     'Lovable や Bolt ならコードを書かずに使えます',
   ],
 }
@@ -133,7 +132,7 @@ const LANDING_CHECK_JA: Localized<typeof LANDING_CHECK> = {
 const LANDING_INSTALL_LEAD_JA: Localized<typeof LANDING_INSTALL_LEAD> = 'アプリに報告ボタンを追加する'
 
 const LANDING_HERO_START_JA: Localized<typeof LANDING_HERO_START> = {
-  console: { id: LANDING_HERO_START.console.id, label: '無料で登録', href: `${ADMIN_DEMO_BASE}/signup?src=ja-landing-hero` },
+  console: { id: LANDING_HERO_START.console.id, label: '無料で登録して、自分用の 1 行をもらう', href: `${ADMIN_DEMO_BASE}/signup?src=ja-landing-hero` },
   cursor: { id: LANDING_HERO_START.cursor.id, label: 'Cursor に追加' },
   npx: { id: LANDING_HERO_START.npx.id, label: 'アプリに報告ボタンを追加', cmd: LANDING_HERO_START.npx.cmd },
   more: { id: LANDING_HERO_START.more.id, label: 'ほかのエディタ', href: LANDING_HERO_START.more.href },
@@ -148,7 +147,7 @@ const LANDING_FIX_PROMPT_JA: Localized<typeof LANDING_FIX_PROMPT> = 'Mushi Mushi
 const LANDING_INSTALL_JA: Localized<typeof LANDING_INSTALL> = {
   label: '使っているツール',
   tabs: [
-    { id: 'lovable', label: 'Lovable・Bolt', connect: '無料で登録して、セットアップ画面の Script tag タブからスクリプトタグをコピーします。' },
+    { id: 'lovable', label: 'Lovable・Bolt', connect: '登録してアプリに名前を付け、Lovable か Bolt を選びます。出てきたメッセージをコピーします。自分用の 1 行が入っています。' },
     { id: 'claude-code', label: 'Claude Code', connect: 'ターミナルで実行すると、Claude Code に Mushi Mushi が追加されます。手順 2 のあとで claude mcp login mushi を実行してサインインします。' },
     { id: 'cursor', label: 'Cursor', connect: 'クリックして Cursor に Mushi Mushi を追加し、チャットを開きます。サインインはあとでブラウザに表示されます。先に手順 2 を行ってください。' },
     { id: 'other', label: 'ほかのエディタ', connect: 'VS Code、Windsurf、Zed、Claude Desktop などから選べます。サインインはあとでブラウザに表示されます。先に手順 2 を行ってください。' },
@@ -165,23 +164,23 @@ const LANDING_INSTALL_JA: Localized<typeof LANDING_INSTALL> = {
   otherLabel: 'エディタを選ぶ',
   otherHref: LANDING_INSTALL.otherHref,
   noEditor: 'AI エディタを使っていない場合は、自分で実行します：',
+  reports: '報告は Mushi Mushi の管理画面にたまります。1 件ごとのメールは届きません。対応が必要なバグは、設定すればスマホに通知できます。',
 }
 
 const LANDING_INSTALL_LOVABLE_JA: Localized<typeof LANDING_INSTALL_LOVABLE> = {
   steps: {
-    connect: 'スクリプトタグを用意する',
-    setup: 'Lovable・Bolt に貼る',
+    connect: '自分用の 1 行をもらう',
+    setup: 'Lovable・Bolt のチャットに貼る',
     fix: '壊れた理由を読む',
   },
-  setupLead: 'これは例です。登録すると、自分用の 1 行が用意されています。',
-  copyLabel: '例をコピー',
-  // Same script tag; only the instruction above it is in Japanese.
-  prompt: LANDING_INSTALL_LOVABLE.prompt.replace(
-    /^[^\n]*\n/,
-    'index.html の <head> の中に、次のスクリプトタグを書かれているとおりに追加してください。ほかは何も変更しないでください：\n',
-  ),
+  setupLead: 'メッセージをチャットに貼って送ります。その 1 行をすべてのページに追加するよう、Lovable や Bolt に頼む文です。そのあと公開します。',
   setupCheck: '公開したアプリに報告ボタンが付きます。押して、自分宛てに最初の報告を送ってみてください。',
-  fixLead: 'Mushi Mushi の管理画面で報告を開くと、壊れた原因の見立てと、Lovable や Bolt に貼るプロンプトがあります（英語）。',
+  byHand: {
+    label: '自分でコードに追加する',
+    lead: 'すべてのページで共通の <head> に入れます。index.html か、ルートレイアウトです。これは例で、実際の行には自分の ID とキーが入っています。',
+    line: LANDING_INSTALL_LOVABLE.byHand.line,
+  },
+  fixLead: '報告を開くと、壊れた原因の見立てと、チャットに貼るプロンプトがあります（英語）。',
   connector: { label: 'Mushi Mushi コネクタを使えば、Lovable の中で報告を読むこともできます →', href: LANDING_INSTALL_LOVABLE.connector.href },
   guide: { label: 'くわしい手順（英語）→', href: LANDING_INSTALL_LOVABLE.guide.href },
 }
@@ -195,11 +194,11 @@ const LANDING_FAQ_GROUPS_JA: Localized<typeof LANDING_FAQ_GROUPS> = [
 export const QUESTIONS_PAGE_JA: typeof QUESTIONS_PAGE = [
   {
     q: 'Mushi Mushi とは、ひとことで言うと何ですか？',
-    a: 'アプリに置く、「うまく動かない」と伝えるためのボタンです。誰かが押すと、Mushi Mushi が書かれた文とそのときのアプリの様子を読んで、どこが壊れていそうかを考え、AI が直すための指示を書きます。指示は Lovable や Bolt に貼るか、コードエディタの AI がそのまま読みます。登録なしで、公開中のサイトを 1 回無料でチェックすることもできます。エラーになるページ、切れたリンクや出ない画像、「Lovable App」のままのタイトルなどを探します。名前は「虫（バグ）」からきています。',
+    a: 'アプリに置く、「うまく動かない」と伝えるためのボタンです。誰かが押すと、Mushi Mushi が書かれた文とそのときのアプリの様子を読んで、どこが壊れていそうかを考え、AI が直すための指示を書きます。指示は Lovable や Bolt に貼るか、コードエディタの AI がそのまま読みます。名前は「虫（バグ）」からきています。',
   },
   {
     q: 'Lovable や Bolt で作っていて、ターミナルがありません。使えますか？',
-    a: 'はい。無料で登録して、セットアップ画面のスクリプトタグをコピーします。それを index.html の <head> に入れるよう Lovable や Bolt に頼み、公開します。これで報告ボタンが付きます。誰かが使うと、何が起きたかの説明と、Lovable や Bolt に貼るプロンプトが届きます（英語）。',
+    a: 'はい。無料で登録して、セットアップ画面のメッセージをコピーします。それを Lovable や Bolt のチャットに貼り、公開します。これで報告ボタンが付きます。誰かが使うと、何が起きたかの説明と、Lovable や Bolt に貼るプロンプトが届きます（英語）。',
   },
   {
     q: '誰が作っていますか？今すぐ使えますか？',
@@ -243,7 +242,7 @@ const LANDING_FAQ_JA: readonly LandingFaqItem[] = [
   {
     group: 'no-code',
     q: '外したいときは？',
-    a: 'Lovable や Bolt に「index.html から Mushi Mushi のスクリプトタグを削除して」と頼み、公開し直します。報告ボタンが消え、それ以降は何も送られません。集めたデータも消すには、Mushi Mushi の管理画面の Manage apps でプロジェクトを削除します。',
+    a: 'Lovable や Bolt に「すべてのページから Mushi Mushi のスクリプトタグを削除して」と頼み、公開し直します。報告ボタンが消え、それ以降は何も送られません。集めたデータも消すには、Mushi Mushi の管理画面の Manage apps でプロジェクトを削除します。',
     more: { label: '外し方の手順（英語）→', href: '/quickstart/lovable-bolt#how-to-remove-it' },
   },
   {
@@ -331,7 +330,9 @@ export function jaTierPrice(monthly: string): string {
 
 const LANDING_PRICING_STRIP_JA: Localized<typeof LANDING_PRICING_STRIP> = {
   heading: '料金',
-  lead: 'プランは、Mushi Mushi に見てもらうアプリの数で決まります。どのプランにも診断（Mushi Mushi が説明するバグ 1 件）が含まれ、エラーのたびに課金されることはありません。重複やノイズは無料で取り除かれ、有料プランには自分で決める利用上限があります。',
+  lead: 'プランは、Mushi Mushi に見てもらうアプリの数で決まり、月の診断件数が付いています。件数を超えると、無料プランと年払いプランでは診断が待ちになります。月払いの有料プランでは、追加の診断 1 件につき $0.03 かかります。追加分には上限があり、変更しなければ Builder は $50、Studio は $200 です。',
+  countLabel: '診断 1 件とは？300 件を超えたら？',
+  count: 'Mushi Mushi がバグを 1 つ説明すると、診断 1 件です。同じバグの重複やノイズは数えません。無料プランで 300 件を超えた報告は、保存されたまま待ちます。報告にもそう表示され、料金はかかりません。毎月 1 日に件数が戻ると、診断は自動で始まります。',
   tierIds: LANDING_PRICING_STRIP.tierIds,
   startHere: 'まずはここから',
   diagnosesLabel: '月の診断件数',
@@ -353,7 +354,7 @@ const LANDING_TRUST_LINKS_JA: Localized<typeof LANDING_TRUST_LINKS> = [
 
 const LANDING_OPERATOR_JA: Localized<typeof LANDING_OPERATOR> = {
   question: '自分のアプリで試してみる',
-  soloCta: '無料で始める →',
+  soloCta: '無料で登録 →',
   soloHref: `${ADMIN_DEMO_BASE}/signup?src=ja-landing-closing`,
   soloCtaId: LANDING_OPERATOR.soloCtaId,
 }
@@ -371,6 +372,7 @@ export const LANDING_UI = {
     checkBusy: 'Starting…',
     installLabel: 'Install Mushi Mushi',
     youllSee: 'You’ll see:',
+    next: 'Next:',
     copy: 'Copy',
     copied: 'Copied',
     copiedAria: 'Copied to clipboard',
@@ -386,6 +388,7 @@ export const LANDING_UI = {
     checkBusy: '開始しています…',
     installLabel: 'Mushi Mushi を導入する',
     youllSee: 'うまくいけば：',
+    next: '次へ：',
     copy: 'コピー',
     copied: 'コピーしました',
     copiedAria: 'クリップボードにコピーしました',
@@ -575,22 +578,24 @@ export const WALKTHROUGH_BUG_TO_FIX_JA = {
  * diagnosis arrives in English. `translation` is our own, and its label says so.
  */
 const LANDING_DIAGNOSIS_JA: Localized<typeof LANDING_DIAGNOSIS> = {
-  evidence: 'ユーザーの言葉と画面の写真',
+  provenance: 'これはサンプルです。報告も診断も、私たちが書きました。',
   translation:
     'スマホでは郵便番号の欄が隠れていて、だれも入力できません。「Pay now（支払う）」には郵便番号が必要なので、そこで止まり、何も送られず、メッセージも出ません。パソコンでは欄が見えるので、支払えます。',
-  fix: '直し方は、AI にそのまま渡せるプロンプトで届きます。Lovable、Bolt、Cursor、Claude Code に貼り付け、変更を確かめてから公開します。',
-  provenance:
-    'これはサンプルです。報告も診断も、実際に届く形に合わせて私たちが書きました。本物の診断は間違うこともあります。公開する前に確かめてください。',
-  nextLabel: 'サンプルの全体と修正プロンプトを見る（英語）→',
+  fix: '直すには、Mushi Mushi が書いた文を Lovable、Bolt、Cursor、Claude Code に貼ります。',
+  copyLabel: 'サンプルの文をコピー',
+  readLabel: '文を読む（英語）',
+  caution: '本物の診断は間違うこともあります。公開する前に、変更を確かめてください。',
+  technicalLabel: '技術的な内容を見る（英語）',
+  evidence: 'ユーザーの言葉と画面の写真',
+  nextLabel: 'サンプルの全体を見る（英語）→',
   labels: {
     report: '報告のサンプル（英語）',
     diagnosis: '返ってくる診断（英語）',
-    classification: '分類',
+    translation: '日本語にすると（私たちの訳）',
     severity: '深刻度',
     evidence: '手がかり',
-    cause: 'やさしい言葉での説明',
-    translation: '日本語にすると（私たちの訳）',
-    fix: '直し方',
+    cause: '壊れた理由',
+    fix: '直し方の提案',
   },
 }
 
