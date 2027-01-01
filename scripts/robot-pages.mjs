@@ -2,7 +2,7 @@
 /**
  * FILE: scripts/robot-pages.mjs
  * PURPOSE: Once a day, open the pages of our robot tests that only a browser can read, and bring
- *          the text they show to qa-story-runner, which scores it (ADR 0175). The `robot-pages`
+ *          the text they show and the addresses of their links to qa-story-runner, which scores it (ADR 0175). The `robot-pages`
  *          job of e2e-realworld.yml runs this.
  *
  * The job can ask GitHub for an identity token, so it installs nothing: Node's own modules and the
@@ -90,7 +90,7 @@ export async function startChrome({ binary = 'google-chrome', userAgent, flags =
 
 const host = (name) => name.replace(/^www\./, '')
 
-/** The text `url` shows once it stands still, or null: an error page, another site, no text, too much text. */
+/** The text `url` shows once it stands still, then the addresses of its links, or null: an error page, another site, no text, too much text. */
 async function readPage(send, url, settleMs = SETTLE_MS) {
   // A context of its own: no cookie of one app's page is there for the next.
   const { browserContextId } = await send('Target.createBrowserContext')
@@ -99,7 +99,7 @@ async function readPage(send, url, settleMs = SETTLE_MS) {
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
     if ((await send('Page.navigate', { url }, sessionId)).errorText) return null
     const expression = `JSON.stringify({
-      text: document.body?.innerText ?? '', host: location.hostname, done: document.readyState === 'complete',
+      text: document.body?.innerText ?? '', links: [...new Set([...document.links].map((a) => a.href))], host: location.hostname, done: document.readyState === 'complete',
       status: performance.getEntriesByType('navigation')[0]?.responseStatus ?? 0 })`
     let page = null
     let still = 0
@@ -112,7 +112,10 @@ async function readPage(send, url, settleMs = SETTLE_MS) {
       page = now
     }
     if (!page || page.status < 200 || page.status > 299 || host(page.host) !== host(new URL(url).hostname)) return null
-    return page.text.trim() && Buffer.byteLength(page.text) <= MAX_TEXT_BYTES ? page.text : null
+    if (!page.text.trim()) return null
+    // A test may ask where a page leads ("/learn"), as the page reader's text says it too.
+    const all = [page.text, ...page.links].join('\n')
+    return Buffer.byteLength(all) <= MAX_TEXT_BYTES ? all : null
   } finally {
     await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {})
   }
