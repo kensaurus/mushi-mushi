@@ -202,7 +202,7 @@ export const DECLARATIONS = {
   },
   'GET /v1/admin/workspace/shell': {
     ownership: 'delegated',
-    reason: "Runs up to 8 allow-listed console reads in-process with the caller's own headers; each read's route makes its own checks",
+    reason: "Runs up to 10 allow-listed console reads in-process with the caller's own headers; each read's route makes its own checks",
   },
   'GET /v1/admin/workspace/nav-meta': {
     ownership: 'delegated',

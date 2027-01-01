@@ -533,6 +533,30 @@ describe('GET /v1/admin/projects/:id/home', () => {
     expect(state.background).toEqual(['home-thumbnail-auto'])
   })
 
+  // The menu asks on every page: the same list as Home, and never the customer's Firecrawl credit.
+  it('?view=needs says what Home says, with fewer reads and no screenshot', async () => {
+    const { app, db } = setup()
+    state.firecrawl = { key: 'fc-own', source: 'byok' }
+    state.roles[P] = 'owner'
+    state.query = { view: 'needs' }
+    const tables: string[] = []
+    const from = db.from.bind(db)
+    db.from = ((t: string) => { tables.push(t); return from(t) }) as typeof db.from
+    const needs = await app.call('GET', '/v1/admin/projects/:id/home')
+    const read = tables.splice(0)
+    expect(state.background).toEqual([])
+    state.query = {}
+    const { consoleWriteHappened } = await import('../../supabase/functions/_shared/console-write-hooks.ts')
+    consoleWriteHappened()
+    const home = await app.call('GET', '/v1/admin/projects/:id/home')
+    for (const key of ['needsYou', 'fixFirst', 'ownerGates', 'partial']) expect(needs.body.data![key], key).toEqual(home.body.data![key])
+    expect(needs.body.data!.needsYou.data.length).toBeGreaterThan(0)
+    expect(needs.body.data!.bugs).toEqual({ waiting: home.body.data!.release.data.waiting, fixing: home.body.data!.release.data.fixing })
+    expect(Object.keys(needs.body.data!)).not.toContain('week')
+    expect(read.length).toBeLessThan(tables.length)
+    for (const unread of ['session_page_views', 'end_user_sessions', 'project_home_thumbnails', 'deploy_observations']) expect(read, unread).not.toContain(unread)
+  })
+
   it('signs a stored thumbnail for the card', async () => {
     const { app, db } = setup()
     db.table('project_home_thumbnails').push({ project_id: P, storage_path: `${P}/home.png`, page_url: 'https://glot.it', captured_at: ago(1), last_attempt_at: ago(1), last_error: null })
@@ -908,6 +932,21 @@ describe('GET /home: reads per load (budget)', () => {
     expect(cold + 1).toBe(HOME_READS)
     await app.call('GET', '/v1/admin/projects/:id/home')
     expect(from.mock.calls.length + rpc.mock.calls.length - cold).toBe(1)
+  })
+
+  // "Needs you" in the menu (ADR 0176) asks this on every page, so its price is kept apart from Home's.
+  it('the menu\'s view costs MENU_NEEDS_READS, for a member and for an owner', async () => {
+    const { MENU_NEEDS_READS } = await import('./__fixtures__/console-read-budget.ts')
+    const load = async (role: string) => {
+      const { app, db } = setup()
+      state.roles[P] = role
+      state.query = { view: 'needs' }
+      const [from, rpc] = [vi.spyOn(db, 'from'), vi.spyOn(db, 'rpc')]
+      await app.call('GET', '/v1/admin/projects/:id/home')
+      state.query = {}
+      return from.mock.calls.length + rpc.mock.calls.length + 1
+    }
+    expect({ member: await load('member'), owner: await load('owner') }).toEqual(MENU_NEEDS_READS)
   })
 
   it('an owner costs HOME_READS_OWNER: the rows only owners and admins get (lessons, clean-ups and runner changes to approve, keys near their end)', async () => {

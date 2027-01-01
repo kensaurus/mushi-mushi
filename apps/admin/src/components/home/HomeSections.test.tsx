@@ -177,7 +177,7 @@ describe('Home with CI failing on main', () => {
     })
     const needs = buildNeedsYou({ projectId: P, health: [ci], criticalWaiting: null, pipeline: null, sdk: null })
     await render(createElement('div', null, createElement(NeedsYouCard, { section: ok(needs) }), createElement(HealthStrip, { section: ok([ci]) })))
-    expect(text()).toContain('CI on your main branch is failing.')
+    expect(text()).toContain('3 code checks fail on your main branch.')
     for (const n of names) expect(text().split(n).length - 1, n).toBe(1)
     expect(comprehensionProblems(container)).toEqual([])
   })
@@ -243,13 +243,13 @@ describe('NeedsYouCard', () => {
     expect(text()).toBe('Nothing else needs you right now.')
   })
 
-  it('puts leading items first and stops at five, one button each', async () => {
-    await render(createElement(NeedsYouCard, { section: ok(['a', 'b', 'c', 'd', 'e'].map((id, i) => need(id, 90 - i))), leading: [need('setup', 200)] }))
+  it('stops at five, one button each', async () => {
+    await render(createElement(NeedsYouCard, { section: ok(['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => need(id, 90 - i))) }))
     const rows = byTestId('home-needs-you')!.querySelectorAll('li')
     expect(rows).toHaveLength(5)
-    expect(rows[0].textContent).toContain('Thing setup.')
+    expect(rows[0].textContent).toContain('Thing a.')
     expect(rows[0].querySelectorAll('a')).toHaveLength(1)
-    expect(text()).not.toContain('Thing e.')
+    expect(text()).not.toContain('Thing f.')
   })
 
   it('shows each key repair for an automatic-fix outage and opens the keys page', async () => {
@@ -294,9 +294,9 @@ describe('NeedsYouCard', () => {
     const primaries = () => Array.from(container.querySelectorAll('a')).filter((a) => a.dataset.buttonStrength === 'main')
     await render(createElement(NeedsYouCard, { section: ok([need('a', 90), need('b', 80)]), fixFirst: ok([oneClick('k1'), oneClick('k2')]) }))
     expect(primaries().map((a) => a.getAttribute('href'))).toEqual(['/fix/k1'])
-    // A first cause with only a guided fix has no button: the first Needs you row keeps the primary.
+    // A cause with only steps to follow stands after the rows with a button (lib/homeFirst), so it never holds the primary.
     const guided: FixFirstItem = { ...oneClick('g'), fix: { kind: 'guided', label: 'How to fix', steps: ['Do it.'] } }
-    await render(createElement(NeedsYouCard, { section: ok([need('a', 90)]), fixFirst: ok([guided, oneClick('k2')]) }))
+    await render(createElement(NeedsYouCard, { section: ok([need('a', 90)]), fixFirst: ok([guided]) }))
     expect(primaries()).toHaveLength(1)
     expect(byTestId('home-needs-you-a')!.querySelector('a')!.dataset.buttonStrength).toBe('main')
     await render(createElement(NeedsYouCard, { section: ok([need('a', 90)]), fixFirst: ok([oneClick('k1')]), primaryElsewhere: true }))
@@ -336,8 +336,8 @@ describe('NeedsYouCard', () => {
     expect(byTestId('home-fix-first-review_followup_key')!.querySelector('a')!.getAttribute('href')).toBe('/fix/review_followup_key')
     expect(byTestId('home-fix-first-deploy_events')!.textContent).toContain('Connect GitHub deployments.')
     expect(text()).not.toContain('Cause extra')
-    // The list below no longer claims nothing needs you.
-    expect(byTestId('home-needs-you-clear')!.textContent).toBe('Nothing else needs you right now.')
+    // Causes are things that need you: the card never claims nothing does.
+    expect(byTestId('home-needs-you-clear')).toBeNull()
   })
 
   it('lets the field guide say all clear only for a watched app with every read answered', async () => {

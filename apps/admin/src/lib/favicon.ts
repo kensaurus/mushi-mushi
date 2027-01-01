@@ -1,10 +1,9 @@
 /**
  * FILE: apps/admin/src/lib/favicon.ts
- * PURPOSE: Draw a red badge dot on the favicon when the current
- *          `pageContext` reports `criticalCount > 0`. Gives operators
- *          an at-a-glance signal from another browser tab that something
- *          needs attention, matching the pattern Linear / Sentry /
- *          Vercel use.
+ * PURPOSE: Draw a dot on the browser tab's icon while something needs you, on
+ *          every page alike: the number over the menu (lib/useMenuNeeds, ADR
+ *          0176). Each page used to feed it its own count, so the same dot said
+ *          "needs you" on Home and "a run is going" on Iterate.
  *
  *          No dependency — raster path is a bare 32×32 canvas:
  *
@@ -21,13 +20,11 @@
  *            - We cache the rasterised base image in an in-memory
  *              `HTMLImageElement` so state toggles don't re-fetch the
  *              SVG. The element is decoded once per page load.
- *            - `useFaviconBadge()` is a tiny React hook that subscribes
- *              to `pageContext` and calls `updateFaviconBadge` whenever
- *              `criticalCount` changes.
+ *            - `useFaviconBadge(count)` paints again whenever the count
+ *              changes.
  */
 
 import { useEffect } from 'react'
-import { usePageContext } from './pageContext'
 import { readVizToken } from './vizTokens'
 
 const FAVICON_SIZE = 32
@@ -181,14 +178,8 @@ function resetFaviconBadge(): void {
   void updateFaviconBadge(0)
 }
 
-/**
- * Subscribe to the current `pageContext` and paint a red badge when the
- * published `criticalCount` is non-zero. Call once, from `<Layout>`.
- */
-export function useFaviconBadge(): void {
-  const ctx = usePageContext()
-  const count = ctx?.criticalCount ?? 0
-
+/** Call once, from `<Layout>`. */
+export function useFaviconBadge(count: number): void {
   useEffect(() => {
     void updateFaviconBadge(count)
   }, [count])

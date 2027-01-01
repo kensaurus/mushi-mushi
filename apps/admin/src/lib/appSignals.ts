@@ -32,6 +32,7 @@ import { sdkFreshness, type SdkFreshness } from './heartbeat'
 import { appProblems, appUrgency, openBugCount, urgencyRank } from '../components/portfolio/portfolioView'
 import { updatesText } from './projectHome'
 import { deployAge } from './deployAge'
+import { checksFirst } from './homeFirst'
 import { appLink } from './openApp'
 import type { PageLead } from './pageContext'
 
@@ -227,7 +228,8 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
   // One rounding for a deploy's age on every page (lib/deployAge.ts, review r9 NEW 11).
   const releaseAgeDays = ship && ship !== 'unread' ? (deployAge(ship.at, now)?.days ?? null) : null
 
-  reasons.sort((a, b) => b.weight - a.weight)
+  // Failing checks first, as on Home and in the menu (ADR 0176); the rest by weight.
+  reasons.sort((a, b) => checksFirst(a, b) || b.weight - a.weight)
   const score = reasons.reduce((n, r) => n + r.weight, 0)
   return { card, tier, openBugs, updates, risks, risksNote, sdk, sdkNote, releaseAgeDays, ciFailsToday, checkIn: { freshness, at: seenAt }, score, reasons }
 }

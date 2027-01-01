@@ -6,24 +6,21 @@
 
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import {
   IconMenu, IconClose,
   IconSignOut, IconBell, IconChat, IconReleases, IconEye, IconChevronRight, IconSidebar,
 } from './icons'
-import { useNavCounts, toneForBacklog } from '../lib/useNavCounts'
-import { navBadgeStatus, navSlicesForPaths, renderNavBadge, resolveNavBadge } from '../lib/navBadges'
 import { NavRailFlyout } from './sidebar/NavRailFlyout'
-import { NavRailLink, railBadgeText, railDescriptionId } from './sidebar/NavRailLink'
+import { NavRailLink, railDescriptionId } from './sidebar/NavRailLink'
 import { NavRailFamily } from './sidebar/NavRailFamily'
-import { workspaceSectionAttention } from '../lib/workspaceNavMeta'
-import { checkSectionAttention, actSectionAttention, doSectionAttention, planSectionAttention, startSectionAttention, workspaceSlicesAttention } from '../lib/extendedNavMeta'
 import { useProjectSnapshots } from '../lib/useProjectSnapshots'
-import { readJudgeStaleHours } from '../lib/judgeFreshness'
 import { useEntitlements } from '../lib/useEntitlements'
-import { useKnownSignOffCounts } from '../lib/useSignOffCounts'
-import { signOffBadgeCount } from '../lib/signOffs'
+import { useActiveOrgSignal } from '../lib/activeOrg'
+import { useMenuNeeds } from '../lib/useMenuNeeds'
+import { appsCountLine, subscribeNeeds } from '../lib/needsYouStore'
+import { useProjectScopeMode } from '../lib/projectScope'
 import { UpgradePill } from './billing/UpgradeNudge'
 import { ProjectSwitcher, useActiveProjectId } from './ProjectSwitcher'
 import { AppNotOpen } from './AppNotOpen'
@@ -34,13 +31,14 @@ import { useMediaQuery } from '../lib/useMediaQuery'
 import { stageForPath, type PdcaStageId } from '../lib/pdca'
 import { NAV_ITEM_BY_PATH, buildOperatorNav, type BuiltNavItem, type BuiltNavSection } from '../lib/buildNav'
 import { BUILDER_CORE_NAV_PATHS, JOURNEY_STEPS, NAV_BAND_STARTS, NAV_PARENTS, routeChromeLabel } from '../lib/navRegistry'
+import { NeedsYouBox } from './nav/NeedsYouBox'
 import { PlaceMenu, type MenuPlace } from './nav/PlaceMenu'
 import { PageNote, PageNoteBack } from './guide/PageNote'
 import { usePhone } from '../lib/phone'
 import { PhoneBar, PhoneBarProvider } from './phone/PhoneBar'
 import { useSidebarPages } from '../lib/sidebarPages'
 import { activePlace, isSidebarRowCurrent, sidebarOperatorGroups, sidebarPlaces, stepOf } from '../lib/sidebarTree'
-import { Tooltip, Btn, Badge, CountBadge } from './ui'
+import { Tooltip, Btn, Badge } from './ui'
 import { RouteProgress } from './RouteProgress'
 import { PAGE_FOOT_SLOT_ID } from './readout/ReadoutPanel'
 import { ChromeBreadcrumb } from './ChromeBreadcrumb'
@@ -72,7 +70,7 @@ import { appChromeHeaderClass, appChromeMainClass, mobileNavBelowAppChromeClass 
 import { PAGE_SHELL_CLASS, pageLayoutWidthForPath, pageFrameForPath, pageSurfaceForPath } from '../lib/pageLayout'
 import { AnimatedDisclosure } from './motion/AnimatedDisclosure'
 import { NavSectionStagger } from './motion/NavSectionStagger'
-import { CHIP_TONE, COUNT_TONE } from '../lib/chipTone'
+import { CHIP_TONE } from '../lib/chipTone'
 import { MUSHI_CANONICAL_URLS } from '@mushi-mushi/brand'
 import brandMark from '../assets/brand/mushi-mark.webp'
 import { isMushiSelfEnabled, reportMushiBug } from '../lib/mushi-self'
@@ -167,7 +165,6 @@ export function Layout({ children }: { children: ReactNode }) {
   const [activityOpen, setActivityOpen] = useState(false)
   const [activityUnread, setActivityUnread] = useState(0)
   const whatsNew = useWhatsNew(user?.created_at)
-  const projectSnapshots = useProjectSnapshots()
   const activeProjectId = useActiveProjectId()
   const setupStatus = useSetupStatus(activeProjectId)
   // A starting point that does not begin with the report button (ADR 0128 decision 5): "Set up"
@@ -180,24 +177,19 @@ export function Layout({ children }: { children: ReactNode }) {
     !((activeGoal === 'pr_check' || activeGoal === 'self_host') && goalFirstDone)
       ? setupStatus.selectors
       : null
-  const activeProjectSnapshot = activeProjectId
-    ? projectSnapshots.byId.get(activeProjectId)
-    : undefined
-  // Open critical bugs, any age (snapshot `open_critical`, server _shared/open-bugs.ts): the count Home's Needs you uses.
-  const openCriticalBugs = activeProjectSnapshot?.open_critical ?? 0
-  const { isSuperAdmin, isOperator, has, projectRole } = useEntitlements()
+  const snapshots = useProjectSnapshots()
+  const sdkVersion = activeProjectId ? snapshots.byId.get(activeProjectId)?.sdk_version : null
+  const { isSuperAdmin, isOperator, has } = useEntitlements()
   const isSelfHosted = !isCloudMode()
-  // Sign-offs' badge (spec §3.4): the counts Home or Sign-offs last read, never a read of its own
-  // (lib/useSignOffCounts.ts). Members who can act only: a viewer never decides a held fix.
-  const canDecideHeld = projectRole === 'owner' || projectRole === 'admin' || projectRole === 'member'
-  const knownSignOffs = useKnownSignOffCounts(activeProjectId, canDecideHeld)
-  const navExtras = useMemo(
-    () => ({ openCriticalBugs, signOffsWaiting: signOffBadgeCount(knownSignOffs ? { kind: 'ready', counts: knownSignOffs } : { kind: 'not_asked' }) }),
-    [openCriticalBugs, knownSignOffs],
-  )
   const pageShellWidth = pageLayoutWidthForPath(pathname)
   const pageSurface = pageSurfaceForPath(pathname)
   const appNotOpen = useUnopenableApp()
+  // What needs you in this app: the box over the menu, the rail's number and the tab's dot say the same (ADR 0176).
+  const needs = useMenuNeeds(activeProjectId, { pathname, off: Boolean(appNotOpen) })
+  const orgId = useActiveOrgSignal()
+  const appsNeedYou = useSyncExternalStore(subscribeNeeds, () => appsCountLine(orgId))
+  const needsCount = needs.summary?.needs.length ?? 0
+  const allAppsInView = useProjectScopeMode() === 'all'
   const pageFrame = appNotOpen ? 'page' : pageFrameForPath(pathname, search)
   const [focusModePreference, setFocusMode] = useFocusMode()
   /** Consent routes always hide chrome; preference still drives the toggle. */
@@ -205,12 +197,9 @@ export function Layout({ children }: { children: ReactNode }) {
   const focusChosen = focusModePreference && !isConsentFocusPath(pathname)
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed()
 
-  // UIUX-2 (2026-04-23): keep the browser tab title + favicon in sync
-  // with the page the user is on. Both hooks read from `pageContext` so
-  // pages that publish live counts (e.g. "Reports · 12 new · 3 critical")
-  // get a matching tab title and a red favicon dot when criticals > 0.
+  // The tab's title is the page's own; its dot is the menu's "Needs you", on every page.
   useDocumentTitle()
-  useFaviconBadge()
+  useFaviconBadge(needsCount)
 
   useEffect(() => {
     document.documentElement.setAttribute('data-portal', 'admin')
@@ -392,20 +381,6 @@ export function Layout({ children }: { children: ReactNode }) {
     return sections
   }, [isSuperAdmin, isOperator, has, sidebarPages.choices])
 
-  // One nav-meta request for the top level only. Sub-pages and the Operator
-  // section read the base counts, as sub-pages always have (ADR 0148), so the
-  // Operator section adds no read. The current pathname used to be unioned in so
-  // `layoutHeroFromStats` could fill the route hero; that reader is gone,
-  // and a page that is not in the sidebar does not read these slices.
-  const navSlices = useMemo(
-    () => navSlicesForPaths(visibleNav.filter((s) => s.id === 'core').flatMap((s) => s.items.map((i) => i.path))),
-    [visibleNav],
-  )
-  const counts = useNavCounts({ live: true, slices: navSlices })
-  // The numbers are an app's: with an app that can't be opened there are none to show.
-  const navCounts = appNotOpen ? { ...counts, ready: false } : counts
-
-
   // Every place with the pages this viewer may open in it (lib/sidebarTree.ts).
   const places = useMemo((): MenuPlace[] =>
     sidebarPlaces({ isOperator, isSuperAdmin, isSelfHosted }, sidebarPages.choices).map((place) => ({
@@ -428,11 +403,9 @@ export function Layout({ children }: { children: ReactNode }) {
   // The Operator section is folded until you open it or are on one of its pages.
   const [operatorOpenByHand, setOperatorOpenByHand] = useState(false)
   const operatorOpen = operatorOpenByHand || onOperatorPage
-  /** What the menu knows about a page, for the names under a closed step. */
-  const pageStatus = (item: NavItem) => (navCounts.ready ? navBadgeStatus(resolveNavBadge(item.path, navCounts, navExtras)) : null)
   // The page you are on scrolls into view: a sub-page low under Health sat below the
-  // fold, so the highlight was there but you could not see it. Again once the counts are in: they make the
-  // names under the closed steps longer and pushed the row down behind the foot (walk of 2026-12-27).
+  // fold, so the highlight was there but you could not see it. Again once "Needs you" is in: it pushes the
+  // rows down behind the foot (walk of 2026-12-27).
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       document
@@ -440,7 +413,7 @@ export function Layout({ children }: { children: ReactNode }) {
         .forEach((el) => el.scrollIntoView?.({ block: 'nearest' }))
     })
     return () => cancelAnimationFrame(frame)
-  }, [pathname, search, navCounts.ready])
+  }, [pathname, search, needs.summary])
 
   function selectSection(id: string, options?: { expandSidebar?: boolean }) {
     if (options?.expandSidebar) {
@@ -471,7 +444,6 @@ export function Layout({ children }: { children: ReactNode }) {
         <Icon className="nav-link-icon" />
         <span>{label}</span>
         {gated && requiresFeature && <UpgradePill flag={requiresFeature} className="ml-auto" />}
-        {renderNavBadge(path, navCounts, navExtras)}
       </Link>
     )
   }
@@ -489,7 +461,8 @@ export function Layout({ children }: { children: ReactNode }) {
       active: place ? here === place.id : isCurrent(path),
       step: JOURNEY_STEPS.find((id) => id === place?.id),
       gated: !!requiresFeature && !has(requiresFeature) && !isSuperAdmin,
-      badge: resolveNavBadge(path, navCounts, navExtras),
+      // The rail's one number: how many things need you, on the way to where they are listed.
+      badge: place?.id === 'home' && needsCount > 0 ? { count: needsCount, label: `${needsCount} ${needsCount === 1 ? 'thing needs' : 'things need'} you` } : null,
       onNavigate: () => setMobileOpen(false),
     }
     if (!place) return <NavRailLink key={path} {...row} />
@@ -500,7 +473,7 @@ export function Layout({ children }: { children: ReactNode }) {
         groups={place.groups.map((g) => ({
           id: g.id,
           title: g.title,
-          pages: g.items.map((page) => ({ path: page.path, label: page.label, icon: page.icon, current: isCurrent(page.path), badge: renderNavBadge(page.path, navCounts, navExtras) })),
+          pages: g.items.map((page) => ({ path: page.path, label: page.label, icon: page.icon, current: isCurrent(page.path) })),
         }))}
       />
     )
@@ -514,13 +487,9 @@ export function Layout({ children }: { children: ReactNode }) {
     isCurrent,
     onNavigate: () => setMobileOpen(false),
     after: (item: NavItem) => {
+      if (item.path === '/portfolio' && appsNeedYou) return <span className="text-sm font-normal text-fg-secondary">{appsNeedYou}</span>
       const gated = !!item.requiresFeature && !has(item.requiresFeature) && !isSuperAdmin
-      return (
-        <>
-          {renderNavBadge(item.path, navCounts, navExtras)}
-          {gated && item.requiresFeature ? <UpgradePill flag={item.requiresFeature} /> : null}
-        </>
-      )
+      return gated && item.requiresFeature ? <UpgradePill flag={item.requiresFeature} /> : null
     },
   }
   // Where to hide or show the optional pages (ADR 0148). Plain words, never cut off.
@@ -649,7 +618,10 @@ export function Layout({ children }: { children: ReactNode }) {
       <nav aria-label="Main navigation" className={`min-h-0 flex-1 overflow-y-auto ${compact ? 'px-1 py-2' : 'py-2 px-2'}`}>
         {/* The icon rail keeps one icon for each place. */}
         {compact ? null : (
-          <PlaceMenu places={places} here={here} status={pageStatus} folds={!desktop} foot={(place) => (place.id === 'settings' ? choosePages : null)} {...placeRows} />
+          <>
+          {activeProjectId && !appNotOpen ? <NeedsYouBox needs={needs} projectId={activeProjectId} appName={allAppsInView ? (setupStatus.activeProject?.project_name ?? null) : null} onNavigate={() => setMobileOpen(false)} /> : null}
+          <PlaceMenu places={places} here={here} folds={!desktop} foot={(place) => (place.id === 'settings' ? choosePages : null)} {...placeRows} />
+          </>
         )}
         {visibleNav.filter((section) => compact || section.id !== 'core').map((section) => {
           const stageId = SECTION_TO_STAGE[section.id]
@@ -657,10 +629,6 @@ export function Layout({ children }: { children: ReactNode }) {
           const isOperatorSection = section.id === 'operator'
           // Operator folds (ADR 0148); the top level is always open.
           const isExpanded = isOperatorSection ? operatorOpen : true
-          // Per-stage staleness — surfaced on the collapsed section header
-          // so advanced users can still see at a glance which PDCA stage
-          // needs their attention without expanding.
-          const staleness = computeStaleness(section.id, navCounts)
           // The icon rail has no room for Operator's list: only the page you are on shows under its glyph.
           const items = isOperatorSection && compact ? section.items.filter((i) => isCurrent(i.path)) : section.items
           return (
@@ -674,13 +642,12 @@ export function Layout({ children }: { children: ReactNode }) {
                   section={section}
                   expanded={isExpanded}
                   isActiveStage={isActiveStage}
-                  staleness={staleness}
                   onSelect={() => {
                     if (isOperatorSection) setOperatorOpenByHand(true)
                     selectRailSection(section.id)
                   }}
                 />
-              ) : isOperatorSection ? (
+              ) : (
                 // A plain disclosure, styled like the other section labels: no fill, no ring (ADR 0147).
                 <button
                   type="button"
@@ -694,14 +661,6 @@ export function Layout({ children }: { children: ReactNode }) {
                   <span className="flex-1 text-left">{section.title}</span>
                   <IconChevronRight className={`h-2.5 w-2.5 shrink-0 text-fg-faint motion-safe:transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
                 </button>
-              ) : (
-                <SectionHeader
-                  section={section}
-                  isExpanded={isExpanded}
-                  isActiveStage={isActiveStage}
-                  staleness={staleness}
-                  onToggle={() => selectSection(section.id)}
-                />
               )}
               <div id={isOperatorSection ? 'nav-operator-list' : undefined}>
               <AnimatedDisclosure open={isExpanded || (compact && items.length > 0)} contentKey={section.id}>
@@ -836,7 +795,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   <button type="button" onClick={() => whatsNew.openPanel()} className="flex min-h-6 items-center gap-1.5 rounded-sm px-2 text-left text-xs font-medium text-fg hover:underline">
                     What is new
                     {whatsNew.hasUnread ? <span aria-hidden className="size-1.5 rounded-full bg-accent" /> : null}
-                    {activeProjectSnapshot?.sdk_version ? <span className="ml-auto font-normal tabular-nums text-fg-secondary">SDK {activeProjectSnapshot.sdk_version}</span> : null}
+                    {sdkVersion ? <span className="ml-auto font-normal tabular-nums text-fg-secondary">SDK {sdkVersion}</span> : null}
                   </button>
                   <PrivacyPostureBadge compact={false} />
                 </div>
@@ -1105,177 +1064,10 @@ export function Layout({ children }: { children: ReactNode }) {
   )
 }
 
-interface SectionStaleness {
-  count: number
-  tone: 'ok' | 'warn' | 'danger'
-  label: string
-}
-
-interface SectionHeaderProps {
-  section: NavSection
-  isExpanded: boolean
-  isActiveStage: boolean
-  staleness: SectionStaleness | null
-  onToggle: () => void
-}
-
-/**
- * Compute a single "how stale is this stage" badge for the PDCA sections.
- * Plan + Do use `useNavCounts` backlog/fix counters. Check adds judge
- * disagreements + judge-batch staleness; Act surfaces integration health.
- */
-function computeStaleness(
-  sectionId: string,
-  navCounts: ReturnType<typeof useNavCounts>,
-): SectionStaleness | null {
-  if (!navCounts.ready) return null
-  switch (sectionId) {
-    case 'start': {
-      // 1 · Connect: setup, plus integration health (Integrations lives here
-      // since ADR 0027, so its count moved from Act with it).
-      const issues = navCounts.healthIssues
-      const extended = startSectionAttention(navCounts.slices)
-      if (issues === 0 && !extended) return null
-      const parts: string[] = []
-      if (issues > 0) parts.push(`${issues} integration${issues === 1 ? '' : 's'}`)
-      if (extended) parts.push(extended.label)
-      return {
-        count: issues + (extended?.count ?? 0),
-        tone: issues > 2 || extended?.tone === 'danger' ? 'danger' : 'warn',
-        label: parts.join(' · '),
-      }
-    }
-    case 'plan': {
-      // 2 · Bugs: the untriaged backlog plus Home, which lives here since ADR 0027.
-      const backlog = navCounts.untriagedBacklog
-      const home = planSectionAttention(navCounts.slices)
-      if (backlog === 0 && !home) return null
-      const parts: string[] = []
-      if (backlog > 0) parts.push(`${backlog} untriaged report${backlog === 1 ? '' : 's'} waiting`)
-      if (home) parts.push(home.label)
-      const backlogTone = backlog > 0 ? (toneForBacklog(backlog) as SectionStaleness['tone']) : 'warn'
-      return {
-        count: backlog + (home?.count ?? 0),
-        tone: home?.tone === 'danger' ? 'danger' : backlogTone,
-        label: parts.join(' · '),
-      }
-    }
-    case 'do': {
-      const active = navCounts.fixesFailed + navCounts.fixesInFlight
-      const extended = doSectionAttention(navCounts.slices)
-      if (active === 0 && !extended) return null
-      const count = active + (extended?.count ?? 0)
-      const tone =
-        navCounts.fixesFailed > 0 || extended?.tone === 'danger' ? 'danger' : 'warn'
-      const parts: string[] = []
-      if (navCounts.fixesFailed > 0) {
-        parts.push(`${navCounts.fixesFailed} failed fix${navCounts.fixesFailed === 1 ? '' : 'es'}`)
-      } else if (navCounts.fixesInFlight > 0) {
-        parts.push(`${navCounts.fixesInFlight} fix${navCounts.fixesInFlight === 1 ? '' : 'es'} in flight`)
-      }
-      if (extended) parts.push(extended.label)
-      return {
-        count,
-        tone,
-        label: parts.join(' · '),
-      }
-    }
-    case 'check': {
-      const disagreements = navCounts.judgeDisagreements
-      const staleHours = readJudgeStaleHours()
-      const base = checkSectionAttention(navCounts.slices)
-      const reg = navCounts.regressedActions
-      // Regressed User stories actions roll up here, where User stories now lives.
-      const extended = reg > 0
-        ? {
-            count: reg + (base?.count ?? 0),
-            tone: 'danger' as const,
-            label: base ? `${reg} regressed user-story actions · ${base.label}` : `${reg} regressed user-story action${reg === 1 ? '' : 's'}`,
-          }
-        : base
-      if (disagreements > 0) {
-        return {
-          count: disagreements + (extended?.count ?? 0),
-          tone: disagreements > 3 ? 'danger' : 'warn',
-          label: extended
-            ? `${disagreements} Review disagreements · ${extended.label}`
-            : `${disagreements} Review ${disagreements === 1 ? 'disagreement' : 'disagreements'} with the diagnosis`,
-        }
-      }
-      if (extended) {
-        return {
-          count: extended.count,
-          tone: extended.tone,
-          label: extended.label,
-        }
-      }
-      if (staleHours != null && staleHours > 48) {
-        return {
-          count: 0,
-          tone: 'warn',
-          label: 'Judge batch overdue — open Mushi Mushi health to refresh',
-        }
-      }
-      return null
-    }
-    case 'act': {
-      // 5 · Ship & watch: releases, research and weekly insights.
-      const extended = actSectionAttention(navCounts.slices)
-      if (!extended) return null
-      return {
-        count: extended.count,
-        tone: extended.tone,
-        label: extended.label,
-      }
-    }
-    case 'workspace': {
-      const attention = workspaceSectionAttention({
-        projectsNeedingAttention: navCounts.projectsNeedingAttention,
-        pendingInvites: navCounts.pendingInvites,
-      })
-      const billing = navCounts.slices.billing
-      const billingAttention =
-        (billing?.pastDueProjects ?? 0) +
-        (billing?.unpaidProjects ?? 0) +
-        (billing?.overQuota ? 1 : 0) +
-        (billing?.approachingQuota ? 1 : 0)
-      const rewards = navCounts.slices.rewards
-      const rewardsAttention =
-        (rewards?.openDisputesCount ?? 0) + (rewards?.webhooksFailing ?? 0)
-      const sliceAttention = workspaceSlicesAttention(navCounts.slices)
-      const total =
-        (attention?.count ?? 0) +
-        billingAttention +
-        rewardsAttention +
-        (sliceAttention?.count ?? 0)
-      if (total === 0) return null
-      const parts: string[] = []
-      if (attention) parts.push(attention.label)
-      if (billingAttention > 0) parts.push('billing')
-      if (rewardsAttention > 0) parts.push('rewards')
-      if (sliceAttention) parts.push(sliceAttention.label)
-      return {
-        count: total,
-        tone:
-          billing?.pastDueProjects ||
-          billing?.overQuota ||
-          rewards?.openDisputesCount ||
-          sliceAttention?.tone === 'danger'
-            ? 'danger'
-            : attention?.tone ?? sliceAttention?.tone ?? 'warn',
-        label: parts.join(' · '),
-      }
-    }
-    default:
-      return null
-  }
-}
-
 interface SectionRailHeaderProps {
   section: NavSection
   expanded: boolean
   isActiveStage: boolean
-  staleness: SectionStaleness | null
   onSelect: () => void
 }
 
@@ -1285,7 +1077,7 @@ interface SectionRailHeaderProps {
  * shares the flyout so a section explains itself in the same shape an item
  * does — the section `hint` copy already reads as plain English.
  */
-function SectionRailHeader({ section, expanded, isActiveStage, staleness, onSelect }: SectionRailHeaderProps) {
+function SectionRailHeader({ section, expanded, isActiveStage, onSelect }: SectionRailHeaderProps) {
   const glyph = railSectionGlyph(section)
   const stageTone = section.stage
     ? STAGE_TONE[section.stage]
@@ -1299,13 +1091,12 @@ function SectionRailHeader({ section, expanded, isActiveStage, staleness, onSele
         <NavRailFlyout
           title={section.title}
           description={section.hint}
-          status={staleness ? { tone: staleness.tone, label: staleness.label } : null}
           kicker={section.stage ? { label: glyph, className: stageTone } : null}
           hint={expanded ? undefined : 'Opens this group in the full sidebar'}
         />
       }
     >
-      {/* mushi-ui: chrome icon button — Btn variant TBD (PDCA rail glyph + staleness badge layout) */}
+      {/* mushi-ui: chrome icon button — Btn variant TBD (rail glyph) */}
       <button
         type="button"
         onClick={onSelect}
@@ -1321,81 +1112,15 @@ function SectionRailHeader({ section, expanded, isActiveStage, staleness, onSele
               : ''
         }`}
       >
-        {/* Badge anchors to the GLYPH, not the button: anchoring it to the
-            button pushed it into the rail's border and over the glyph itself.
-            The ring separates the count from the glyph underneath it. */}
         <span className="nav-rail-glyph">
           <span className={`nav-rail-stamp ${stageTone}`} aria-hidden="true">
             {glyph}
           </span>
-          {staleness && (
-            <span
-              aria-hidden="true"
-              className={`nav-rail-badge ring-1 ring-surface-root ${COUNT_TONE[staleness.tone]}`}
-            >
-              {railBadgeText(staleness.count)}
-            </span>
-          )}
         </span>
         <span id={descId} className="sr-only">
           {section.hint}
-          {staleness ? ` — ${staleness.label}` : ''}
         </span>
       </button>
     </Tooltip>
-  )
-}
-
-function SectionHeader({ section, isExpanded, isActiveStage, staleness, onToggle }: SectionHeaderProps) {
-  const showChevron = section.defaultCollapsed !== undefined || section.id === 'workspace'
-  const inner = (
-    <span className="flex items-center gap-1.5 min-w-0 w-full">
-      {/* A numbered title ("2 · Bugs") already carries its step; the letter
-          chip is only for sections without one. */}
-      {section.stage && !section.step && (
-        <span
-          className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-sm text-3xs font-bold leading-none shrink-0 ${STAGE_TONE[section.stage]}`}
-          aria-hidden="true"
-        >
-          {section.stage}
-        </span>
-      )}
-      <span className="truncate flex-1 text-left">{section.title}</span>
-      {staleness && (
-        <CountBadge count={staleness.count} tone={staleness.tone === 'ok' ? 'neutral' : staleness.tone} label={staleness.label} />
-      )}
-      {showChevron && (
-        <svg
-          className={`h-2.5 w-2.5 text-fg-faint shrink-0 motion-safe:transition-transform ${isExpanded ? 'rotate-90' : ''}`}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          aria-hidden="true"
-        >
-          <path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
-    </span>
-  )
-
-  return (
-    // mushi-ui: chrome icon button — Btn variant TBD (nav section accordion row)
-    <button
-      type="button"
-      onClick={onToggle}
-      className={`nav-section flex items-center gap-1.5 w-full hover:text-fg-secondary motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 rounded-sm ${
-        isExpanded
-          ? 'nav-section-expanded bg-surface-overlay/60 ring-1 ring-brand/30'
-          : isActiveStage
-            ? 'nav-section-stage-hint'
-            : ''
-      }`}
-      title={section.hint}
-      aria-expanded={isExpanded}
-      aria-current={isExpanded ? 'true' : undefined}
-    >
-      {inner}
-    </button>
   )
 }

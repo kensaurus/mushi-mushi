@@ -255,37 +255,52 @@
     border-radius: var(--radius-sm);
     background: var(--color-pine-raised);
   }
-  /* A page of a closed step that needs you: a filled tag, so it is found without reading the line. */
-  .menu-need {
-    display: inline-block;
+  /* What needs you, over the menu: one field, one row each, and only the first in the strong colour. */
+  .needs-box {
+    margin-bottom: 0.5rem;
+    border-radius: var(--radius-sm);
+    padding: 0.5rem 0.375rem 0.375rem;
+    background: color-mix(in oklab, var(--color-pine), black 30%);
+  }
+  .needs-title {
+    padding: 0 0.375rem 0.125rem;
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--color-fg);
+  }
+  .needs-row {
+    display: block;
+    margin-top: 0.1875rem;
     border-radius: var(--radius-xs);
-    padding: 0 0.3125rem;
-    font-weight: 600;
+    padding: 0.3125rem 0.5rem;
+    background: var(--color-pine-raised);
+    font-size: var(--text-sm);
     line-height: 1.3;
+    color: var(--color-fg);
+  }
+  .needs-row:hover { background: var(--color-pine-rule); }
+  .needs-row > b { font-size: var(--text-base); }
+  .needs-row[data-first] {
+    background: var(--color-on-pine-warn);
+    font-weight: 600;
     color: var(--color-pine-here-fg);
   }
-  .menu-need[data-tone='warn'] { background: var(--color-on-pine-warn); }
-  .menu-need[data-tone='danger'] { background: var(--color-on-pine-danger); }
-  /* The names under a closed step: one line in a low window, two in a tall one, and only whole names: what does not
-     fit is left out, never cut. The dot stands before a name and falls outside the box where a line begins. */
-  .menu-names {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 0.75rem;
-    align-items: center;
-    max-height: 1.375em;
-    overflow: hidden;
-    line-height: 1.375;
+  .needs-row:focus-visible,
+  .needs-more:focus-visible {
+    outline: 2px solid var(--color-on-pine);
+    outline-offset: 1px;
   }
-  .menu-names > span { position: relative; max-width: 100%; }
-  .menu-names > span + span::before {
-    content: '·';
-    position: absolute;
-    left: -0.5rem;
+  .needs-more,
+  .needs-line {
+    display: block;
+    padding: 0.25rem 0.5rem;
+    font-size: var(--text-sm);
+    color: var(--color-fg-secondary);
   }
-  .menu-names-two { max-height: 2.75em; }
-  @media (min-height: 60rem) {
-    .menu-names { max-height: 2.75em; }
+  .needs-more:hover { text-decoration: underline; }
+  /* A finger needs more room than a mouse. */
+  @media (pointer: coarse) {
+    .needs-row, .needs-more { min-height: 2.75rem; display: flex; align-items: center; gap: 0.3125rem; }
   }
   .menu-foot {
     display: grid;
@@ -946,16 +961,6 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
   pointer-events: none;
-}
-
-/* Status-only variant (no number) — a 7px dot rather than an empty pill. */
-.nav-rail-badge--dot {
-  min-width: 0.4375rem;
-  width: 0.4375rem;
-  height: 0.4375rem;
-  padding-inline: 0;
-  top: 0.25rem;
-  right: 1rem;
 }
 
 /* Section glyph (P / D / C / A / S / W) in the rail's accordion picker. */

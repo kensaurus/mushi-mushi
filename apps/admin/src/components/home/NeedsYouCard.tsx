@@ -5,15 +5,18 @@
  *          come from the page each button opens (the /pipeline groups, the
  *          open-report filters), so the click shows the same number.
  *
- *          Above them, "Fix these first": at most three root causes from the
+ *          With them, "Fix these first": at most three root causes from the
  *          Health check (plan-simplicity-2026-10 Phase 1), each once, with how
  *          many items wait on it and its one fix. The pipeline rows a root
  *          cause explains are left out of the list below by the server.
  *
- *          Above both, the person's own gates (review r7 S5, lib/homeOwnerGates.ts):
+ *          And the person's own gates (review r7 S5, lib/homeOwnerGates.ts):
  *          their authenticator app, fixes shipped past a hold that nobody read,
  *          and Mushi Mushi's own decisions waiting for an answer. They never
  *          count against the five rows, so a bug is never pushed out by them.
+ *
+ *          The order is lib/homeFirst (ADR 0176), the same in the menu's "Needs you": this file only draws it, a part
+ *          for each run of rows of one kind.
  *
  *          The picture over Home says the first task, with its button (ADR 0168). The list then starts with
  *          the second one and has no filled button of its own.
@@ -30,7 +33,7 @@ import { useMarkPageEmpty } from '../../lib/pageHelpContext'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { OnePromptLine } from '../settings/OnePromptDoor'
 import { consoleDate } from '../../lib/format'
-import { NEEDS_YOU_LIMIT, homeFirst, waitingLine } from '../../lib/homeFirst'
+import { homeTasks, waitingLine, type HomeTask } from '../../lib/homeFirst'
 import { getStoredProjectScopeMode, openAppOnly } from '../../lib/projectScope'
 import { needsYouChangeLine, readNeedsYouSeen, writeNeedsYouSeen } from '../../lib/needsYouSeen'
 
@@ -94,8 +97,6 @@ interface Props {
   section: HomeSection<NeedsYouItem[]>
   /** Root causes from the Health check, shown first (absent on older servers). */
   fixFirst?: HomeSection<FixFirstItem[]>
-  /** Items the console adds itself (an open setup step), placed first. */
-  leading?: NeedsYouItem[]
   /** The person's own gates (lib/homeOwnerGates.ts), shown above everything, outside the five rows. */
   gates?: NeedsYouItem[]
   /** Reads the list could not use; it may be missing an item. */
@@ -257,28 +258,40 @@ function RepairSteps({ item }: { item: NeedsYouItem }) {
   )
 }
 
-/** The person's own gates, first and outside the five rows (review r7 S5). */
-function OwnerGates({ items, primary }: { items: readonly NeedsYouItem[]; primary: boolean }) {
-  if (items.length === 0) return null
+/** Rows of one kind that follow each other. */
+type Run = { from: HomeTask['from']; tasks: HomeTask[] }
+
+function runsOf(tasks: readonly HomeTask[]): Run[] {
+  const runs: Run[] = []
+  for (const t of tasks) {
+    const last = runs.at(-1)
+    if (last?.from === t.from) last.tasks.push(t)
+    else runs.push({ from: t.from, tasks: [t] })
+  }
+  return runs
+}
+
+/** One run. Only the first on the page may hold the filled button. */
+function TaskRun({ run, primary, titled }: { run: Run; primary: boolean; titled: boolean }) {
+  if (run.from === 'fix_first') return <FixFirst items={run.tasks.flatMap((t) => (t.from === 'fix_first' ? [t.cause] : []))} primary={primary} titled={titled} />
+  const items = run.tasks.flatMap((t) => (t.from === 'fix_first' ? [] : [t.item]))
   return (
-    <div className="task-group" data-testid="home-owner-gates">
-      <NeedsYouRows items={items} primaryFirst={primary} testId="home-owner-gates-list" />
+    <div className="task-group" data-testid={run.from === 'gates' ? 'home-owner-gates' : undefined}>
+      <NeedsYouRows items={items} primaryFirst={primary} testId={run.from === 'gates' ? 'home-owner-gates-list' : 'home-needs-you'} />
     </div>
   )
 }
 
-export function NeedsYouCard({ section, fixFirst, leading = [], gates: allGates = [], partial = [], pending = false, hasReports = false, primaryElsewhere = false, saidAbove = null, clearAbove = false, userId = null }: Props) {
+export function NeedsYouCard({ section, fixFirst, gates: allGates = [], partial = [], pending = false, hasReports = false, primaryElsewhere = false, saidAbove = null, clearAbove = false, userId = null }: Props) {
   const since = useSinceLastLooked(fixesCountOf(section, partial), userId)
-  const allCauses = fixFirst?.status === 'ok' ? (fixFirst.data ?? []).slice(0, 3) : []
-  const gates = allGates.filter((g) => g.id !== saidAbove)
-  const causes = allCauses.filter((c) => c.key !== saidAbove)
-  // One filled button on the page (ADR 0099): the first task's, wherever it stands. The rest are quiet.
-  const primary = primaryElsewhere || saidAbove ? null : (homeFirst({ gates, causes, items: [...leading, ...(section.data ?? [])] })?.from ?? 'needs_you')
+  const causes = fixFirst?.status === 'ok' ? (fixFirst.data ?? []).slice(0, 3) : []
+  const all = homeTasks({ gates: allGates, causes, items: section.status === 'ok' ? (section.data ?? []) : [] })
+  const tasks = all.filter((t) => t.id !== saidAbove)
   // Every read answered, nothing waits, and the app has real reports.
-  const trulyClear = allCauses.length === 0 && partial.length === 0 && !pending && hasReports
+  const trulyClear = causes.length === 0 && partial.length === 0 && !pending && hasReports
   // Nothing needs you: one calm line, not a card (ADR 0069). The health
   // lights under it are the app's live status.
-  const nothingWaits = section.status === 'ok' && allCauses.length === 0 && allGates.length + leading.length + (section.data ?? []).length === 0
+  const nothingWaits = section.status === 'ok' && all.length === 0
   const saidClear = nothingWaits && !pending && clearAbove
   // The field guide says it here.
   useMarkPageEmpty(nothingWaits && trulyClear && !clearAbove)
@@ -297,9 +310,11 @@ export function NeedsYouCard({ section, fixFirst, leading = [], gates: allGates 
     )
   }
   // The picture said the only thing that waits: no heading over an empty list.
-  if (saidAbove && section.status === 'ok' && partial.length === 0 && gates.length + causes.length === 0 && [...leading, ...(section.data ?? [])].every((i) => i.id === saidAbove)) {
+  if (saidAbove && section.status === 'ok' && partial.length === 0 && tasks.length === 0) {
     return <p id="home-needs-you" className="text-sm text-fg-secondary" data-testid="home-needs-you-only-one">Nothing else needs you right now.</p>
   }
+  // One filled button on the page (ADR 0099): the first task's, wherever it stands. The rest are quiet.
+  const primary = !primaryElsewhere && !saidAbove
   return (
     <Section title={saidAbove ? 'Then these' : 'Needs you'} id="home-needs-you">
       <SinceLine line={since} />
@@ -308,28 +323,13 @@ export function NeedsYouCard({ section, fixFirst, leading = [], gates: allGates 
           After the setup step above:
         </p>
       )}
-      <OwnerGates items={gates} primary={primary === 'gates'} />
-      <FixFirst items={causes} primary={primary === 'fix_first'} titled={!saidAbove} />
-      <HomeSectionBody section={section} what="what needs you" notConnectedText="Nothing to check yet.">
-        {(items) => {
-          const all = [...leading, ...items].slice(0, NEEDS_YOU_LIMIT).filter((i) => i.id !== saidAbove)
-          return (
-            <>
-              {/* Only root causes or gates wait (an empty list without them is the one line above). */}
-              {all.length === 0 && saidAbove && partial.length > 0 ? null : all.length === 0 ? (
-                <p className="text-sm text-fg-secondary" data-testid="home-needs-you-clear">
-                  Nothing else needs you right now.
-                </p>
-              ) : (
-                <NeedsYouRows items={all} primaryFirst={primary === 'needs_you'} testId="home-needs-you" />
-              )}
-              {partial.length > 0 && (
-                <p className="mt-2 text-2xs text-fg-faint">Some checks could not be read just now, so this list may be missing an item.</p>
-              )}
-            </>
-          )
-        }}
-      </HomeSectionBody>
+      {runsOf(tasks).map((run, i) => (
+        <TaskRun key={`${run.from}-${run.tasks[0]!.id}`} run={run} primary={primary && i === 0} titled={!saidAbove} />
+      ))}
+      {section.status === 'ok' ? null : <HomeSectionBody section={section} what="what needs you" notConnectedText="Nothing to check yet.">{() => null}</HomeSectionBody>}
+      {partial.length > 0 && section.status === 'ok' && (
+        <p className="mt-2 text-2xs text-fg-faint">Some checks could not be read just now, so this list may be missing an item.</p>
+      )}
     </Section>
   )
 }

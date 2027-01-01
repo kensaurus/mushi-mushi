@@ -83,6 +83,8 @@ export interface HealthSignal {
    * `none` means the owner said there is no live site, and offers to undo it.
    */
   liveSite?: 'suggest' | 'none'
+  /** The ci light only: how many checks fail, the number `detail` starts with. */
+  failing?: number
 }
 
 const HOUR = 3600_000
@@ -416,7 +418,7 @@ export function ciSignal(input: CiInput): HealthSignal {
   // ADR 0033: a lost runner or expired queue is not a code failure.
   const codeRed = red.filter((j) => !j.infra)
   if (codeRed.length > 0) {
-    return { ...base, status: 'ok', light: 'bad', headline: 'Failing', detail: ciFailedDetail(codeRed.map((j) => j.job_name)), at, connect: null }
+    return { ...base, status: 'ok', light: 'bad', headline: 'Failing', detail: ciFailedDetail(codeRed.map((j) => j.job_name)), at, connect: null, failing: codeRed.length }
   }
   if (red.length > 0) {
     return { ...base, status: 'ok', light: 'warn', headline: 'Machine stopped', detail: 'The test machine stopped; the code was not tested.', at, connect: null }
@@ -723,7 +725,12 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const ci = sig('ci')
   // The failing checks are named once, on Home's Health row (ciSignal detail). This line said the
   // same "3 checks failed: …" sentence a second time (ADR 0131 N4, comprehension guard ADR 0118).
-  if (ci?.light === 'bad') items.push({ id: 'ci_red', impact: 72, text: 'CI on your main branch is failing.', action: { label: 'Open CI', to: '/ci' } })
+  // First of all, as on All apps (ADR 0176): while the main branch fails, no fix can be trusted. The highest impact
+  // also keeps it in the list when NEEDS_YOU_MAX cuts it.
+  if (ci?.light === 'bad') {
+    const n = ci.failing ?? 1
+    items.push({ id: 'ci_red', impact: 120, count: n, text: `${plural(n, 'code check')} ${n === 1 ? 'fails' : 'fail'} on your main branch.`, action: { label: 'See what failed', to: '/ci' } })
+  }
   const sdk = input.health.find((h) => h.id === 'sdk')
   if (sdk && (sdk.light === 'bad' || sdk.status === 'not_connected')) {
     // Never set up is a step to take, not a fault to fix.

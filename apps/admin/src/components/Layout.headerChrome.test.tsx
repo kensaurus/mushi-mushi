@@ -20,10 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({ initialCollapsed: false, phone: false }))
 vi.mock('../lib/phone', async (original) => ({ ...(await original<object>()), usePhone: () => state.phone }))
 
-vi.mock('../lib/useNavCounts', () => ({
-  useNavCounts: () => ({ ready: false, slices: {} }),
-  toneForBacklog: () => 'warn',
-}))
+vi.mock('../lib/useMenuNeeds', () => ({ useMenuNeeds: () => ({ summary: null, retry: () => {} }) }))
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({
     user: { id: 'u1', email: 'owner@example.com', user_metadata: {}, app_metadata: {} },

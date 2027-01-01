@@ -23,7 +23,7 @@ import { clearLastGood, registerLastGoodKey, rememberLastGood } from './lastGood
 import { batchShellRead, isShellRead } from './shellBatch'
 import { clearShellReads, readShellRead, writeShellRead } from './shellReadStore'
 import { forgetHasAnyProject, forgetProjectNames } from './projectPresence'
-import { forgetSignOffCounts } from './signOffCountsStore'
+import { forgetNeeds } from './needsYouStore'
 import type * as CrossTeamProject from './crossTeamProject'
 import { inUserRetry } from './userRetry'
 import { askAgain, NO_CONNECTION, NOT_SENT, noNetwork } from './connection'
@@ -184,13 +184,12 @@ const recent = new Map<string, { value: ApiResult<unknown>; expiresAt: number }>
 /**
  * Shell reads kept across page loads (shellReadStore.ts) and for how long. A reload, a deep link
  * or a new tab re-read every one of them (2026-12-05: about 10 calls per page load, half of the
- * console's API calls during the database outage). The sidebar counts' `fresh` reads and every
- * `reload()` use `cache: 'no-store'` and still go out.
+ * console's API calls during the database outage). Every
+ * `reload()` uses `cache: 'no-store'` and still go out.
  */
 const PERSISTED_SHELL_MAX_AGE_MS: ReadonlyMap<string, number> = new Map<string, number>([
   ...[...SHELL_READ_PATHS].map((p): [string, number] => [p, SHELL_READ_TTL_MS]),
-  // The sidebar counts are the same on every page (MB-089, lead 2026-12-07): reused for 60 s. A write
-  // clears them, and realtime changes ask for a fresh read (useNavCounts `fresh`).
+  // The check cards' numbers (pages/ChecksPage.tsx): reused for 60 s (MB-089). A write clears them.
   ['/v1/admin/workspace/nav-meta', SHELL_READ_TTL_MS],
   ['/v1/sdk/latest-version', 5 * 60_000],
 ])
@@ -511,7 +510,7 @@ supabase.auth.onAuthStateChange((event, session) => {
     dropKeptReads()
     forgetHasAnyProject()
     forgetProjectNames()
-    forgetSignOffCounts()
+    forgetNeeds()
     // Signed out, here or by the server: nothing stays on the phone. Another account: only its own reads.
     void (event === 'SIGNED_OUT' ? wipeDevice() : dropKept())
   }

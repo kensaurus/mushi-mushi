@@ -288,7 +288,7 @@ describe('ciSignal', () => {
   it('the Needs you line does not repeat the Health row sentence', () => {
     const ci = ciSignal({ repo: 'o/r', branch: 'main', jobs: ['a', 'b', 'c'].map((n) => job({ job_name: n, conclusion: 'failure' })) })
     const [item] = buildNeedsYou({ projectId: 'p1', health: [ci], criticalWaiting: null, pipeline: null, sdk: null })
-    expect(item).toMatchObject({ id: 'ci_red', text: 'CI on your main branch is failing.' })
+    expect(item).toMatchObject({ id: 'ci_red', count: 3, text: '3 code checks fail on your main branch.' })
     expect(item.text).not.toContain(ci.detail!)
   })
 
@@ -398,6 +398,22 @@ describe('buildNeedsYou', () => {
     connect: null,
   })
 
+  // ADR 0176: All apps put failing checks first and Home put them last; five heavier rows even cut them off the list.
+  it('puts failing checks first, also over five heavier things', () => {
+    const items = buildNeedsYou({
+      projectId: 'p1',
+      health: [sig('site', 'bad'), { ...sig('ci', 'bad'), failing: 1 }],
+      criticalWaiting: 2,
+      fixQueue: { needs_you: 3, working: 0, done: 0 } as never,
+      pipeline: [stage('review', 2, 2, [group('review_no_key', '1 PR: no key', 1), group('hold', '1 PR: you decide', 1)])],
+      sdk: null,
+      safetyStops: [{ id: 's1', scope: 'project', message: 'Merged fixes broke things.' }],
+      approvalsWaiting: 4,
+    })
+    expect(items).toHaveLength(NEEDS_YOU_MAX)
+    expect(items[0]).toMatchObject({ id: 'ci_red', count: 1, text: '1 code check fails on your main branch.', action: { label: 'See what failed', to: '/ci' } })
+  })
+
   it('ranks by impact, caps at five, and keeps the pipeline group label and count', () => {
     const items = buildNeedsYou({
       projectId: 'p1',
@@ -411,7 +427,7 @@ describe('buildNeedsYou', () => {
       sdk: { status: 'outdated', version: '1.30.0', latest: '1.33.0' },
     })
     expect(items).toHaveLength(NEEDS_YOU_MAX)
-    expect(items.map((i) => i.id)).toEqual(['site_broken', 'critical_waiting', 'pipeline_hold', 'ci_red', 'pipeline_agent_failed'])
+    expect(items.map((i) => i.id)).toEqual(['ci_red', 'site_broken', 'critical_waiting', 'pipeline_hold', 'pipeline_agent_failed'])
     const hold = items.find((i) => i.id === 'pipeline_hold')!
     expect(hold.text).toBe('45 PRs: the review says do not merge; you decide.')
     expect(hold.action.to).toBe('/pipeline?project=p1&group=hold')
@@ -492,15 +508,15 @@ describe('buildNeedsYou', () => {
 
   // Scorecard 2026-12-03: the one primary button (the console gives it to the first row) sat on
   // "host-a is offline", above 47 bugs that needed a decision and a red CI.
-  it('ranks a worker problem that holds no work up under the bugs that need you and a red CI', () => {
+  it('ranks a worker problem that holds no work up under a red CI and the bugs that need you', () => {
     const offline = { id: 'host_offline:h1', severity: 'danger' as const, title: 'host-a is offline' }
     const stuck = { id: 'run_stuck:c1', severity: 'danger' as const, title: 'a run has held an agent space for 4 h' }
     const base = { projectId: 'p1', health: [sig('ci', 'bad')], criticalWaiting: 0, pipeline: null, sdk: null, fixQueue: { needs_you: 47 } }
-    expect(buildNeedsYou({ ...base, workers: [offline] }).map((i) => i.id)).toEqual(['fixes_need_you', 'ci_red', 'worker_host_offline:h1'])
+    expect(buildNeedsYou({ ...base, workers: [offline] }).map((i) => i.id)).toEqual(['ci_red', 'fixes_need_you', 'worker_host_offline:h1'])
     // A run that holds work up still leads, and it is the worker row shown even when listed second.
     const both = buildNeedsYou({ ...base, workers: [offline, stuck] })
-    expect(both.map((i) => i.id)).toEqual(['worker_run_stuck:c1', 'fixes_need_you', 'ci_red'])
-    expect(both[0]!.text).toContain('(1 more worker problem on Workers)')
+    expect(both.map((i) => i.id)).toEqual(['ci_red', 'worker_run_stuck:c1', 'fixes_need_you'])
+    expect(both[1]!.text).toContain('(1 more worker problem on Workers)')
   })
 
   it('a worker key near its end has a row of its own beside a louder worker problem', () => {
