@@ -17,7 +17,7 @@ const need = (i: number) => ({ id: `n${i}`, count: i, words: 'bugs need you', to
 function draw(over: Partial<NeedsSummary> | null, appName: string | null = null): HTMLElement {
   const host = document.createElement('div')
   const summary = over && { needs: [], unread: false, partial: false, securityOpen: 0, ...over }
-  host.innerHTML = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(NeedsYouBox, { needs: { summary, retry: () => {} }, projectId: 'p', appName, onNavigate: () => {} })))
+  host.innerHTML = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(NeedsYouBox, { needs: { summary, way: null, retry: () => {} }, projectId: 'p', appName, onNavigate: () => {} })))
   return host
 }
 const lines = (h: HTMLElement) => [...h.querySelectorAll('li, .needs-more, .needs-line')].map((e) => e.textContent)

@@ -361,7 +361,8 @@
     font-size: var(--text-sm);
     color: var(--color-fg-secondary);
   }
-  .needs-more:hover { text-decoration: underline; }
+  .needs-more { text-decoration: underline; text-underline-offset: 2px; }
+  .needs-more:hover { color: var(--color-on-pine); }
   /* A finger needs more room than a mouse. */
   @media (pointer: coarse) {
     .needs-row, .needs-more { min-height: 2.75rem; display: flex; align-items: center; gap: 0.3125rem; }

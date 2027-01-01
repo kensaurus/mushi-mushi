@@ -83,6 +83,7 @@ const CONSOLE_PLACES = {
   'components/portfolio/AppSignalGrid.tsx': 'GET portfolio',
   'components/portfolio/portfolioView.ts': 'GET portfolio',
   'lib/appSignals.ts': 'GET portfolio',
+  'lib/bugCounts.ts': 'GET home and its view=needs, for the line on the pages of the steps',
   'components/fixes/FixesSnapshotStrip.tsx': 'the total of GET reports?status=open',
   'components/explore/ExploreDiagramCanvas.tsx': 'GET codebase/diagram/overlay',
   'components/explore/ExploreDiagramPanel.tsx': 'GET codebase/diagram/overlay',

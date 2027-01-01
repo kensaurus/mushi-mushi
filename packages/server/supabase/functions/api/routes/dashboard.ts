@@ -1450,8 +1450,9 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
     const windowDays = Math.min(90, Math.max(1, parseInt(c.req.query('window') ?? '30', 10) || 30));
 
     // Its "Open reports" are THE open bugs (open-bugs.ts), the rows each of its numbers opens.
+    interface CountQuery extends PromiseLike<{ count: number | null; error: { message: string; code?: string } | null }> { eq(column: string, value: string): CountQuery }
     const openBugs = (severity?: string) => {
-      const q = openBugsQuery<PromiseLike<{ count: number | null; error: { message: string; code?: string } | null }> & { eq: (c: string, v: string) => typeof q }>(db, [projectId], { count: true });
+      const q = openBugsQuery<CountQuery>(db, [projectId], { count: true });
       return severity ? q.eq('severity', severity) : q;
     };
     const [{ data, error }, ...counts] = await Promise.all([
