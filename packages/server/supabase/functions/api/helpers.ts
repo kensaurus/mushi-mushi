@@ -9,7 +9,7 @@ import { getStorageAdapter } from '../_shared/storage.ts';
 import { APP_VERSION_MAX, cutLabel, reportProjectFromKey, reportSubmissionSchema } from '../_shared/schemas.ts';
 import { rejectionIssues, rejectionReason, rejectionSdkPackage } from '../_shared/report-rejection.ts';
 import { normalizeReportCategory } from '../_shared/report-category.ts';
-import { insertReportRow } from '../_shared/report-insert.ts';
+import { insertReportRow, senderValueRefused } from '../_shared/report-insert.ts';
 import { checkAntiGaming } from '../_shared/anti-gaming.ts';
 import { logAntiGamingEvent } from '../_shared/telemetry.ts';
 import { awardPoints, awardPointsForEndUser } from '../_shared/reputation.ts';
@@ -303,6 +303,9 @@ function countReportRejected(projectId: string, stage: string, reason: string, s
   }
 }
 
+/** `retry`: it was not stored because of us. The same report, sent again later, can still arrive. */
+export type IngestResult = { ok: boolean; reportId?: string; error?: string; deduplicated?: boolean; retry?: true };
+
 export async function ingestReport(
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
@@ -339,7 +342,7 @@ export async function ingestReport(
      */
     userToken?: string
   },
-): Promise<{ ok: boolean; reportId?: string; error?: string; deduplicated?: boolean }> {
+): Promise<IngestResult> {
   // User-only categories ('feedback' | 'question' | 'feature') are kept in
   // userCategory and mapped onto the classifier vocabulary so the schema
   // below (classifier enum) agrees with the route-level union.
@@ -463,6 +466,8 @@ export async function ingestReport(
 
   let screenshotPath: string | null = null;
   let replayPath: string | null = null;
+  // Files stored for this report: taken back when the report itself is not stored.
+  const takeBack: Array<() => Promise<void>> = [];
 
   if (report.screenshotDataUrl) {
     const screenshotBytes = new TextEncoder().encode(report.screenshotDataUrl).length;
@@ -489,6 +494,7 @@ export async function ingestReport(
         const adapter = await getStorageAdapter(projectId);
         const result = await adapter.upload({ key, body: bytes, contentType });
         screenshotPath = result.storagePath;
+        takeBack.push(() => adapter.delete(key));
       }
     } catch (err) {
       log.error('Screenshot upload failed', { err: errorForLog(err) });
@@ -525,6 +531,7 @@ export async function ingestReport(
             contentType: 'application/json',
           });
           replayPath = result.storagePath;
+          takeBack.push(() => adapter.delete(key));
         }
       } catch (err) {
         log.error('Replay upload failed', { err: errorForLog(err) });
@@ -782,7 +789,15 @@ export async function ingestReport(
       errDetails: dbDetail((insertError as { details?: string }).details),
       errHint: dbDetail((insertError as { hint?: string }).hint),
     });
-    return { ok: false, error: 'Failed to store report' };
+    // The sender tries again with the same files, so these would stay behind each time. Only when the
+    // database itself said no: after a lost answer the report may be stored after all, picture included.
+    // Each try has its own random file name, so this never takes the file of a stored report.
+    if (/^(?!08)[0-9A-Z]{5}$/.test(errCode ?? '')) {
+      for (const remove of takeBack) {
+        await remove().catch((err: unknown) => log.warn('File of an unstored report left behind', { projectId, err: errorForLog(err) }));
+      }
+    }
+    return { ok: false, error: 'Failed to store report', ...(senderValueRefused(errCode) ? {} : { retry: true as const }) };
   }
 
   // Company funnel (mushi-self): the project's first real report = "activated".

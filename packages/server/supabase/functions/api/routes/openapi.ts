@@ -163,6 +163,8 @@ const events = (description: string, example: string): Schema => ({
   content: { 'text/event-stream': { schema: { type: 'string' }, example } },
 })
 
+const BATCH_RESULT: Schema = obj({ sent: INT, failed: INT, results: list(obj({ ok: BOOL }, { reportId: UUID, error: STR, deduplicated: BOOL, retry: YES })) })
+
 /** What any route behind an API key (or a console session) can answer. */
 const KEYED: Record<string, Schema> = {
   '401': R('Unauthorized'),
@@ -1159,6 +1161,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '402': R('QuotaExceeded'),
             '413': { description: 'PAYLOAD_TOO_LARGE: the body is over 8 MB.', content: json(S('IngestError')) },
             '429': R('RateLimited'),
+            '503': failLater('DB_ERROR or AUTH_UNAVAILABLE: nothing is wrong with the report, it could not be stored right now. Send the same one again, with the same `id`.'),
           },
         },
       },
@@ -1166,7 +1169,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         post: {
           summary: 'File up to 10 reports in one call (offline queues)',
           description:
-            'Only the first 10 entries are kept; the rest are dropped without an error. Each entry is a ReportSubmission and is checked on its own, so one bad entry does not fail the others: read `results`, which is in the order you sent them. Each entry counts against the per-minute rate limit, and a 429 or 402 refuses the whole batch.',
+            'Only the first 10 entries are kept; the rest are dropped without an error. Each entry is a ReportSubmission and is checked on its own, so one bad entry does not fail the others: read `results`, which is in the order you sent them. `retry: true` on an entry means it could not be stored right now: send that one again, with the same `id`. When no entry was stored, the answer is 400, or 503 if sending the batch again can help; `data.results` is there too. Each entry counts against the per-minute rate limit, and a 429 or 402 refuses the whole batch.',
           operationId: 'createReportBatch',
           tags: ['ingest'],
           security: [{ mushiApiKey: ['report:write'] }],
@@ -1174,14 +1177,15 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           responses: {
             '201': ok(
               'Read `results` for each entry; some may have failed.',
-              obj({ sent: INT, failed: INT, results: list(obj({ ok: BOOL }, { reportId: UUID, error: STR })) }),
+              BATCH_RESULT,
               { sent: 1, failed: 0, results: [{ ok: true, reportId: REPORT }] },
             ),
-            '400': { description: 'INVALID_JSON, or VALIDATION_ERROR: a non-empty reports array is required.', content: json(S('IngestError')) },
+            '400': { description: 'INVALID_JSON, VALIDATION_ERROR (a non-empty reports array is required), or INGEST_ERROR: every entry was refused, and `data.results` says why.', content: json(S('IngestError')) },
             ...KEYED,
             '402': R('QuotaExceeded'),
             '413': { description: 'PAYLOAD_TOO_LARGE: the body is over 32 MB.', content: json(S('IngestError')) },
             '429': R('RateLimited'),
+            '503': failLater('DB_ERROR: no entry could be stored right now, and `data.results` has one line for each. AUTH_UNAVAILABLE: the key could not be checked. Send the batch again.'),
           },
         },
       },

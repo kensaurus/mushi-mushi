@@ -103,6 +103,10 @@ With the app's public SDK key the 402 carries only `code`, `message` and
 `reason`; the plan, the counts and the reset date come only with a private
 key, or in the console.
 
+`503` with a `Retry-After` header means Mushi Mushi could not store the report
+right now. Nothing is wrong with your report: send the same one again. A `400`
+or `422` is about the report itself, so sending it again does not help.
+
 To make a retry safe, add an `id` to the body (a UUID you make once per
 report). Sending the same `id` again returns the report already stored instead
 of filing a second one. The same reporter, text and category within 60 seconds
@@ -113,6 +117,11 @@ is also merged into the first report.
 `POST /v1/reports/batch` takes `{"reports":[…]}`. It keeps the first 10 and
 drops the rest, and checks each report on its own, so one bad report does not
 fail the others.
+
+The answer is `201` when at least one report was stored. Read `data.results` for
+each of them: `retry: true` means send that one again. When none was stored, the
+answer is `400`, or `503` if sending the batch again can help. `data.results` is
+there too.
 
 ## OpenAPI spec
 

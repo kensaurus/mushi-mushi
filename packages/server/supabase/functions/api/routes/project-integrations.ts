@@ -367,6 +367,7 @@ export function registerProjectIntegrationsRoutes(app: Hono<{ Variables: Variabl
       skipAntiGaming: true,
     });
     if (!result.ok) {
+      if (result.retry) return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'The test report could not be stored right now. Try again in a moment.' } }, 503);
       return c.json({ ok: false, error: { code: 'INGEST_ERROR', message: result.error } }, 400);
     }
     if (precomputed && result.reportId) {

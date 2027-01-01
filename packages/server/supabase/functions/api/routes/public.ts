@@ -67,6 +67,7 @@ import { parseUuidParam, dbError, ownedProjectIds, callerProjectIds } from '../s
 import {
   coerceSdkConfigUpdate,
   ingestReport,
+  type IngestResult,
   invokeFixWorker,
   logReportRejected,
   normalizeSdkConfig,
@@ -153,6 +154,17 @@ function quotaExceededBody(quota: Awaited<ReturnType<typeof checkIngestQuota>>, 
     },
   };
 }
+
+/**
+ * The 503 for a report we could not store just now. SDKs in use delete a saved report on the code
+ * INGEST_ERROR or VALIDATION_ERROR and on the word "validation", whatever the status is, so none of
+ * those may appear here.
+ */
+function notStoredNow(c: { header: (name: string, value: string) => void }) {
+  c.header('Retry-After', '30');
+  return { ok: false, error: { code: 'DB_ERROR', message: SAFE_NOT_STORED } };
+}
+const SAFE_NOT_STORED = 'The report could not be stored right now. Send it again in a moment.';
 
 async function claimReportIngestBurst(
   db: ReturnType<typeof getServiceClient>,
@@ -568,6 +580,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       const ownAutomationKey = isOwnAutomationKey(c.get('apiKeyScopes') as string[] | undefined);
       const result = await ingestReport(db, projectId, body, { ipAddress, userAgent, userToken, ownAutomationKey });
       if (!result.ok) {
+        if (result.retry) return c.json(notStoredNow(c), 503);
         return c.json({ ok: false, error: { code: 'INGEST_ERROR', message: result.error } }, 400);
       }
       if (result.deduplicated) {
@@ -639,7 +652,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       );
     }
 
-    const results: Array<{ reportId?: string; ok: boolean; error?: string }> = [];
+    const results: IngestResult[] = [];
 
     const settled = await Promise.allSettled(
       batch.map((report) =>
@@ -647,17 +660,20 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       ),
     );
     for (const r of settled) {
-      results.push(
-        r.status === 'fulfilled'
-          ? r.value
-          : { ok: false, error: String((r as PromiseRejectedResult).reason) },
-      );
+      if (r.status === 'rejected') log.error('Unhandled batch report error', { projectId, err: errorForLog(r.reason) });
+      results.push(r.status === 'fulfilled' ? r.value : { ok: false, error: SAFE_NOT_STORED, retry: true });
     }
 
     const sent = results.filter((r) => r.ok).length;
     const failed = results.filter((r) => !r.ok).length;
 
-    return c.json({ ok: true, data: { sent, failed, results } }, 201);
+    const data = { sent, failed, results };
+    // Nothing was stored, so 201 would be a lie. `data` stays for callers that read `results`.
+    if (sent === 0) {
+      if (results.some((r) => r.retry)) return c.json({ ...notStoredNow(c), data }, 503);
+      return c.json({ ok: false, error: { code: 'INGEST_ERROR', message: `No report was stored. The first one: ${results[0]?.error}` }, data }, 400);
+    }
+    return c.json({ ok: true, data }, 201);
   });
 
   // ============================================================
