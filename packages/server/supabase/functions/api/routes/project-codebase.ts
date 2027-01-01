@@ -350,9 +350,19 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         400,
       );
     }
+    const { data: existingRepo } = await db
+      .from('project_repos')
+      .select('id, github_app_installation_id, reconnect_needed_at')
+      .eq('project_id', projectId)
+      .eq('repo_url', repoUrl)
+      .maybeSingle();
+
     // A client-supplied installation id is not proof the caller owns that
-    // installation (see _shared/github-install-trust.ts).
-    if (installationId !== null && !unverifiedGithubInstallsAllowed()) {
+    // installation (see _shared/github-install-trust.ts). The one this app already
+    // holds for this repository binds nothing new: the console sends it back, and
+    // refusing it left no way to switch indexing on (2027-01-01).
+    const heldInstallation = existingRepo && !existingRepo.reconnect_needed_at ? existingRepo.github_app_installation_id : null;
+    if (installationId !== null && installationId !== heldInstallation && !unverifiedGithubInstallsAllowed()) {
       return c.json(
         {
           ok: false,
@@ -457,13 +467,6 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       repo: parsed.repo,
       requested: body.default_branch,
     });
-
-    const { data: existingRepo } = await db
-      .from('project_repos')
-      .select('id, github_app_installation_id, reconnect_needed_at')
-      .eq('project_id', projectId)
-      .eq('repo_url', repoUrl)
-      .maybeSingle();
 
     const repoRow = {
       project_id: projectId,
