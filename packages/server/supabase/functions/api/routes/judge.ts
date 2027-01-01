@@ -8,6 +8,7 @@ import { graderPatch, readSubstantiveDisagreements, reviewedAfterGrade, SUBSTANT
 import { isClassifierCategory } from '../../_shared/report-category.ts';
 import { personAgreement, storedBreakdownAgreed, type CorrectedReportRow } from '../../_shared/judge-breakdown.ts';
 import { latestGradePerReport } from '../../_shared/judge-agreement.ts';
+import { reportTitle } from '../../_shared/report-display-title.ts';
 
 /** A valid ISO instant from a query value, or null (never a raw filter string). */
 function isoOrNull(raw: string | undefined): string | null {
@@ -589,8 +590,7 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
     const summaryMap = new Map<
       string,
       {
-        summary: string | null;
-        description: string | null;
+        title: string | null;
         severity: string | null;
         status: string | null;
         category: string | null;
@@ -602,13 +602,12 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
     if (reportIds.length > 0) {
       const { data: reportRows } = await db
         .from('reports')
-        .select('id, summary, description, severity, status, category, component, category_confirmed_at, category_confirmed_evidence')
+        .select('id, title, summary, description, severity, status, category, component, category_confirmed_at, category_confirmed_evidence')
         .in('id', reportIds);
       for (const r of (reportRows ?? []) as Array<Record<string, unknown>>) {
         const str = (v: unknown) => (typeof v === 'string' ? v : null);
         summaryMap.set(r.id as string, {
-          summary: str(r.summary),
-          description: str(r.description),
+          title: reportTitle({ title: str(r.title), summary: str(r.summary), description: str(r.description) }),
           severity: str(r.severity),
           status: str(r.status),
           category: str(r.category),
@@ -626,7 +625,7 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
       const now = { category: meta?.category ?? null, severity: meta?.severity ?? null, component: meta?.component ?? null };
       return {
         ...row,
-        report_summary: meta?.summary ?? meta?.description ?? null,
+        report_summary: meta?.title ?? null,
         report_severity: meta?.severity ?? null,
         report_status: meta?.status ?? null,
         // The review step (Accept grader's view / Keep diagnosis), _shared/judge-review.ts.

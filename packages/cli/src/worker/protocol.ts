@@ -462,7 +462,7 @@ export const WORKER_KEY_PATH = join(process.env['XDG_CONFIG_HOME'] || join(homed
 /** Check a worker config; two lanes on one clone are refused (their git work would collide). */
 export function validateWorkerConfig(raw: unknown): WorkerConfig {
   const fail = (m: string): never => {
-    throw new MushiCliError('E_INVALID_INPUT', `Worker config: ${m}`, 'mushi worker install --help')
+    throw new MushiCliError('E_INVALID_INPUT', `Worker config: ${m}`, 'npx mushi-mushi worker install --help')
   }
   if (!raw || typeof raw !== 'object') fail('not a JSON object')
   const c = raw as Record<string, unknown>
@@ -525,7 +525,7 @@ export function validateWorkerConfig(raw: unknown): WorkerConfig {
 }
 
 export function loadWorkerConfig(path = WORKER_CONFIG_PATH): WorkerConfig {
-  if (!existsSync(path)) throw new MushiCliError('E_FILE_NOT_FOUND', `No worker config at ${path}.`, 'mushi worker install')
+  if (!existsSync(path)) throw new MushiCliError('E_FILE_NOT_FOUND', `No worker config at ${path}.`, 'npx mushi-mushi worker install')
   let raw: unknown
   try {
     raw = JSON.parse(readFileSync(path, 'utf8'))

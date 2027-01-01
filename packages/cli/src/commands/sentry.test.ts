@@ -42,7 +42,7 @@ describe('mushi sentry import: request body', () => {
       () => okReply({ ...emptyImport, nextCursor: '0:10:0' }),
     )
     expect(run.calls[0]!.body).toEqual({ query: 'level:error', limit: 5, sinceDays: 7, sentryProject: 'web' })
-    expect(run.stdout).toContain('More issues: mushi sentry import --query "level:error" --since-days 7 --limit 5 --sentry-project web --cursor 0:10:0')
+    expect(run.stdout).toContain('More issues: npx mushi-mushi sentry import --query "level:error" --since-days 7 --limit 5 --sentry-project web --cursor 0:10:0')
   })
 })
 
@@ -60,7 +60,7 @@ describe('mushi sentry import', () => {
     expect(run.stdout).toContain('CREATED    WEB-1 → report r1')
     expect(run.stdout).toContain('New reports: 1 · linked to existing: 1 · failed: 0')
     expect(run.stdout).toContain('Indexing 3 file(s)')
-    expect(run.stdout).toContain('More issues: mushi sentry import --query "level:error" --cursor 0:5:0')
+    expect(run.stdout).toContain('More issues: npx mushi-mushi sentry import --query "level:error" --cursor 0:5:0')
     expect(run.exitCode).toBe(0)
   })
 

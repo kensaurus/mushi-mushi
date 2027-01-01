@@ -12,7 +12,7 @@ import { sureOf } from '../../lib/bugSure'
 import { bugTale } from '../../lib/bugTale'
 import { inlineMarkdown } from '../../lib/inlineMarkdown'
 import { posthogReplayLink } from '../../lib/posthogReplayLink'
-import { reportDiagnosisView } from '../../lib/reportDiagnosis'
+import { reportDiagnosisView, waitingCause } from '../../lib/reportDiagnosis'
 import { bugCause } from '../report-detail/bugCause'
 import { PosthogReplayLink } from '../report-detail/PosthogReplayLink'
 import { SentryContextPanel } from '../report-detail/SentryContextPanel'
@@ -63,7 +63,7 @@ export function BugAnswers({ read, evidenceRef, fix }: {
           signs={signs}
           cause={causeOf(report ?? about)}
           place={auditPlace(report ?? about)}
-          why={cause?.cause ?? null}
+          why={cause?.cause ?? (report ? waitingCause(report) : null)}
           failed={report ? reportDiagnosisView(report).kind === 'failed' : false}
         />
       ) : null}

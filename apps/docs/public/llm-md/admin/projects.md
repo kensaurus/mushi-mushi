@@ -44,7 +44,7 @@ Use the **New project** tab here, or [Set up](/admin/onboarding):
 
 1. Enter a name and click **Create project**.
 2. A **success panel** appears with your **Project ID** (UUID), the `report:write` key
-   that was made for you, and a prefilled `mushi init` command.
+   that was made for you, and a prefilled `npx mushi-mushi init` command.
 3. If no key was made, click **Generate API key**. SDK keys are made here or on Set up,
    **not** in Settings (Settings → AI keys is for your own provider keys).
 
@@ -117,8 +117,8 @@ the project are removed.
 2. Copy the **Project ID** and the key from the success panel. If no key was made,
    use **Generate API key** (`report:write`) and copy it immediately.
 3. In your app repo run
-   `MUSHI_API_KEY=<key> mushi connect --project-id <uuid> --endpoint <api-url> --wait`
-   (or `mushi init --project-id <uuid>`). `--project-id` and `--endpoint` are required.
+   `MUSHI_API_KEY=<key> npx mushi-mushi connect --project-id <uuid> --endpoint <api-url> --wait`
+   (or `npx mushi-mushi init --project-id <uuid>`). `--project-id` and `--endpoint` are required.
 4. Click **Send test report** to confirm reports arrive.
 
 ### Sharing with a teammate who only needs read access via AI

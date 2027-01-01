@@ -28,6 +28,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { collectDescendantActionIds } from '../_shared/inventory-story-scope.ts'
@@ -738,7 +739,7 @@ async function handler(req: Request): Promise<Response> {
         })
       }
     } catch (err) {
-      rlog.error('gate failed', { gate, err: String(err) })
+      rlog.error('gate failed', { gate, err: errorForLog(err) })
       outcomes.push({
         gate,
         status: 'error',

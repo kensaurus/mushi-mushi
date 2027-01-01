@@ -540,12 +540,12 @@ function safeRepoPath(raw: unknown): string | null {
  */
 export function dependencyFilePins(report: { source?: unknown; environment?: unknown }): PinnedFile[] {
   const env = (report.environment && typeof report.environment === 'object' ? report.environment : {}) as {
-    source?: unknown
     package?: unknown
     ecosystem?: unknown
     sources?: unknown
   }
-  if (report.source !== 'security_advisory' && env.source !== 'vuln-watch') return []
+  // Only the report's own source: the environment of a widget report is written by whoever sends it.
+  if (report.source !== 'security_advisory') return []
   const pkg = typeof env.package === 'string' && env.package.trim() ? env.package.trim() : null
   const literals = pkg ? [pkg] : []
   const npm = env.ecosystem === 'npm' || env.ecosystem == null

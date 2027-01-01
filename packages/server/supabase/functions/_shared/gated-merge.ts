@@ -77,6 +77,7 @@ import { activeAskRefusal } from './person-changes-db.ts'
 import { type ProofRefusal } from './person-proof.ts'
 import { proofRefusalBody } from './person-proof-db.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const glog = rootLog.child('gated-merge')
 
@@ -650,7 +651,7 @@ async function recordMergedHeads(db: SupabaseClient, attemptIds: string[], headS
   } catch (err) {
     // The regression watch misses this merge; the merge itself stands.
     glog.warn('merged head not recorded; the regression watch misses this merge', {
-      attemptIds, mergeSha, err: err instanceof Error ? err.message : String(err),
+      attemptIds, mergeSha, err: errorForLog(err),
     })
   }
 }
@@ -803,7 +804,7 @@ export async function gatedTrainMerge(
     } catch (err) {
       // The regression watch misses these merges; the merge itself stands.
       glog.warn('train merged heads not recorded; the regression watch misses these merges', {
-        trainPr: input.trainPr, mergeSha: result.sha, err: err instanceof Error ? err.message : String(err),
+        trainPr: input.trainPr, mergeSha: result.sha, err: errorForLog(err),
       })
     }
   }

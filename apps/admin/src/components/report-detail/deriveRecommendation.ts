@@ -2,7 +2,7 @@ import { severityLabel } from '../../lib/tokens'
 import type { DispatchState } from '../../lib/dispatchFix'
 import type { ReportDetail, ReportFixAttempt } from './types'
 import { pickPrimaryFixAttempt } from '../../lib/mergeFix'
-import { isReportClassified } from '../../lib/reportDiagnosis'
+import { isReportClassified, reportDiagnosisView } from '../../lib/reportDiagnosis'
 import { KNOWN_ISSUES_SEARCH_HREF } from '../../lib/settingsTabs'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { machineGuessReason } from '../../lib/fixOffer'
@@ -649,6 +649,16 @@ function recommendationFor(
       description:
         'Press Retry triage in the Progress line, or pick a status and severity by hand.',
       tone: 'urgent',
+    }
+  }
+
+  const view = reportDiagnosisView(report)
+  if (view.kind === 'waiting') {
+    return {
+      title: 'Not diagnosed yet: limit reached',
+      description: view.message,
+      tone: 'info',
+      actions: [{ label: 'Open Billing', to: '/billing', tone: 'primary' }],
     }
   }
 

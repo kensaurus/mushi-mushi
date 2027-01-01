@@ -25,8 +25,6 @@ people never tell you at all.
   the likely cause.
 - It writes the **fix instructions** for you: the exact words to paste back
   into Lovable or Bolt.
-- If you want, [check your live site free](/check), with no sign-up, to catch
-  problems nobody has reported yet.
 
 ## What you do
 

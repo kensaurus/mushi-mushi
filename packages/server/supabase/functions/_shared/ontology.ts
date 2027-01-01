@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const ontologyLog = log.child('ontology')
 
@@ -52,7 +53,7 @@ export async function applyTags(
     .eq('id', reportId)
 
   if (updateError) {
-    ontologyLog.warn('Failed to write ontology tags to report', { reportId, error: updateError.message })
+    ontologyLog.warn('Failed to write ontology tags to report', { reportId, error: errorForLog(updateError) })
   }
 
   // Supabase's PostgrestFilterBuilder is "thenable" but does NOT have a `.catch`
@@ -75,8 +76,8 @@ export async function applyTags(
       ontologyLog.warn('Failed to auto-create ontology tag', {
         tag,
         projectId,
-        rpcError: rpcError.message,
-        insertError: insertError.message,
+        rpcError: errorForLog(rpcError),
+        insertError: errorForLog(insertError),
       })
     }
   }

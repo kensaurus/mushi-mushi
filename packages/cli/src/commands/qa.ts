@@ -18,8 +18,8 @@ qa
   .option('-n, --limit <n>', 'Max stories to return (not applied server-side; all stories returned)', '20')
   .action(async (opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
-    if (!config.projectId) { printErrLine('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
+    if (!config.projectId) { printErrLine('No projectId. Run `npx mushi-mushi config projectId <uuid>`'); process.exit(2) }
     const result = await apiCall<{ coverage: QaStoryRow[] }>(
       `/v1/admin/projects/${config.projectId}/qa-coverage`,
       config,
@@ -41,7 +41,7 @@ qa
       const sid = s.story_id ?? s.id ?? '—'
       printLine(`  ${statusIcon}  ${oneLine(s.name, 50).padEnd(52)}  ${sid}${enabled}`)
     }
-    printLine(`\n   Use 'mushi qa runs <storyId>' to see recent runs for a story.`)
+    printLine(`\n   Use 'npx mushi-mushi qa runs <storyId>' to see recent runs for a story.`)
     printLine()
   })
 
@@ -52,8 +52,8 @@ qa
   .option('-n, --limit <n>', 'Max runs to return', '10')
   .action(async (storyId: string, opts: { json?: boolean; limit?: string }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
-    if (!config.projectId) { printErrLine('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
+    if (!config.projectId) { printErrLine('No projectId. Run `npx mushi-mushi config projectId <uuid>`'); process.exit(2) }
     const limit = parseInt(opts.limit ?? '10', 10)
     const result = await apiCall<{ runs: QaRunRow[] }>(
       `/v1/admin/projects/${config.projectId}/qa-stories/${storyId}/runs?limit=${limit}`,
@@ -63,7 +63,7 @@ qa
     if (opts.json) { console.log(JSON.stringify(result.data, null, 2)); return }
     const runs = result.data?.runs ?? []
     if (runs.length === 0) {
-      printLine('No runs yet for this story. Trigger one with `mushi qa run <storyId>`.')
+      printLine('No runs yet for this story. Trigger one with `npx mushi-mushi qa run <storyId>`.')
       return
     }
     printLine(`\nRecent runs for story ${storyId.slice(0, 8)}…:\n`)
@@ -83,18 +83,18 @@ qa
     }
     const consoleUrl = config.consoleUrl ?? resolveConsoleUrlSync()
     printLine(`\n   Open in console: ${consoleUrl}/qa-coverage?story=${storyId}`)
-    printLine(`   Tip: run 'mushi config consoleUrl <url>' to override (e.g. http://localhost:6464 for local dev)`)
+    printLine(`   Tip: run 'npx mushi-mushi config consoleUrl <url>' to override (e.g. http://localhost:6464 for local dev)`)
     printLine()
   })
 
 qa
   .command('run <storyId>')
-  .description('Manually trigger a QA story run (fire-and-forget; check results with `mushi qa runs <id>`)')
+  .description('Manually trigger a QA story run (fire-and-forget; check results with `npx mushi-mushi qa runs <id>`)')
   .option('--json', 'Machine-readable output')
   .action(async (storyId: string, opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
-    if (!config.projectId) { printErrLine('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
+    if (!config.projectId) { printErrLine('No projectId. Run `npx mushi-mushi config projectId <uuid>`'); process.exit(2) }
     const result = await apiCall<{ run_id: string; queued: boolean }>(
       `/v1/admin/projects/${config.projectId}/qa-stories/${storyId}/run`,
       config,
@@ -105,7 +105,7 @@ qa
     const runId = result.data?.run_id
     if (runId) {
       printLine(`RUN  Triggered: ${runId.slice(0, 8)}…`)
-      printLine(`     Check results: mushi qa runs ${storyId}`)
+      printLine(`     Check results: npx mushi-mushi qa runs ${storyId}`)
     } else {
       printErrLine('FAIL Trigger failed: no run_id in response', JSON.stringify(result.data))
       process.exit(1)

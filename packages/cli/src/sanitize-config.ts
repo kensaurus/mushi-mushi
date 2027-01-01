@@ -14,7 +14,7 @@ export function sanitizeApiKey(raw: string): string {
   const key = raw.replace(/[\r\n\0]/g, '')
   if (!API_KEY_RE.test(key)) {
     throw new Error(
-      'Invalid API key in config — run `mushi login --api-key <key>` to refresh credentials.',
+      'Invalid API key in config — run `npx mushi-mushi login --api-key <key>` to refresh credentials.',
     )
   }
   return key

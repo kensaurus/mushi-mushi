@@ -62,7 +62,7 @@ function renderBudgets(view: BudgetsView): string[] {
   if (view.autofixEnabled && view.limits.autofix_max_spend_usd === null && view.limits.autofix_max_dispatches_per_day === null) {
     lines.push('  Auto-fix is on with no cap. Set one in the console: Settings → General → Spend limits.')
   }
-  lines.push('Change the plan cap: mushi billing cap <usd>. Change the other limits: console Settings → General → Spend limits.')
+  lines.push('Change the plan cap: npx mushi-mushi billing cap <usd>. Change the other limits: console Settings → General → Spend limits.')
   return lines
 }
 
@@ -107,7 +107,7 @@ export function registerBudgetsCommands(program: Command): void {
     .option('--project-id <id>', 'Project ID (defaults to the configured project)')
     .action(async (state: string, opts: { projectId?: string }) => {
       if (state !== 'on' && state !== 'off') {
-        throw new MushiCliError('E_INVALID_INPUT', 'Pass on or off.', 'e.g. mushi budgets autofix off')
+        throw new MushiCliError('E_INVALID_INPUT', 'Pass on or off.', 'e.g. npx mushi-mushi budgets autofix off')
       }
       const config = requireConfig()
       const projectId = resolveProjectId(opts.projectId, config.projectId)

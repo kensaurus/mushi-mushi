@@ -29,6 +29,7 @@ import { platformLangfuseHost } from './langfuse-host.ts'
 import { checkFailed } from './no-answer.ts'
 import { cleanText } from './clean-text.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 // Deno global — declared only where consumed (edge functions).
 declare const Deno: { env: { get(name: string): string | undefined } }
@@ -191,7 +192,7 @@ const OWN_ADDRESS: readonly string[] = ['langfuse', 'jira', 'reward_webhook']
 
 /** What the card and its history say when a check threw. The error holds the whole address, so only the log gets it, cleaned. */
 function whyNoResult(kind: IntegrationKind, err: unknown, httpStatus: number, service = SERVICE[kind] ?? 'The service'): string {
-  log.warn('connection check failed', { kind, httpStatus, err: String(err) })
+  log.warn('connection check failed', { kind, httpStatus, err: errorForLog(err) })
   return blockedAddressText(err) ?? checkFailed(service, err, httpStatus, { address: OWN_ADDRESS.includes(kind) })
 }
 

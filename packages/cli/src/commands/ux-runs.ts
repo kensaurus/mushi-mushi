@@ -53,7 +53,7 @@ function requireRunId(runId: string): string {
 export function registerUxRunsCommands(program: Command): void {
   const runs = program
     .command('ux-runs')
-    .description('UX runs synced from `mushi ux run --sync`: which screens were improved, rolled back or moved')
+    .description('UX runs synced from `npx mushi-mushi ux run --sync`: which screens were improved, rolled back or moved')
 
   runs
     .command('list')
@@ -68,7 +68,7 @@ export function registerUxRunsCommands(program: Command): void {
         return
       }
       if (result.data.runs.length === 0) {
-        printLine('No UX runs yet. Start one with: mushi ux run --dev "pnpm dev --port {port}" --sync')
+        printLine('No UX runs yet. Start one with: npx mushi-mushi ux run --dev "pnpm dev --port {port}" --sync')
         return
       }
       for (const r of result.data.runs) {
@@ -110,7 +110,7 @@ export function registerUxRunsCommands(program: Command): void {
     .description('File one screen of a run as a bug (source ux_loop; no AI call)')
     .option('--json', 'Machine-readable JSON output')
     .action(async (runId: string, screen: string, opts: { json?: boolean }) => {
-      if (!KEY_RE.test(screen)) throw new MushiCliError('E_INVALID_INPUT', `"${screen}" is not a screen key (see \`mushi ux-runs show ${runId}\` --json).`)
+      if (!KEY_RE.test(screen)) throw new MushiCliError('E_INVALID_INPUT', `"${screen}" is not a screen key (see \`npx mushi-mushi ux-runs show ${runId}\` --json).`)
       const { config, pid } = projectId()
       const result = await apiCall<{ report_id: string; reused: boolean }>(
         `/v1/admin/projects/${pid}/ux-runs/${requireRunId(runId)}/surfaces/${screen}/report`,

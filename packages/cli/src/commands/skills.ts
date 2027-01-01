@@ -27,7 +27,7 @@ skills
   .option('--json', 'Machine-readable output')
   .action(async (opts: { category?: string; search?: string; page: string; limit: string; json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
     const qs = new URLSearchParams()
     if (opts.category) qs.set('category', opts.category)
     if (opts.search) qs.set('q', opts.search)
@@ -43,7 +43,7 @@ skills
       console.log(JSON.stringify({ skills: rows, count: rows.length }, null, 2))
       return
     }
-    if (rows.length === 0) { printLine('No skills in catalog. Add a source with `mushi skills sync`.'); return }
+    if (rows.length === 0) { printLine('No skills in catalog. Add a source with `npx mushi-mushi skills sync`.'); return }
     printLine(`\nSkill catalog (${rows.length} skills):\n`)
     let lastCat = ''
     for (const s of rows) {
@@ -59,7 +59,7 @@ skills
   .description('Show full details and chain for a skill')
   .action(async (slug: string) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
     const result = await apiCall<SkillRow & { body_md: string }>(`/v1/admin/skills/${slug}`, config)
     if (!result.ok) { printErrLine('Skill not found:', slug); process.exit(1) }
     const s = result.data!
@@ -75,8 +75,8 @@ skills
   .option('--source-id <id>', 'Sync only a specific source ID')
   .action(async (opts: { sourceId?: string }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
-    if (!config.projectId) { printErrLine('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
+    if (!config.projectId) { printErrLine('No projectId. Run `npx mushi-mushi config projectId <uuid>`'); process.exit(2) }
     let ids: string[]
     if (opts.sourceId) {
       ids = [opts.sourceId]
@@ -98,7 +98,7 @@ skills
         `/v1/admin/skills/sources/${id}/sync`, config, { method: 'POST' },
       )
       if (!result.ok) { printErrLine('  Sync failed:', result.error) }
-      else if (result.data?.status === 'running') printLine('  Still running in the background; `mushi skills list` shows the result in a few minutes.')
+      else if (result.data?.status === 'running') printLine('  Still running in the background; `npx mushi-mushi skills list` shows the result in a few minutes.')
       else {
         const { synced = 0, skipped = 0, errors = 0, kept_out: keptOut = 0 } = result.data ?? {}
         // The server counts a kept-out skill in `errors` too, for CLIs that don't know `kept_out`.
@@ -116,7 +116,7 @@ const consoleCmd = program.command('console').description('Live developer consol
 
 consoleCmd
   .command('watch <reportId>')
-  .description('Watch unified report timeline (alias for mushi reports thread --watch)')
+  .description('Watch unified report timeline (alias for npx mushi-mushi reports thread --watch)')
   .option('--json', 'NDJSON output for non-TTY')
   .action(async (reportId: string, opts: { json?: boolean }) => {
     const config = requireConfig()
@@ -164,8 +164,8 @@ pipeline
   .option('--json', 'Machine-readable output')
   .action(async (reportId: string, opts: { skill: string; mode: string; json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
-    if (!config.projectId) { printErrLine('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
+    if (!config.projectId) { printErrLine('No projectId. Run `npx mushi-mushi config projectId <uuid>`'); process.exit(2) }
     const result = await apiCall<PipelineRunRow>(
       `/v1/admin/skills/pipelines`,
       config,
@@ -189,8 +189,8 @@ pipeline
     printLine(`  Chain:   ${chain.length > 0 ? chain.join(' → ') : '(root only)'}`)
     printLine(`  Mode:    ${opts.mode}`)
     if (opts.mode === 'handoff') {
-      printLine(`\n  Get context packet:  mushi pipeline watch ${runId.slice(0, 8)}`)
-      printLine(`  Check in step 0:     mushi pipeline checkin ${runId.slice(0, 8)} --step 0 --status passed`)
+      printLine(`\n  Get context packet:  npx mushi-mushi pipeline watch ${runId.slice(0, 8)}`)
+      printLine(`  Check in step 0:     npx mushi-mushi pipeline checkin ${runId.slice(0, 8)} --step 0 --status passed`)
     }
     printLine()
   })
@@ -201,7 +201,7 @@ pipeline
   .option('--json', 'Machine-readable output')
   .action(async (runIdOrPrefix: string, opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
     // Resolve full ID from prefix if needed
     let runId = runIdOrPrefix
     if (runIdOrPrefix.length < 36) {
@@ -249,7 +249,7 @@ pipeline
     opts: { step: number; status: string; notes?: string; prUrl?: string },
   ) => {
     const config = loadConfig()
-    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `npx mushi-mushi login` first'); process.exit(2) }
     let runId = runIdOrPrefix
     if (runIdOrPrefix.length < 36) {
       const list = await apiCall<PipelineRunRow[]>(
@@ -270,7 +270,7 @@ pipeline
     )
     if (!result.ok) { printErrLine('Failed:', result.error); process.exit(1) }
     printLine(`  Step ${opts.step} → ${opts.status}. Console live flow updated.`)
-    printLine(`  Next: mushi pipeline watch ${runId.slice(0, 8)}`)
+    printLine(`  Next: npx mushi-mushi pipeline watch ${runId.slice(0, 8)}`)
     printLine()
   })
 }

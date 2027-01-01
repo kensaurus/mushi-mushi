@@ -148,8 +148,9 @@ If nothing arrives:
   [Capacitor → React Native migration guide](/migrations/capacitor-to-react-native)
   covers porting an existing Capacitor app.
 
-Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+With the code above, Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
 `analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+The setup command `npx mushi-mushi` asks you first. With `--yes` it asks nothing and leaves visits off.
 
 ## If people sign in to your app
 

@@ -67,6 +67,7 @@ import { parseUuidParam, dbError, ownedProjectIds, callerProjectIds } from '../s
 import {
   coerceSdkConfigUpdate,
   ingestReport,
+  type IngestResult,
   invokeFixWorker,
   logReportRejected,
   normalizeSdkConfig,
@@ -154,6 +155,17 @@ function quotaExceededBody(quota: Awaited<ReturnType<typeof checkIngestQuota>>, 
   };
 }
 
+/**
+ * The 503 for a report we could not store just now. SDKs in use delete a saved report on the code
+ * INGEST_ERROR or VALIDATION_ERROR and on the word "validation", whatever the status is, so none of
+ * those may appear here.
+ */
+function notStoredNow(c: { header: (name: string, value: string) => void }) {
+  c.header('Retry-After', '30');
+  return { ok: false, error: { code: 'DB_ERROR', message: SAFE_NOT_STORED } };
+}
+const SAFE_NOT_STORED = 'The report could not be stored right now. Send it again in a moment.';
+
 async function claimReportIngestBurst(
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
@@ -234,7 +246,8 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   // Lifecycle email unsubscribe — GET|POST /v1/public/email/unsubscribe?t=
   //
   // `t` = `<user_id>.<hmac>` signed by the lifecycle-emails cron with
-  // LIFECYCLE_UNSUB_SECRET (_shared/lifecycle-unsubscribe.ts). GET serves
+  // LIFECYCLE_UNSUB_SECRET (_shared/lifecycle-unsubscribe.ts). The "a bug needs
+  // you" emails (_shared/needs-you-mail-run.ts) carry the same link. GET serves
   // the link in the email footer and only CONFIRMS: it renders a one-button
   // form and writes nothing, because mail scanners and link previewers fetch
   // header and body URLs automatically (RFC 8058 §1), and a write on GET
@@ -250,7 +263,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     c.html(
       unsubscribePage(
         'This unsubscribe link is not valid',
-        'It may have been cut off by your mail client. You can also turn setup emails off in the Mushi Mushi console under Settings.',
+        'It may have been cut off by your mail client. You can also turn these emails off in the Mushi Mushi console under Settings.',
       ),
       400,
     );
@@ -262,8 +275,8 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const action = `?t=${encodeURIComponent(token)}`;
     return c.html(
       unsubscribePage(
-        'Unsubscribe from setup emails?',
-        'Mushi Mushi will stop sending setup tips. Account notices you asked for (usage alerts, team invites) still arrive.',
+        'Stop these emails?',
+        'Mushi Mushi will stop sending setup tips and emails about bugs that need you. Account notices you asked for (usage alerts, team invites) still arrive.',
         `<form method="post" action="${action}"><button type="submit" style="font:inherit;padding:8px 16px;border-radius:6px;border:1px solid #18181b;background:#18181b;color:#fff;cursor:pointer">Unsubscribe</button></form>`,
       ),
     );
@@ -283,7 +296,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     return c.html(
       unsubscribePage(
         "You're unsubscribed",
-        'No more setup emails from Mushi Mushi. Account notices you asked for (usage alerts, team invites) still arrive.',
+        'No more setup tips and no more emails about bugs that need you. Account notices you asked for (usage alerts, team invites) still arrive.',
       ),
     );
   };
@@ -568,6 +581,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       const ownAutomationKey = isOwnAutomationKey(c.get('apiKeyScopes') as string[] | undefined);
       const result = await ingestReport(db, projectId, body, { ipAddress, userAgent, userToken, ownAutomationKey });
       if (!result.ok) {
+        if (result.retry) return c.json(notStoredNow(c), 503);
         return c.json({ ok: false, error: { code: 'INGEST_ERROR', message: result.error } }, 400);
       }
       if (result.deduplicated) {
@@ -639,7 +653,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       );
     }
 
-    const results: Array<{ reportId?: string; ok: boolean; error?: string }> = [];
+    const results: IngestResult[] = [];
 
     const settled = await Promise.allSettled(
       batch.map((report) =>
@@ -647,17 +661,20 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       ),
     );
     for (const r of settled) {
-      results.push(
-        r.status === 'fulfilled'
-          ? r.value
-          : { ok: false, error: String((r as PromiseRejectedResult).reason) },
-      );
+      if (r.status === 'rejected') log.error('Unhandled batch report error', { projectId, err: errorForLog(r.reason) });
+      results.push(r.status === 'fulfilled' ? r.value : { ok: false, error: SAFE_NOT_STORED, retry: true });
     }
 
     const sent = results.filter((r) => r.ok).length;
     const failed = results.filter((r) => !r.ok).length;
 
-    return c.json({ ok: true, data: { sent, failed, results } }, 201);
+    const data = { sent, failed, results };
+    // Nothing was stored, so 201 would be a lie. `data` stays for callers that read `results`.
+    if (sent === 0) {
+      if (results.some((r) => r.retry)) return c.json({ ...notStoredNow(c), data }, 503);
+      return c.json({ ok: false, error: { code: 'INGEST_ERROR', message: `No report was stored. The first one: ${results[0]?.error}` }, data }, 400);
+    }
+    return c.json({ ok: true, data }, 201);
   });
 
   // ============================================================

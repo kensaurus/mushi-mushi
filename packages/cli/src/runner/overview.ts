@@ -135,7 +135,7 @@ export function renderOverview(data: CiOverview, now = new Date()): string[] {
   lines.push('')
   lines.push('Machines')
   if (hosts.length === 0) {
-    lines.push('  No machine has sent a heartbeat. Run `mushi runner heartbeat --once` on a runner machine to add one.')
+    lines.push('  No machine has sent a heartbeat. Run `npx mushi-mushi runner heartbeat --once` on a runner machine to add one.')
   }
   for (const h of hosts) {
     const name = oneLine(str(h, 'hostname') ?? '(unnamed)', 40)

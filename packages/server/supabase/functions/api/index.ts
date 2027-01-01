@@ -1079,8 +1079,8 @@ forwardToApiLoop(['/v1/admin/bug-trail/dismissals', '/v1/admin/bug-trail/signals
 // finding-explain.ts (one gate finding, explained): api-repo since 2026-12-25 (api's upload budget).
 forwardToApiRepo(['/v1/admin/findings/:findingId']);
 registerGateFindingDismissRoutes(app);
-// portfolio-funnel.ts: served by api-ext, beside events-admin.ts (api upload budget, release 15).
-forwardToApiExt(['/v1/admin/orgs/:orgId/funnel']);
+// portfolio-funnel.ts: api-work since 2027-01-01 (api-ext's upload budget).
+forwardToApiWork(['/v1/admin/orgs/:orgId/funnel']);
 // spend-ledger.ts (the org's bill imports): api-repo since 2026-12-22 (api-ext's upload budget); a few calls a day.
 forwardToApiRepo(['/v1/admin/orgs/:orgId/spend', '/v1/admin/orgs/:orgId/spend/imports', '/v1/admin/orgs/:orgId/spend/imports/:importId']);
 // break-even.ts (ADR 0098, each app's paying-customer target): served by api-loop (api size budget, 2026-12-02).

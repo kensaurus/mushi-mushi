@@ -1,5 +1,6 @@
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -77,7 +78,7 @@ const handler = withSentry('soc2-evidence', async (req: Request) => {
           soc2Log.warn('Failed to insert evidence row', {
             project_id: project.id,
             control: result.control,
-            error: insertError.message,
+            error: errorForLog(insertError),
           })
           continue
         }
@@ -99,7 +100,7 @@ const handler = withSentry('soc2-evidence', async (req: Request) => {
       headers: { 'Content-Type': 'application/json' },
     })
   } catch (err) {
-    soc2Log.error('SOC 2 evidence run failed', { error: (err as Error).message })
+    soc2Log.error('SOC 2 evidence run failed', { error: errorForLog(err) })
     await cronRun.fail((err as Error).message)
     return new Response(JSON.stringify({ ok: false, error: (err as Error).message }), {
       status: 500,

@@ -43,7 +43,7 @@ import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveSenderAddress, sendTransactionalEmail } from '../_shared/email.ts'
 import { instanceMode } from '../_shared/instance-mode.ts'
-import { signUnsubscribeToken, unsubscribeSecret } from '../_shared/lifecycle-unsubscribe.ts'
+import { apiPublicUrl, signUnsubscribeToken, unsubscribeSecret } from '../_shared/lifecycle-unsubscribe.ts'
 import { ownSupportEmail } from '../_shared/support.ts'
 import {
   buildLifecycleEmail,
@@ -95,13 +95,6 @@ function adminUrl(): string {
     Deno.env.get('SITE_URL') ??
     'https://mushi.kensaur.us'
   return base.replace(/\/+$/, '')
-}
-
-function apiPublicUrl(): string {
-  const explicit = Deno.env.get('MUSHI_API_PUBLIC_URL')
-  if (explicit) return explicit.replace(/\/+$/, '')
-  const supabase = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '')
-  return `${supabase}/functions/v1/api`
 }
 
 async function lifecycleEmailsEnabled(db: Db): Promise<boolean> {

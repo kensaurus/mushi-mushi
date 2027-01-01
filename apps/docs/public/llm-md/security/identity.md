@@ -29,7 +29,7 @@ API keys are not sessions, so the rule does not apply to them. Only owners and a
 
 ## Single sign-on on verified domains
 
-A SAML provider routes sign-in only for email domains your team has proved it owns. See [Single sign-on](/admin/sso) for the steps. In short:
+Single sign-on is on request, on the Enterprise plan. A SAML provider routes sign-in only for email domains your team has proved it owns. See [Single sign-on](/admin/sso) for the steps. In short:
 
 1. Add the domain. Mushi Mushi shows a TXT record: name `_mushi-verification.<your domain>`, value `mushi-domain-verification=<token>`.
 2. Add the record to your DNS and press **Check**.

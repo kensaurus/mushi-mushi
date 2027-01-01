@@ -19,6 +19,7 @@ import {
 } from './device-auth.js'
 import { printAuthApproved, printAuthBanner, printAuthFailed } from './auth-ui.js'
 import { CLI_KEY_SCOPES, FULL_CLI_KEY_SCOPES } from './key-scopes.js'
+import { isUnreachable } from './errors.js'
 import { envKeyOverrideLines } from './env-key-override.js'
 import { printErrLine, printErrText, printLine } from './print.js'
 
@@ -38,9 +39,9 @@ export type RunLoginOptions = {
 export function getPostLoginBannerMessage(opts: RunLoginOptions): string | null {
   if (opts.suppressPostLoginBanner) return null
   if (opts.upgradeScope) {
-    return "  Key upgraded! Re-run 'mushi setup' to update your IDE's MCP config, then restart the IDE."
+    return "  Key upgraded! Re-run 'npx mushi-mushi setup' to update your IDE's MCP config, then restart the IDE."
   }
-  return "  Run 'mushi init' to set up the SDK in this project."
+  return "  Run 'npx mushi-mushi init' to set up the SDK in this project."
 }
 
 function printPostLoginBanner(opts: RunLoginOptions): void {
@@ -254,7 +255,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
     printLine(`  ✓ Endpoint: ${endpoint}`)
     printLine('')
     if (!opts.suppressPostLoginBanner) {
-      printLine("  Run 'mushi whoami' to verify · 'mushi init' to set up the SDK")
+      printLine("  Run 'npx mushi-mushi whoami' to verify · 'npx mushi-mushi init' to set up the SDK")
     }
     return
   }
@@ -278,8 +279,12 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
   try {
     deviceData = await startDeviceAuth(endpoint, ensureClientId(), projectId)
   } catch (err) {
+    if (isUnreachable(err)) {
+      printErrText(`\nerror: ${err.message}\n`)
+      process.exit(1)
+    }
     printErrText(`\nerror: Could not start login session: ${err instanceof Error ? err.message : String(err)}\n`)
-    printErrText(`  Fallback: mushi login --api-key <key> --project-id <uuid>\n`)
+    printErrText(`  Fallback: npx mushi-mushi login --api-key <key> --project-id <uuid>\n`)
     process.exit(1)
   }
 
@@ -358,7 +363,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
         printErrText(
           `\nerror: This folder is not an app (no package.json or .git), so no project was picked or created.\n` +
             `  Run it again from your app's folder, or name the project:\n` +
-            projectsList.map((p) => `    mushi login --project-id ${p.id}   # ${p.name}\n`).join(''),
+            projectsList.map((p) => `    npx mushi-mushi login --project-id ${p.id}   # ${p.name}\n`).join(''),
         )
         process.exit(2)
       }
@@ -415,7 +420,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
     if (mintStatus === 403 && !/approved as/i.test(mintError)) {
       printErrText('    The account that approved in the browser is not an owner or admin of this app. Ask an owner to make it an admin on Team, or approve with an owner or admin account.\n')
     }
-    printErrText(`    Then run again: mushi login${opts.upgradeScope ? ' --upgrade-scope' : ''}${chosenProjectId ? ` --project-id ${chosenProjectId}` : ''}\n`)
+    printErrText(`    Then run again: npx mushi-mushi login${opts.upgradeScope ? ' --upgrade-scope' : ''}${chosenProjectId ? ` --project-id ${chosenProjectId}` : ''}\n`)
     printErrText('    Your saved login was not changed.\n\n')
     process.exit(1)
   }
@@ -448,7 +453,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
       printLine(`  ✓ CLI key saved (${apiKey.slice(0, 12)}…)`)
       for (const line of envKeyOverrideLines(process.env, apiKey)) printLine(`  ${line}`)
       printLine(`    Scopes: report:write · mcp:read — SDK ingest + MCP read tools.`)
-      printLine(`    Admin writes (mushi work, fix merge, billing cap, pipeline start) need: mushi login --upgrade-scope${chosenProjectId ? ` --project-id ${chosenProjectId}` : ''}`)
+      printLine(`    Admin writes (work, fix merge, billing cap, pipeline start) need: npx mushi-mushi login --upgrade-scope${chosenProjectId ? ` --project-id ${chosenProjectId}` : ''}`)
     }
   } else {
     printLine(`  ℹ  Get an SDK key at: ${apiKeyHint(consoleBase)}`)

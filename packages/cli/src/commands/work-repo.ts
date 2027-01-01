@@ -66,7 +66,7 @@ export function wrongRepoMessage(o: {
       `Wrong repo: your Mushi key belongs to ${project}, which is linked to ${o.repoUrls.join(', ')}, ` +
       `but ${o.repoDir} has origin ${origin}. mushi work would apply that project's reports to this repo, so it stopped before claiming anything.`,
     hint:
-      'In this repo, run `mushi login --upgrade-scope --project-id <the project for this repo>`, ' +
+      'In this repo, run `npx mushi-mushi login --upgrade-scope --project-id <the project for this repo>`, ' +
       'or pass --repo-dir with a clone of the linked repo. For a monorepo or a fork, pass --any-repo to skip this check.',
   }
 }

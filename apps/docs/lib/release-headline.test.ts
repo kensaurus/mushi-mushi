@@ -47,8 +47,9 @@ describe('bannerRelease', () => {
     expect(b?.headline).not.toContain('Unreleased')
   })
 
-  it('takes the headline from the newest shipped release that has one', () => {
-    expect(bannerRelease([next, r132, r131])?.headline).toBe('Close reasons · Local dev filter')
+  it('never puts the news of an older release behind the newest version', () => {
+    expect(bannerRelease([next, r132, r131])?.headline).toBe('See what shipped.')
+    expect(bannerRelease([next, r131])).toMatchObject({ majorMinor: '1.31', headline: 'Close reasons · Local dev filter' })
   })
 
   it('renders nothing when no release has shipped', () => {

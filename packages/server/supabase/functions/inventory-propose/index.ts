@@ -55,6 +55,7 @@ import { stringify as yamlStringify } from 'npm:yaml@2'
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -555,7 +556,7 @@ async function handler(req: Request): Promise<Response> {
         { status: 402, headers: { 'Content-Type': 'application/json' } },
       )
     }
-    rlog.error('propose failed', { project_id: body.project_id, err: String(err) })
+    rlog.error('propose failed', { project_id: body.project_id, err: errorForLog(err) })
     return safeErrorResponse({ code: 'PROPOSE_FAILED', status: 500 })
   }
 }

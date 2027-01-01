@@ -20,7 +20,7 @@
  * removed (deterministicReleaseBody). That also spends no LLM call on it.
  */
 
-import { cleanText } from '../_shared/clean-text.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { openAiProvider } from '../_shared/openai-compat.ts'
 import { generateText } from 'npm:ai@4'
 import { deterministicReleaseBody } from '../_shared/release-body.ts'
@@ -204,7 +204,7 @@ export async function handleReleaseBuilder(req: Request, deps: ReleaseBuilderDep
     const { error: markErr } = await Promise.resolve(
       db.from('releases').update({ ai_generated: true, ai_model: aiModel }).eq('id', releaseId),
     ).catch((e: unknown) => ({ error: { message: String(e) } }))
-    if (markErr) console.warn('release-builder: ai mark not stored', { releaseId, error: cleanText(markErr.message) })
+    if (markErr) console.warn('release-builder: ai mark not stored', { releaseId, error: errorForLog(markErr) })
     else marked = { ai_generated: true, ai_model: aiModel }
   }
 

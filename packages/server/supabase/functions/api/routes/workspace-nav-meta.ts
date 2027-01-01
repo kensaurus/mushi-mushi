@@ -626,6 +626,7 @@ export function registerWorkspaceNavMetaRoutes(
         'total',
         'hasInventory',
         'lastGateRunAt',
+        'draftProposals',
         'topPriority',
       ]),
       health: pick(byPath['/v1/admin/health/stats'], [

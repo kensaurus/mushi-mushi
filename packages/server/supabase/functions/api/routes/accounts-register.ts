@@ -26,6 +26,7 @@ import { z } from 'npm:zod@3'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { scanForSecrets } from '../../_shared/secret-scan.ts'
 import {
   ACCOUNT_PROVIDERS,
@@ -94,9 +95,9 @@ async function isOrgAdmin(db: Db, orgId: string, userId: string): Promise<boolea
 async function audit(db: Db, orgId: string, actorId: string, action: string, resourceId: string, metadata: Record<string, unknown>) {
   try {
     const { error } = await db.from('org_audit_events').insert({ organization_id: orgId, actor_id: actorId, action, resource_type: 'portfolio_account', resource_id: resourceId, metadata })
-    if (error) alog.error('audit event not stored', { orgId, action, resourceId, err: error.message })
+    if (error) alog.error('audit event not stored', { orgId, action, resourceId, err: errorForLog(error) })
   } catch (err) {
-    alog.error('audit event not stored', { orgId, action, resourceId, err: (err as Error)?.message })
+    alog.error('audit event not stored', { orgId, action, resourceId, err: errorForLog(err) })
   }
 }
 
@@ -129,7 +130,7 @@ export function registerAccountsRegisterRoutes(app: Hono<{ Variables: Variables 
       const canEdit = await isOrgAdmin(db, access.orgId, c.get('userId') as string)
       return c.json({ ok: true, data: { organizationId: access.orgId, canEdit, ...register } })
     } catch (err) {
-      alog.error('register read failed', { orgId: access.orgId, err: (err as Error)?.message })
+      alog.error('register read failed', { orgId: access.orgId, err: errorForLog(err) })
       return jsonError(c, 'REGISTER_FAILED', 'The accounts register could not be read. Try again in a minute.', 500)
     }
   })
@@ -150,7 +151,7 @@ export function registerAccountsRegisterRoutes(app: Hono<{ Variables: Variables 
         },
       })
     } catch (err) {
-      alog.error('register export failed', { orgId: access.orgId, err: (err as Error)?.message })
+      alog.error('register export failed', { orgId: access.orgId, err: errorForLog(err) })
       return jsonError(c, 'REGISTER_FAILED', 'The accounts register could not be exported. Try again in a minute.', 500)
     }
   })

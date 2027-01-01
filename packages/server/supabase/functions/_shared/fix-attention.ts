@@ -13,6 +13,7 @@
 
 import { isGithubBot, type GithubActor } from './fix-decisions.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('fix-attention')
 
@@ -145,12 +146,12 @@ export async function recordAttention(db: unknown, rows: readonly AttentionRow[]
       .from('fix_attention_events')
       .upsert([...rows], { onConflict: 'fix_attempt_id,source,external_id', ignoreDuplicates: true })
     if (error) {
-      log.warn('review attention not recorded', { rows: rows.length, err: String(error.message ?? '').slice(0, 200) })
+      log.warn('review attention not recorded', { rows: rows.length, err: errorForLog(error) })
       return false
     }
     return true
   } catch (err) {
-    log.warn('review attention not recorded', { rows: rows.length, err: String(err).slice(0, 200) })
+    log.warn('review attention not recorded', { rows: rows.length, err: errorForLog(err) })
     return false
   }
 }

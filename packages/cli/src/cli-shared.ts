@@ -22,7 +22,7 @@ export function requireUuid(value: string, label = 'id'): string {
   throw new MushiCliError(
     'E_INVALID_INPUT',
     `${label} must be a valid UUID`,
-    'copy the full id from `mushi reports list` or the console URL',
+    'copy the full id from `npx mushi-mushi reports list` or the console URL',
   )
 }
 
@@ -141,7 +141,7 @@ export async function apiCall<T = unknown>(
         code: 'NO_ENDPOINT',
         message:
           'No API endpoint configured.\n' +
-          '  Run: mushi login --api-key <key> --endpoint <url> --project-id <id>\n' +
+          '  Run: npx mushi-mushi login --api-key <key> --endpoint <url> --project-id <id>\n' +
           '  Or:  export MUSHI_API_ENDPOINT=https://<project-ref>.supabase.co/functions/v1/api',
       },
     }
@@ -374,14 +374,14 @@ export function requireConfig(opts: { needsProject?: boolean } = {}): Required<P
     printAndExit(new MushiCliError(
       'E_INVALID_INPUT',
       insecure,
-      'Run: mushi config endpoint https://<your-server>/functions/v1/api  Or set MUSHI_API_ENDPOINT to an https:// URL.',
+      'Run: npx mushi-mushi config endpoint https://<your-server>/functions/v1/api  Or set MUSHI_API_ENDPOINT to an https:// URL.',
     ))
   }
   if (opts.needsProject && !config.projectId) {
     printAndExit(new MushiCliError(
       'E_PROJECT_MISSING',
       'Project ID not configured.',
-      `Run: mushi login --project-id <uuid>  Or find your project ID at ${consoleUrl(resolveConsoleUrlSync(), '/projects')}`,
+      `Run: npx mushi-mushi login --project-id <uuid>  Or find your project ID at ${consoleUrl(resolveConsoleUrlSync(), '/projects')}`,
     ))
   }
   return config as Required<Pick<CliConfig, 'apiKey' | 'endpoint'>> & CliConfig

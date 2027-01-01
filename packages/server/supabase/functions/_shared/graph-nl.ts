@@ -27,6 +27,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('graph-nl')
 
@@ -276,7 +277,7 @@ export async function executeGraphQuery(
       project_id_param: pid,
     })
     if (error) {
-      log.warn('graph traversal failed', { projectId: pid, error: error.message })
+      log.warn('graph traversal failed', { projectId: pid, error: errorForLog(error) })
       continue
     }
     if (Array.isArray(data)) results.push(...data)

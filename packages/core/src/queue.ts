@@ -27,21 +27,27 @@ interface EncryptedRecord {
 
 type StoredRow = MushiReport | EncryptedRecord;
 
+/** What the queue notes on a row: failed tries, the time it must not be tried before, and the last wait after an outage. */
+interface Waiting {
+  attempts?: number;
+  queuedAt?: string;
+  waitUntil?: number;
+  wait?: number;
+}
+
 const DB_NAME = 'mushi-mushi';
 const STORE_NAME = 'offline-reports';
 const LS_KEY = 'mushi_offline_queue';
 const BATCH_SIZE = 10;
 const MAX_BACKOFF_MS = 60_000;
 const AUTO_FLUSH_INTERVAL_MS = 30_000;
-// A queued report that can never be delivered (corrupt payload, a permanently
-// offline host, or a network layer that keeps rejecting the POST) must not
-// loop forever — otherwise it hammers the API and floods the console on every
-// flush tick and page load. Two independent give-up gates bound the retry
-// surface:
-//   - MAX_DELIVERY_ATTEMPTS: drop a row after this many transient failures.
-//   - MAX_QUEUE_AGE_MS: hard backstop — evict any row older than this on the
-//     next flush regardless of attempt count (also clears legacy rows that
-//     predate the per-row attempt counter so they stop re-flushing).
+// A report must not be tried forever, and must not be lost because the server had
+// a bad hour. So what ends a row depends on what went wrong:
+//   - The server was down or busy, or nothing answered: only
+//     MAX_QUEUE_AGE_MS ends it. The tries get further apart (nextWait), so an
+//     open page neither floods its console nor holds a returning server down.
+//   - An answer nobody planned for: MAX_DELIVERY_ATTEMPTS of them.
+//   - The server will never take it: dropped at once (`permanent`, in runFlush).
 const MAX_DELIVERY_ATTEMPTS = 8;
 const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000;
 // A report that was not accepted on the way to the API: wait this long before the next try.
@@ -59,15 +65,21 @@ export interface OfflineQueue {
 
 type StorageBackend = 'indexeddb' | 'localstorage' | 'none';
 
+/** One minute, then twice the last wait, up to half an hour. */
+const nextWait = (last = 0) => Math.min(last * 2 || 60_000, 1_800_000);
+/** Between half the wait and all of it, so that all the open pages don't come back at the same moment. */
+const spread = (wait: number) => wait * (0.5 + Math.random() / 2);
+
 /** @param projectId The app's own project: two apps on one origin share the store, never their reports. */
 export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: string): OfflineQueue {
   const { enabled = true, maxQueueSize = 50, syncOnReconnect = true, encryptAtRest = true } = config;
 
   let syncCleanup: (() => void) | null = null;
   let flushInterval: ReturnType<typeof setInterval> | null = null;
-  // A rejected key (401, 403): wait this long before the next pass, doubling to 30 min (UW-KEY).
-  let keyWait = 0;
-  let keyRetryAt = 0;
+  // A rejected key (401, 403; UW-KEY) or an outage: wait this long before the next pass, longer each time.
+  let passWait = 0;
+  let nextPassAt = 0;
+  const lost = new Set<string>();
   let backendType: StorageBackend | null = null;
   // C5: flush() re-entrancy latch. `inFlight` is the pass currently running;
   // `followUp` is the single pass queued behind it for callers that arrived
@@ -113,14 +125,6 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
 
   function isOwn(row: { projectId?: string }): boolean {
     return !projectId || !row.projectId || row.projectId === projectId;
-  }
-
-  // The delivery-attempt counter lives on the OUTER row (alongside `id` /
-  // `queuedAt`), so it can be read and bumped for an encrypted record without
-  // decrypting the payload.
-  function rowAttempts(row: StoredRow): number {
-    const { attempts = 0 } = row as { attempts?: number };
-    return Number.isFinite(attempts) ? attempts : 0;
   }
 
   // True when a row has outlived MAX_QUEUE_AGE_MS. Rows without a parseable
@@ -309,7 +313,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   // One delivery pass. Never call this directly — go through flush(), which
   // serialises passes so two of them can't drain the same rows (C5).
   async function runFlush(client: MushiApiClient): Promise<{ sent: number; failed: number }> {
-    if (Date.now() < keyRetryAt) return { sent: 0, failed: 0 };
+    if (Date.now() < nextPassAt) return { sent: 0, failed: 0 };
     const { backend, rows } = await readRows();
 
     // Backstop: evict any row that has outlived MAX_QUEUE_AGE_MS before we
@@ -321,11 +325,15 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
     for (const row of rows.filter((row) => isExpired(row, now))) {
       const { id } = row as { id: string };
       await removeRow(backend, id);
-      queueLog.debug('Offline queue: evicting stale report', { id });
+      // Said out loud: this report is lost. Once: a store that cannot delete shows the row in every pass.
+      if (!lost.has(id)) queueLog.warn('Offline queue: giving up on report after 24 hours', { id });
+      lost.add(id);
     }
 
+    // Sorted, because an outage ends the pass: if one report alone causes it, the others must come before it next time.
     const batch = rows
-      .filter((row) => isOwn(row) && !isExpired(row, now) && !((row as { waitUntil?: number }).waitUntil! > now))
+      .filter((row) => isOwn(row) && !isExpired(row, now) && !((row as Waiting).waitUntil! > now))
+      .sort((a, b) => ((a as Waiting).wait ?? 0) - ((b as Waiting).wait ?? 0))
       .slice(0, BATCH_SIZE);
     let sent = 0;
     let failed = 0;
@@ -361,9 +369,11 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
         result = await client.submitReport({ ...report, screenshotDataUrl: undefined, replayEvents: undefined }, true);
       }
       const { code = '', status, message } = result.error ?? {};
+      // The HTTP status, also when only the code names it (HTTP_503). NaN, equal to nothing: there was none.
+      const http = status ?? Number(code.slice(5));
 
       if (result.ok) {
-        keyWait = 0;
+        passWait = 0;
         await removeRow(backend, rowId);
         sent++;
         continue;
@@ -389,9 +399,9 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // Not accepted on the way (ADR 0155), or a key that may not send reports (403): the report
       // is fine, and both can be put right. Not charged as a try, and this one waits, also on the
       // next page; only MAX_QUEUE_AGE_MS ends it.
-      const mayNotSend = status === 403 || code === 'HTTP_403';
+      const mayNotSend = http === 403;
       if (mayNotSend || code === 'HOST_REFUSED') {
-        (row as { waitUntil?: number }).waitUntil = Date.now() + HOST_REFUSED_WAIT_MS;
+        (row as Waiting).waitUntil = Date.now() + HOST_REFUSED_WAIT_MS;
         await persistRow(backend, row);
         // Refused on the way: that may be about this report alone, so the others go on.
         if (!mayNotSend) continue;
@@ -401,9 +411,25 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // way until that is put right, and each try uploads the whole report. So keep them all (no
       // attempt charged), stop the pass and wait longer each time. It used to drop them: a key
       // rotation silently lost every report sent meanwhile (UW-KEY).
-      if (mayNotSend || status === 401 || code === 'HTTP_401') {
-        keyWait = Math.min(keyWait * 2 || 60_000, 1_800_000);
-        keyRetryAt = Date.now() + keyWait;
+      if (mayNotSend || http === 401) {
+        passWait = nextWait(passWait);
+        nextPassAt = Date.now() + passWait;
+        break;
+      }
+
+      // The server's trouble, not the report's: 5xx, too slow (408), too busy (429), or no answer at
+      // all. Before `permanent`: a 5xx says nothing about the report, whatever code came with it.
+      if (http >= 500 || http === 408 || http === 429 || code === 'NETWORK_ERROR') {
+        const waiting = row as Waiting;
+        waiting.wait = nextWait(waiting.wait);
+        // An answer: this report waits on the next page too. No answer may have been this person's
+        // own connection, so the next page tries it again at once.
+        if (code !== 'NETWORK_ERROR') waiting.waitUntil = Date.now() + spread(waiting.wait);
+        // Only its age ends it, so it must have one.
+        waiting.queuedAt ||= new Date().toISOString();
+        await persistRow(backend, row);
+        passWait = nextWait(passWait);
+        nextPassAt = Date.now() + spread(passWait);
         break;
       }
 
@@ -415,24 +441,20 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // These notes sit above the statement, not inside the expression: the
       // unminified bundle keeps in-expression comments and ships them (size-limit).
       const permanent =
-        /^(HTTP_4(00|13|22)|(INGEST|VALIDATION)_ERROR|PAYLOAD_TOO_LARGE|SERIALIZE_FAILED)$/.test(code) ||
+        [400, 413, 422].includes(http) ||
+        /^((INGEST|VALIDATION)_ERROR|PAYLOAD_TOO_LARGE|SERIALIZE_FAILED)$/.test(code) ||
         /invalid payload|description must be at least|validation/i.test(message ?? '');
       if (permanent) {
         await removeRow(backend, rowId);
       } else {
-        // Every non-permanent outcome runs the attempt counter — the codes
-        // we recognise as transient and the ones we don't, alike. An
-        // unrecognised code used to match neither branch, so its row kept
-        // its initial attempt count and retried forever, sailing past
-        // MAX_DELIVERY_ATTEMPTS until the 24h age sweep caught it.
-        //
-        // Bump the per-row counter and give up once it crosses the ceiling,
-        // so a report the network keeps rejecting eventually leaves the
+        // An answer none of the cases above knows. Bump the per-row counter
+        // and give up once it crosses the ceiling, so the report leaves the
         // queue instead of retrying on every flush + page load. The same when
         // the bumped counter cannot be saved (e.g. an IndexedDB write failure):
         // the row would re-flush forever with a counter that never advances.
-        const attempts = rowAttempts(row) + 1;
-        (row as { attempts?: number }).attempts = attempts;
+        // The counter lives on the outer row, so an encrypted one is counted without decrypting it.
+        const attempts = (Number((row as Waiting).attempts) || 0) + 1;
+        (row as Waiting).attempts = attempts;
         if (attempts >= MAX_DELIVERY_ATTEMPTS || !(await persistRow(backend, row))) {
           await removeRow(backend, rowId);
           queueLog.warn('Offline queue: giving up on report after repeated failures', { id: rowId, attempts, code });
@@ -495,6 +517,11 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
     // the prior online listener and interval.
     if (syncCleanup) stopAutoSync();
 
+    // Back online: don't sit out a wait that came from having no connection.
+    const onOnline = () => {
+      passWait = nextPassAt = 0;
+      tryFlush();
+    };
     const tryFlush = () => {
       if (navigator.onLine) {
         flush(client).catch((err) => {
@@ -503,14 +530,14 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       }
     };
 
-    window.addEventListener('online', tryFlush);
+    window.addEventListener('online', onOnline);
     flushInterval = setInterval(() => {
       void size().then((n) => {
         if (n > 0) tryFlush();
       });
     }, AUTO_FLUSH_INTERVAL_MS);
     syncCleanup = () => {
-      window.removeEventListener('online', tryFlush);
+      window.removeEventListener('online', onOnline);
       if (flushInterval) {
         clearInterval(flushInterval);
         flushInterval = null;

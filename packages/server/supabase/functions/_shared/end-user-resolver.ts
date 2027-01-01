@@ -17,6 +17,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { REWARDS_CONSENT_COLUMNS, rewardsAnswer, type RewardsAnswer, type RewardsConsentRow } from './rewards-consent.ts'
 
 const rlog = log.child('end-user-resolver')
@@ -94,7 +95,7 @@ export async function resolveEndUser(
     )
     .select(PERSON_COLUMNS)
   if (insertError) {
-    rlog.error('upsert_failed', { organizationId, error: insertError.message })
+    rlog.error('upsert_failed', { organizationId, error: errorForLog(insertError) })
     return null
   }
 
@@ -108,7 +109,7 @@ export async function resolveEndUser(
       .select(PERSON_COLUMNS)
       .single()
     if (error || !updated) {
-      rlog.error('update_failed', { organizationId, error: error?.message })
+      rlog.error('update_failed', { organizationId, error: error ? errorForLog(error) : undefined })
       return null
     }
     row = updated as PersonRow

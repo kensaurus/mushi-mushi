@@ -20,6 +20,7 @@ import { ambiguousRefusalEvidence, certifyStrata, spendWideOn, strataMap, type F
 import { startCronRun } from './telemetry.ts'
 import { isOperatorProject } from './operator-gate.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('fix-outcome-strata')
 
@@ -36,7 +37,7 @@ const cache = new WeakMap<object, { at: number; strata: FixOutcomeStrata }>()
 async function readStrata(db: SupabaseClient): Promise<FixOutcomeStrata | null> {
   const { data, error } = await db.from('fix_outcome_strata').select(VERDICT_COLUMNS)
   if (error) {
-    log.warn('fix_outcome_strata read failed', { error: error.message })
+    log.warn('fix_outcome_strata read failed', { error: errorForLog(error) })
     return null
   }
   return strataMap((data ?? []) as StratumVerdict[])
@@ -112,7 +113,7 @@ export async function refreshFixOutcomeStrata(db: SupabaseClient, trigger: 'cron
     await run.finish({ rowsAffected: rows.length, metadata: { ...result, ambiguousRefusal: ambiguousRefusalEvidence(counts, WINDOW_DAYS) } })
     return result
   } catch (err) {
-    log.error('fix_outcome_strata refresh failed', { err: String(err) })
+    log.error('fix_outcome_strata refresh failed', { err: errorForLog(err) })
     try {
       await run.fail(err)
     } catch { /* best-effort */ }

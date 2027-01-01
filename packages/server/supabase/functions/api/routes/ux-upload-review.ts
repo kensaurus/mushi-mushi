@@ -34,6 +34,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { releaseRunBudget } from '../../_shared/llm-reservations.ts'
 import { UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
 import { scorecardShotPath, uploadShotNames, UX_SCORECARD_RUN_ID_RE } from '../../_shared/ux-scorecard-io.ts'
@@ -144,7 +145,7 @@ async function answer(c: Ctx, db: Db, run: RunRow, status: 200 | 202 = 200): Pro
       status,
     )
   } catch (err) {
-    slog.warn('review status unreadable', { run: run.local_run_id, err: text(err) })
+    slog.warn('review status unreadable', { run: run.local_run_id, err: errorForLog(err) })
     return jsonError(c, 'DB_ERROR', 'The review could not be read. Try again in a moment.', 503)
   }
 }
@@ -160,7 +161,7 @@ async function start(c: Ctx, deps: UploadReviewDeps): Promise<Response> {
     try {
       missing = await missingFromUpload(db, run)
     } catch (err) {
-      slog.warn('upload not verified', { run: run.local_run_id, err: text(err) })
+      slog.warn('upload not verified', { run: run.local_run_id, err: errorForLog(err) })
       return jsonError(c, 'UPSTREAM_ERROR', 'The stored pictures could not be checked. Try again in a moment.', 503)
     }
     if (missing) return jsonError(c, 'UPLOAD_INCOMPLETE', missing, 409)
@@ -233,7 +234,7 @@ async function stop(c: Ctx, deps: UploadReviewDeps): Promise<Response> {
 function startLoop(db: Db, runRowId: string, deps: UploadReviewDeps): boolean {
   const bg = deps.background()
   if (!bg) return false
-  bg(driveUploadReview(db, runRowId, deps).catch((err) => slog.error('upload review loop failed', { run: runRowId, err: text(err) })))
+  bg(driveUploadReview(db, runRowId, deps).catch((err) => slog.error('upload review loop failed', { run: runRowId, err: errorForLog(err) })))
   return true
 }
 
@@ -262,7 +263,7 @@ async function settleUpload(db: Db, run: RunRow, p: UploadReviewProgress, now: D
     missing = await missingFromUpload(db, run)
   } catch (err) {
     // Not known is not "not sent": look again on the next tick, for as long as a review may take.
-    slog.warn('upload not verified by the tick', { run: run.local_run_id, err: text(err) })
+    slog.warn('upload not verified by the tick', { run: run.local_run_id, err: errorForLog(err) })
     if (now.getTime() - Date.parse(run.started_at) <= UPLOAD_REVIEW_MAX_MS) return null
     return (await fail(db, run, p, 'The stored pictures could not be checked for 3 hours. Upload the folder again.')) ? 'ended' : null
   }
@@ -299,7 +300,7 @@ export async function tickUploadReviews(db: Db, given: Partial<UploadReviewDeps>
     if (!startLoop(db, run.id, deps)) inline.push(run.id)
   }
   // No background runtime (a self-hosted server): the tick drives them before it answers.
-  await Promise.all(inline.map((id) => driveUploadReview(db, id, deps).catch((err) => slog.error('upload review loop failed', { run: id, err: text(err) }))))
+  await Promise.all(inline.map((id) => driveUploadReview(db, id, deps).catch((err) => slog.error('upload review loop failed', { run: id, err: errorForLog(err) }))))
   return { picked, stopped }
 }
 
@@ -354,7 +355,7 @@ async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDeps): Pr
     return waiting.length ? await reviewScreens(db, run, held, own, waiting) : await summarize(db, run, held, own)
   } catch (err) {
     // The database or storage could not be read: hand the check back. The next tick tries again, until it is stale.
-    slog.error('upload review step failed', { run: run.local_run_id, err: text(err) })
+    slog.error('upload review step failed', { run: run.local_run_id, err: errorForLog(err) })
     await write(db, run.id, held.token, { ...held, leaseUntil: null }).catch(() => false)
     return false
   }
@@ -492,12 +493,12 @@ async function close(db: Db, run: RunRow, held: UploadReviewProgress, own: OwnCa
     'PUT',
   )
   if (!r.ok) {
-    slog.warn('upload review not closed; the tick tries again', { run: run.local_run_id, err: r.message ?? null })
+    slog.warn('upload review not closed; the tick tries again', { run: run.local_run_id, err: r.message == null ? null : errorForLog(r.message) })
     await write(db, run.id, held.token, { ...held, leaseUntil: null })
     return
   }
   const { error } = await db.from('ux_runs').update({ current_progress: { ...held, phase: 'ended', leaseUntil: null } }).eq('id', run.id).eq('current_progress->>token', held.token)
-  if (error) slog.warn('upload review closed, its progress not cleared', { run: run.local_run_id, err: error.message })
+  if (error) slog.warn('upload review closed, its progress not cleared', { run: run.local_run_id, err: errorForLog(error) })
 }
 
 /** Why a check with no score at all has none, or null when every screen was left out for its own picture (it did not open, it looks like the launch screen). */
@@ -514,8 +515,4 @@ async function reread(db: Db, run: RunRow): Promise<RunRow> {
   const { data, error } = await db.from('ux_runs').select(RUN_COLUMNS).eq('id', run.id).maybeSingle()
   if (error) throw new Error(error.message)
   return (data as RunRow | null) ?? run
-}
-
-function text(err: unknown): string {
-  return String(err instanceof Error ? err.message : err).slice(0, 300)
 }

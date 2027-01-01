@@ -49,7 +49,7 @@ const call = async (method: string, path: string, body?: unknown) => {
 }
 const start = async (mode = 'handoff') => String((await call('POST', '/pipelines', { project_id: APP, root_skill_slug: 'flow', mode })).json.data.id)
 const packet = async (run: string) => String((await call('GET', `/pipelines/${run}`)).json.data.context_packet)
-const checkin = (run: string, step: number) => call('POST', `/pipelines/${run}/steps/${step}/checkin`, { status: 'passed' })
+const checkin = (run: string, step: number, more: Record<string, unknown> = {}) => call('POST', `/pipelines/${run}/steps/${step}/checkin`, { status: 'passed', ...more })
 const step = (i: number) => db.tables.skill_pipeline_step_runs.find((s) => s.step_index === i)!
 
 beforeEach(() => {
@@ -62,6 +62,21 @@ beforeEach(() => {
     skill_pipeline_step_runs: [],
     reports: [],
   }, { autoId: true })
+})
+
+describe('the pull request a check-in names', () => {
+  it.each(['javascript:alert(1)', 'http://github.com/a/b/pull/1', 'a/b#1', { url: 'https://github.com' }])('refuses %s and changes nothing', async (pr_url) => {
+    const run = await start()
+    const before = { ...step(0) }
+    expect((await checkin(run, 0, { pr_url })).status).toBe(400)
+    expect(step(0)).toEqual(before)
+  })
+
+  it('keeps an https address', async () => {
+    const run = await start()
+    expect((await checkin(run, 0, { pr_url: 'https://github.com/a/b/pull/1' })).status).toBe(200)
+    expect(step(0).pr_url).toBe('https://github.com/a/b/pull/1')
+  })
 })
 
 describe('a skill paused after the run started', () => {

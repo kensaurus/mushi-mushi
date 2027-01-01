@@ -136,7 +136,7 @@ export function registerConnectorsCommands(program: Command): void {
         throw new MushiCliError(
           'E_INVALID_INPUT',
           matches.length === 0 ? `No connector ${connectorId} in this team.` : `${connectorId} matches ${matches.length} connectors.`,
-          'copy the full id from `mushi connectors list`',
+          'copy the full id from `npx mushi-mushi connectors list`',
         )
       }
       const instance = matches[0]!

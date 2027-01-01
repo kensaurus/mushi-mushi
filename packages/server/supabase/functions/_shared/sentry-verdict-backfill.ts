@@ -22,6 +22,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { getSentryIssue } from './sentry-api.ts';
 import { loadSentryCredentials, type SentryCredentials } from './sentry-resolve-back.ts';
 import { loadAllowedSentrySlugs, sentryLinkProject } from './sentry-tenant.ts';
@@ -177,7 +178,7 @@ export async function backfillSentryVerdicts(
         : await applyVerdictToSentry(db, target, { category, reason: reasonFromError(a.error) }, deps);
       result.items.push({ reportId: r.reportId, projectId: r.projectId, attemptId: a.id, verdict: category, outcome: 'applied', detail });
     } catch (err) {
-      log.error('Verdict backfill failed for a report', { reportId: r.reportId, err: String(err).slice(0, 200) });
+      log.error('Verdict backfill failed for a report', { reportId: r.reportId, err: errorForLog(err) });
       result.items.push({ reportId: r.reportId, projectId: r.projectId, attemptId: a.id, verdict: category, outcome: 'error', detail: String(err).slice(0, 200) });
     }
   }
@@ -203,7 +204,7 @@ export async function backfillSentryVerdicts(
           continue;
         }
         const { error: delErr } = await db.from('report_external_issues').delete().eq('id', link.id).eq('project_id', r.projectId);
-        if (delErr) log.error('Unlinking a foreign Sentry link failed', { linkId: link.id, err: delErr.message });
+        if (delErr) log.error('Unlinking a foreign Sentry link failed', { linkId: link.id, err: errorForLog(delErr) });
         else log.info('Unlinked a Sentry link that belongs to another app', { linkId: link.id, reportId: r.reportId, slug: p.slug });
         result.foreign.push({ linkId: link.id, reportId: r.reportId, issueId: link.external_id, slug: p.slug, outcome: delErr ? 'error' : 'unlinked' });
       }

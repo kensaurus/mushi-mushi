@@ -180,11 +180,10 @@ On [Integrations](/admin/integrations) (`/integrations/config`), the **Codebase 
 
 ### Or upload a local folder
 
-Without GitHub, or for a private repo the GitHub App cannot read, install the CLI and upload a folder:
+Without GitHub, or for a private repo the GitHub App cannot read, upload a folder with the CLI:
 
 ```bash
-npm install -g @mushi-mushi/cli
-mushi index ./src            # add --dry-run to list files first
+npx mushi-mushi index ./src            # add --dry-run to list files first
 ```
 
 `mushi index <path>` uses the project and key saved by `mushi login` / `mushi init`, walks the folder (skipping `node_modules`, `.git`, `dist`, `build`, `.next`, `.turbo` and `coverage`), and uploads `.ts`, `.tsx`, `.js`, `.jsx`, `.py`, `.go` and `.rs` files under 500 KB. `--language ts` limits it to one language. From version 0.54.0 of the CLI, paths are stored from the top folder of the git repo, whichever folder you name; outside a git repo they start at that folder, and the command says so. The skipped folders are read when you name one yourself, as in `mushi index ./build`. If you sent files with an older version, name the same folder again: in an app without a connected repo, each file's old entry goes when the file is sent under its new path.

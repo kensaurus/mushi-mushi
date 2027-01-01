@@ -12,6 +12,7 @@
  */
 
 import { useEffect, useId, useState } from 'react'
+import { reportTitle } from '../../lib/plainTitle'
 import { usePageData } from '../../lib/usePageData'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { SEVERITY, severityLabel } from '../../lib/tokens'
@@ -44,10 +45,7 @@ const SEARCH_DEBOUNCE_MS = 250
 
 /** The bug's name as the reports list shows it. */
 export function reportPickerTitle(report: PickableReport): string {
-  const raw = report.title ?? report.summary ?? report.description ?? ''
-  const oneLine = raw.replace(/\s+/g, ' ').trim()
-  if (!oneLine) return `Bug ${report.id.slice(0, 8)}`
-  return oneLine.length > 90 ? `${oneLine.slice(0, 89)}…` : oneLine
+  return reportTitle(report, 90) ?? `Bug ${report.id.slice(0, 8)}`
 }
 
 /** @internal Exported for tests. The list request for a search term. */

@@ -30,6 +30,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { dbError, enumerateAccessibleProjectIds, memberTeams, userCanAccessProject } from '../shared.ts'
 import { resolveLlmKeys, resolveLlmKeySources } from '../../_shared/byok.ts'
 import { cursorKeyForNewWork, type CursorKeyPick } from '../../_shared/cursor-keys.ts'
@@ -199,7 +200,7 @@ export function registerWhoFixesRoutes(app: Hono<{ Variables: Variables }>): voi
         const served = await keyProjects(db, k)
         for (const id of served.ids) if (!spendDownBy.has(id)) spendDownBy.set(id, k.id)
       } catch (err) {
-        wlog.warn('spend-down apps unreadable', { keyId: k.id, err: err instanceof Error ? err.message : String(err) })
+        wlog.warn('spend-down apps unreadable', { keyId: k.id, err: errorForLog(err) })
       }
     }
 

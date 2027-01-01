@@ -23,6 +23,7 @@ import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { scanForSecrets } from '../../_shared/secret-scan.ts'
 import { getConnector, isConnectorKind, LEGACY_BACKED, listConnectors, plannedKinds, UnknownConnectorKind } from '../../_shared/connectors/index.ts'
 import { resolveCredential, storeCredential } from '../../_shared/connectors/credentials.ts'
@@ -121,7 +122,7 @@ async function probeInstance(db: Db, deps: ConnectorRouteDeps, row: { id: string
     ...(result.ok ? { last_ok_at: now, last_error: null } : { last_error: result.reason ?? null }), updated_at: now,
   }).eq('id', row.id)
   if (error) {
-    clog.error('connector probe not stored', { instanceId: row.id, kind: row.kind, err: error.message })
+    clog.error('connector probe not stored', { instanceId: row.id, kind: row.kind, err: errorForLog(error) })
     throw new ProbeNotStored(error.message)
   }
   return result
@@ -237,7 +238,7 @@ export function registerConnectorRoutes(app: Hono<{ Variables: Variables }>, dep
       const { data: saved } = await db.from('connector_instances').select(INSTANCE_COLUMNS).eq('id', id).maybeSingle()
       return c.json({ ok: true, data: { instance: publicInstance(saved as unknown as Record<string, unknown> | null), probe } }, 201)
     } catch (err) {
-      clog.error('connector create failed', { orgId: access.orgId, kind: body.kind, err: (err as Error)?.message })
+      clog.error('connector create failed', { orgId: access.orgId, kind: body.kind, err: errorForLog(err) })
       return jsonError(c, 'CONNECTOR_FAILED', 'The connector could not be saved. Its credential was not stored.', 500)
     }
   })

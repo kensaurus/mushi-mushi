@@ -7,6 +7,7 @@
 import { logAuditRequired } from './audit-required.ts'
 import type { getServiceClient } from './db.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('erasure-audit')
 const ACTION = 'compliance.dsar.completed' as const
@@ -40,7 +41,7 @@ export async function auditFinishedErasures(db: Db, now: Date): Promise<{ writte
         out.written++
       } catch (err) {
         out.failed++
-        log.error('erasure_completed_audit_failed', { requestId: r.id, err: String(err).slice(0, 200) })
+        log.error('erasure_completed_audit_failed', { requestId: r.id, err: errorForLog(err) })
       }
     }
     if (rows.length < PAGE) return out

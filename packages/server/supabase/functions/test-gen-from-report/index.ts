@@ -28,6 +28,7 @@ import { tagLangfuseTrace } from '../_shared/sentry.ts'
 import { platformGithubTokenFor } from '../_shared/github.ts'
 import { projectOrgRow } from '../_shared/project-org.ts'
 import { withAiGeneratedLabel, withAiGeneratedTrailer } from '../_shared/ai-disclosure.ts'
+import { uploadRefusal } from '../_shared/fix-upload-guard.ts'
 import { reportTestPrBody } from '../_shared/test-pr-body.ts'
 import { timelineSteps } from '../_shared/repro-timeline.ts'
 import { reportFacts, testGenPrompt } from './prompt.ts'
@@ -451,6 +452,15 @@ async function handler(req: Request): Promise<Response> {
           message: 'Generated path must be a test file under tests/, e2e/, or **/*.(spec|test).ts',
         },
       }),
+      { status: 422, headers: { 'Content-Type': 'application/json' } },
+    )
+  }
+
+  // A path in a test folder can still be the runner's own setup (tests/conftest.py).
+  const refusal = uploadRefusal([{ path: generated.path, before: null, after: generated.contents }], null)
+  if (refusal) {
+    return new Response(
+      JSON.stringify({ ok: false, error: { code: 'PATH_REJECTED', message: refusal.replace('This fix', 'This test') } }),
       { status: 422, headers: { 'Content-Type': 'application/json' } },
     )
   }

@@ -24,6 +24,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { publicFetch } from '../../_shared/safe-fetch.ts'
 import { readLiveUrl } from '../../_shared/live-url.ts'
 import {
@@ -217,7 +218,7 @@ async function fileTask(
     .maybeSingle()
   if (error || !data) {
     // Most likely before migration 20261026120000 (reports.source has no 'sdk_health'): say so, never a quiet 200.
-    slog.warn('sdk-health task insert failed', { projectId, kind, err: error?.message })
+    slog.warn('sdk-health task insert failed', { projectId, kind, err: error ? errorForLog(error) : undefined })
     return dbErrorAs(c, error, 'TASK_NOT_FILED', 'The task was not filed. Try again in a moment.')
   }
   const reportId = (data as { id: string }).id

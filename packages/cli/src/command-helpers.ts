@@ -42,7 +42,7 @@ export function dieOrgError(result: ApiError): never {
     printErrText(
       '\n  Team-wide views need an account-level key, not a key bound to one project.\n' +
       '  Mint one in the console (Editor agents → Setup → Account key), then:\n\n' +
-      '    MUSHI_API_KEY=<account key> mushi <command>\n\n',
+      '    MUSHI_API_KEY=<account key> npx mushi-mushi <command>\n\n',
     )
   }
   die(result)
@@ -68,7 +68,7 @@ export function resolveProjectId(flag: string | undefined, configured: string | 
     throw new MushiCliError(
       'E_PROJECT_MISSING',
       'Project ID not configured.',
-      'pass --project-id <uuid> or run `mushi login --project-id <uuid>`',
+      'pass --project-id <uuid> or run `npx mushi-mushi login --project-id <uuid>`',
     )
   }
   return requireUuid(raw, 'project id')

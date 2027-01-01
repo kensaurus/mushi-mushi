@@ -24,9 +24,9 @@
  *     → `alerts`; Sentry's own resolve → `resolved` in the same thread.
  *     Thread `sentry:<issue>`; dedupe on issue id + first seen. The title is
  *     the error's first line, JSON moved to a code snippet, at most 120
- *     characters. The Environment fact is the event's own, or "not set":
- *     never assumed to be production. A named non-production environment is
- *     skipped.
+ *     characters. The Environment fact is the event's own, left out when it
+ *     names none: never assumed to be production. A named non-production
+ *     environment is skipped.
  *   Edge canaries (site-watch-poll's hourly pass): a canary failing for the
  *     second run in a row → `alerts` urgent "… is down"; that canary passing
  *     again → `resolved` in the same thread. Thread `uptime:<url>`.
@@ -222,8 +222,8 @@ export function opsEventFromSentry(s: SentryOpsInput): OpsEventInput | null {
   const { title, snippet } = sentryTitle(s)
   const firstSeen = isoDay(s.firstSeen)
   const facts = [
-    // The event's own environment, or "not set": an unset one is never shown as production.
-    { label: 'Environment', value: env || 'not set' },
+    // The event's own environment. Most issue notices name none, and nobody can set it here: then it is left out.
+    ...(env ? [{ label: 'Environment', value: env }] : []),
     // Every alert here is an error; only a crash is worth a field.
     ...(level === 'fatal' ? [{ label: 'Level', value: level }] : []),
     ...(s.release ? [{ label: 'Release', value: s.release.slice(0, 80) }] : []),

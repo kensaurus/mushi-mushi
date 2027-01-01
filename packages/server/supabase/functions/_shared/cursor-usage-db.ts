@@ -17,6 +17,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { freshUsage, keyRoom, poolForModel, smoothedRate, storedUsage, type CursorPool, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
 import { storeMeasuredShares } from './model-router-meter.ts'
 
@@ -238,7 +239,7 @@ export async function refreshCursorUsage(
       patch.last_error = 'Its Cursor account started billing on-demand usage, so Mushi Mushi starts no new agent on it until its usage resets.'
     }
     const { error: upErr } = await db.from('byok_keys').update(patch).eq('id', row.id)
-    if (upErr) ulog.warn('usage reading not stored', { keyId: row.id, err: upErr.message })
+    if (upErr) ulog.warn('usage reading not stored', { keyId: row.id, err: errorForLog(upErr) })
     // The role router's measured cost (ADR 0140): routed runs that ended since the last reading
     // share its rise. Best effort; before the router's migration it finds nothing.
     else await storeMeasuredShares(db, row.id, before, usage, row).catch(() => 0)

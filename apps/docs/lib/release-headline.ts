@@ -29,9 +29,9 @@ function releaseHeadline(release: Pick<ChangelogRelease, 'headline' | 'highlight
  * generator puts a pending "next" entry (no versions, headline "Unreleased")
  * first whenever changesets are waiting, and the bar showed it as
  * "vnext · upcoming Unreleased" (2026-10-10). The newest shipped release
- * can also have no highlights yet (patch-only), so the headline comes from
- * the newest shipped release that has something to say; the version stays
- * the newest one.
+ * can have no highlights (patch-only): then it has no news of its own. Taken
+ * from an older release, the line told every visitor that 1.52 made `reset()` required,
+ * which was 1.49 (2027-01-01).
  */
 export function bannerRelease(changelog: ReadonlyArray<ChangelogRelease>): {
   version: string
@@ -41,10 +41,9 @@ export function bannerRelease(changelog: ReadonlyArray<ChangelogRelease>): {
   const shipped = changelog.filter((r) => !r.pending && (r.versions?.length ?? 0) > 0)
   const newest = shipped[0]
   if (!newest) return null
-  const described = shipped.find((r) => r.headline || (r.highlights?.length ?? 0) > 0) ?? newest
   return {
     version: newest.versions?.[0] ?? newest.majorMinor,
     majorMinor: newest.majorMinor,
-    headline: releaseHeadline(described),
+    headline: releaseHeadline(newest),
   }
 }

@@ -40,3 +40,9 @@ Mushi Mushi merges fixes written by several kinds of agent: cloud agents (Cursor
 - Each service merge reads the PR's files once more from GitHub (up to 3 pages).
 - Local and LLM fixes now count against fix-verifier's per-tick limit (10 a tick, 3 per app), so cloud fixes may wait a tick longer on a busy app.
 - `mushi work` takes up to two test runs longer per fix (each capped at 5 minutes).
+
+## Amendment (2027-01-01): the setup rules also run before the push
+
+Accepted by Kenji 2027-01-01. A pull request's checks run before a person has read it. So the part of gate 5 about what runs by itself (CI config, test harness, git hooks and install scripts, check settings, lockfiles: `setupProblems` in `fix-verify.ts`) is also asked before the code of `fix-worker` and `test-gen-from-report` is pushed (`_shared/fix-upload-guard.ts`). A refused fix ends as `needs_human` with the files named, and no automatic path tries it again. A fix for an AI scan finding may still write the file the finding names, and a fix for an advisory the lockfile or CI file that pins the package.
+
+Unchanged: a deleted or weakened test, a skip marker, a snapshot or a protected path still opens as a draft and waits for a person. Agents that push by themselves (cloud agents, `mushi work`) are refused at the merge only.

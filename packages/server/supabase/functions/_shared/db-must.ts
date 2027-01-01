@@ -9,6 +9,8 @@
  *          Each call site says in a comment why it throws or logs.
  */
 
+import { errorForLog } from './log-error.ts'
+
 /** The part of a supabase-js result these helpers read. */
 export interface DbWriteResult {
   error: { message: string; code?: string | null } | null
@@ -41,6 +43,6 @@ export function landed(
   context: Record<string, unknown> = {},
 ): boolean {
   if (!result?.error) return true
-  log.warn(`${what}: not written`, { ...context, code: result.error.code ?? null, err: result.error.message })
+  log.warn(`${what}: not written`, { ...context, code: result.error.code ?? null, err: errorForLog(result.error) })
   return false
 }

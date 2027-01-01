@@ -25,7 +25,7 @@ on that. Every row links to the page with the mechanism and the evidence.
 | --- | --- | --- | --- |
 | **Filtering in the browser** | Network bodies and headers are never read. Secrets and contact details are scrubbed from text before sending. Screenshots black out password, card and `data-mushi-private` areas, and the web widget shows the reporter every screenshot before it is sent | Live (web SDK) | [What leaves the browser](/security/what-leaves-the-browser) |
 | **Data residency** | One hosted region: Tokyo (`ap-northeast-1`) | There is no region to choose. Dedicated US and EU clusters are planned, not live. Self-host to keep data in another region | [Data residency](/security/data-residency) |
-| **Bring-your-own-key (BYOK)** | Diagnoses run against *your* Anthropic / OpenAI / OpenRouter account. Keys are stored in Vault, never shown back in plaintext, and nothing is billed to Mushi Mushi's provider account | Live | [BYOK](/security/byok) |
+| **Bring-your-own-key (BYOK)** | Diagnoses run against *your* Anthropic / OpenAI / OpenRouter account first. If your keys fail, Mushi Mushi's keys take over, unless AI privacy is set to **Keep nothing**. Keys are stored in Vault and never shown back in plaintext | Live | [BYOK](/security/byok) |
 | **BYO storage** | Screenshots and crash dumps pinned to your own S3 / R2 / GCS / MinIO bucket; URLs signed server-side | Live | [BYO storage](/security/byo-storage) |
 | **Retention sweep** | Reports older than your plan window (Free 30 d · Builder 90 d · Studio 180 d · Enterprise custom) or your per-project policy are hard-deleted daily; legal holds are skipped | Live, daily | [SOC 2 → retention](/security/soc2#data-retention-policies) |
 | **Tenant isolation** | Row-level security is enabled on the public tables, and policies scope rows to the projects you own or belong to (`(SELECT auth.uid())`) | Live | [No client data leakage](/security/no-leakage-claim) |
@@ -61,8 +61,9 @@ Please do not open a public issue. Use either channel:
    the repository: [github.com/kensaurus/mushi-mushi/security/advisories/new](https://github.com/kensaurus/mushi-mushi/security/advisories/new)
    shows a report form when it is. If it does not, use email.
 
-Acknowledgement within 2 days, triage within 7, and a fix for critical and
-high findings within 30. The full timeline, safe-harbor terms, and what to
+We confirm receipt within a few business days and tell you when to expect a
+fix. Triage takes up to 7 days, and a fix for critical and high findings up to
+30. The full timeline, safe-harbor terms, and what to
 include are in
 [.github/SECURITY.md](https://github.com/kensaurus/mushi-mushi/blob/master/.github/SECURITY.md).
 

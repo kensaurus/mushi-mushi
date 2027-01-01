@@ -51,6 +51,7 @@ import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-
 import { lookFirstReason, lookFirstSentence, type FixOutcomeStrata } from './fix-outcome-strata.ts'
 import { CONFIRMED_BY_LINE, type LiveConfirmation } from './assessment.ts'
 import { activeAutoPause, autoPauseLine, type AutoPause } from './report-auto-budget.ts'
+import { isHeldByLimit, limitLine } from './diagnosis-limit.ts'
 import { notDraftedNote, notDraftedOf, type NotDrafted } from './not-drafted.ts'
 
 type BugStateName =
@@ -563,6 +564,8 @@ export function verdictLine(category: string, error?: string | null, reportText?
       if (ALREADY_DONE.test(notes)) return ALREADY_DONE_LINE
       return 'The coding agent found nothing in the code to change. Read the evidence and decide.'
     default: {
+      // Stopped before the upload (fix-upload-guard.ts NEVER_UPLOADS): the sentence names the files.
+      if (notes.includes('never uploads that by itself')) return 'The fix wanted to change files that Mushi Mushi never uploads by itself. Make that change yourself, or close the bug.'
       if (ALREADY_DONE.test(notes)) return ALREADY_DONE_LINE
       if (THIN_EVIDENCE.test(notes)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
       if (LARGER_TASK.test(notes)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
@@ -798,6 +801,8 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
   if (status === 'fixing') return make('drafting', 'Someone marked this as being fixed. No fix is running in Mushi Mushi.', NONE, fixOffered)
 
   // ── No fix yet ──
+  // Before `diagnosed`: the first check ran, so the row reads as sorted, but the diagnosis waits.
+  if (isHeldByLimit(report)) return { ...make('new', limitLine(report.processing_error)!, NONE, false), label: WAITING_LABEL }
   if (!report.diagnosed) {
     const err = report.processing_error?.trim()
     // fix-worker stamps 'autofix_blocked: …' on the same column; that is about the fix.
@@ -828,6 +833,9 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
         : 'Mushi Mushi found the likely cause. Copy the fix prompt into your editor, or send it to a coding agent below.'
   return sorted(make('diagnosed', report.not_drafted ? `${line} ${notDraftedNote(report.not_drafted)}` : line, COPY_PROMPT, true))
 }
+
+/** The chip of a report whose diagnosis waits for the plan limit or spend cap. */
+const WAITING_LABEL = 'Limit reached'
 
 /** The chip and line of a report only the first check read (F15). @internal Exported for unit tests only. */
 export const SORTED_LABEL = 'Sorted'

@@ -217,7 +217,7 @@ export function runMigrate(opts: RunMigrateOptions = {}): {
     log(
       opts.json
         ? JSON.stringify({ ok: false, error: 'no-package-json', cwd, matches: [] }, null, 2)
-        : `No package.json found in ${cwd}. Run \`mushi migrate\` from your project root.`,
+        : `No package.json found in ${cwd}. Run \`npx mushi-mushi migrate\` from your project root.`,
     )
     return { matches: [] }
   }

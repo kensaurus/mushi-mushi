@@ -388,7 +388,7 @@ function writes(): string[] {
   const own = '#two-step-sign-in, #slack-links, #close-account, #debug-logging, [data-testid="your-passkeys"], [data-testid="push-notify"], [data-testid="mcp-account-key"], [data-testid="mcp-connected-apps-section"], [data-testid="mcp-connected-apps-for-app"]'
   const fields = [...document.querySelectorAll('[data-settings-row] :is(input, textarea, select, [role="radio"])')]
   // Two checks side by side: a tick there only picks what to compare. The setup check only reads.
-  return [...live, ...modes, ...choices, ...fields].filter((el) => !el.closest(own) && !el.matches(':disabled')).map(said).filter((words) => !words.startsWith('Select: compare') && !['Onboarding emails', 'Check that fixes can start', 'Only not acknowledged', 'Leave this team'].includes(words))
+  return [...live, ...modes, ...choices, ...fields].filter((el) => !el.closest(own) && !el.matches(':disabled')).map(said).filter((words) => !words.startsWith('Select: compare') && !['Emails from Mushi Mushi', 'Check that fixes can start', 'Only not acknowledged', 'Leave this team'].includes(words))
 }
 async function walk(role: Role, { at, page, press = [], answers }: (typeof PAGES)[number]): Promise<string[]> {
   state.role = role

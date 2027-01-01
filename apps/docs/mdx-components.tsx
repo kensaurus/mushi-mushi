@@ -29,6 +29,7 @@ import { Walkthrough } from './components/Walkthrough'
 import { HowItWorksFlow } from './components/HowItWorksFlow'
 import { FrameworkPicker } from './components/FrameworkPicker'
 import { Mascot } from './components/Mascot'
+import { CheckOffer } from './lib/check-offer'
 import {
   CinematicEditorialHero,
   DiagnosisScrollStage,
@@ -37,7 +38,7 @@ import {
   ComparisonScrub,
   LandingJsonLd,
   LandingFaq,
-  RealDiagnosisCard,
+  SampleDiagnosisCard,
   MediatorMap,
   PricingStrip,
   LandingAudience,
@@ -93,6 +94,8 @@ export const useMDXComponents = (components?: Record<string, unknown>) => ({
   YouWillSee,
   FrameworkPicker,
   Mascot,
+  // Words about the free check show only while it is on (ADR 0150).
+  CheckOffer,
   CinematicEditorialHero,
   DiagnosisScrollStage,
   ScrollReveal,
@@ -100,7 +103,7 @@ export const useMDXComponents = (components?: Record<string, unknown>) => ({
   ComparisonScrub,
   LandingJsonLd,
   LandingFaq,
-  RealDiagnosisCard,
+  SampleDiagnosisCard,
   MediatorMap,
   PricingStrip,
   LandingAudience,

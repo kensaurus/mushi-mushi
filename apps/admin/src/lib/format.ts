@@ -191,19 +191,6 @@ export function consoleTimeSpan(oldest: string, newest: string, opts: { now?: Da
   return hm(a) === hm(b) ? `${dayB} ${hm(b)}` : `${dayB} ${hm(a)}–${hm(b)}`
 }
 
-/**
- * A report's headline: the part before " — " when the classifier wrote "what — more detail"
- * ("The GET /api/calendar request failed… — The request produced a PrismaClientKnownRequestError…"
- * said one fact twice in every row, 2026-11-16). The whole text stays the tooltip. A short
- * first part (under 20 characters) is not a headline, so the text is kept whole.
- */
-export function reportHeadline(raw: string): string {
-  const text = trackerIdLast(raw)
-  const at = text.indexOf(' — ')
-  if (at < 20) return packageFirst(text)
-  return packageFirst(text.slice(0, at).replace(/[.;:,]\s*$/, ''))
-}
-
 const SECURITY_HOLE = /^Known security (holes?) in (.+): upgrade to (\S+)$/
 
 /**

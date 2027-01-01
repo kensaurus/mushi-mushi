@@ -7,6 +7,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import {
   fetchLatestCheckRun,
   fetchPullRequest,
@@ -130,7 +131,7 @@ async function syncPrLifecycle(
     // Once per instance: before the migration every open attempt would warn on every sweep.
     if (error && !mergeStateWarned) {
       mergeStateWarned = true
-      log.warn('pr mergeable state not saved', { attemptId: attempt.id, error: error.message })
+      log.warn('pr mergeable state not saved', { attemptId: attempt.id, error: errorForLog(error) })
     }
   }
   return { state, headSha: pr.headSha ?? null }
@@ -172,7 +173,7 @@ async function readCiInfra(
     const out = await refreshFixCiInfra(db, gh, { projectId: attempt.project_id, repo, headSha, now: new Date() })
     return out.read ? out.verdict : undefined
   } catch (err) {
-    log.warn('CI job read failed', { attemptId: attempt.id, error: err instanceof Error ? err.message : String(err) })
+    log.warn('CI job read failed', { attemptId: attempt.id, error: errorForLog(err) })
     return undefined
   }
 }
@@ -202,7 +203,7 @@ export async function syncOne(
   } catch (err) {
     log.warn('pull request fetch failed', {
       attemptId: attempt.id,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorForLog(err),
     })
   }
 

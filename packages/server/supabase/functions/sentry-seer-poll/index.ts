@@ -21,6 +21,7 @@
 import { Hono } from 'npm:hono@4'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import {
   applySeerAnalysis,
@@ -76,7 +77,7 @@ async function readVaultSecret(
   const secretId = isVaultUri ? ref.slice('vault://'.length) : ref
   const { data, error } = await db.rpc('vault_get_secret', { secret_id: secretId })
   if (error) {
-    log.warn('vault_get_secret failed', { error: error.message })
+    log.warn('vault_get_secret failed', { error: errorForLog(error) })
     return isVaultUri ? null : ref
   }
   if (typeof data === 'string' && data) return data
@@ -168,7 +169,7 @@ function kickClassification(reportId: string, projectId: string): void {
     .then((res) => {
       if (!res.ok) log.warn('auto-import: classification kick failed', { reportId, status: res.status })
     })
-    .catch((err) => log.warn('auto-import: classification kick failed', { reportId, err: String(err) }))
+    .catch((err) => log.warn('auto-import: classification kick failed', { reportId, err: errorForLog(err) }))
   const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime
   edgeRuntime?.waitUntil(run)
 }

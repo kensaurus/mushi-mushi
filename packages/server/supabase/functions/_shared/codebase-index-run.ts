@@ -20,6 +20,7 @@ import { GITHUB_CALLS_KEPT, blobGroups, type BlobRead, type TreeFile } from './g
 import { extractImportSpecifiers } from './import-resolve.ts'
 import type { IndexBudget, IndexedFile, IndexState } from './index-work.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { pgSafeSlice, pgSafeText } from './pg-text.ts'
 
 const log = rootLog.child('codebase-index')
@@ -173,7 +174,7 @@ export async function noteUploadedFile(db: SupabaseClient, projectId: string, pa
   const { error: insertErr } = error
     ? { error }
     : await db.from(STATE_TABLE).insert({ project_id: projectId, repo_id: null, file_path: path })
-  if (insertErr) log.warn('uploaded file not noted', { projectId, err: dbDiagnosticMessage(insertErr.message) })
+  if (insertErr) log.warn('uploaded file not noted', { projectId, err: errorForLog(insertErr) })
 }
 
 /**
@@ -199,7 +200,7 @@ export async function clearFormerUpload(db: SupabaseClient, projectId: string, p
   try {
     if (await formerUpload(db, projectId, path, formerPath)) await removeFromIndex(db, projectId, [formerPath])
   } catch (err) {
-    log.warn('former path of an uploaded file not cleared', { projectId, err: dbDiagnosticMessage(err instanceof Error ? err.message : String(err)) })
+    log.warn('former path of an uploaded file not cleared', { projectId, err: errorForLog(err) })
   }
 }
 

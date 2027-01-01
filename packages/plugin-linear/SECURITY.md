@@ -11,7 +11,7 @@
 
 | Version | Supported |
 |---------|-----------|
-| 0.x     | Yes       |
+| The latest release of each `@mushi-mushi/*` package and of `mushi-mushi` | Yes |
 
 ## Reporting a Vulnerability
 
@@ -41,7 +41,7 @@ Include:
 | Day | Action |
 |-----|--------|
 | 0 | Report received |
-| ≤ 2 | Acknowledgment + assigned a tracking ID |
+| A few business days | We confirm receipt and tell you when to expect a fix |
 | ≤ 7 | Triage complete: severity assigned (CVSS 3.1) and target patch date communicated |
 | ≤ 30 | Patch released for critical / high (CVSS ≥ 7.0); ≤ 60 days for medium; best-effort for low |
 | Patch + 7 | Public advisory + CVE published; reporter credited unless they declined |
@@ -91,7 +91,7 @@ permission).
 
 - **Never commit your API keys** — use environment variables
 - **Rotate API keys** regularly via the admin console
-- **Enable SSO** for team projects (Enterprise tier)
+- **Ask for SSO** for team projects (Enterprise, on request)
 - **Review audit logs** periodically for suspicious activity
 - **Verify SDK integrity** with `npm audit signatures` after install
 - **Set `Content-Security-Policy`** on any page embedding the Mushi widget;

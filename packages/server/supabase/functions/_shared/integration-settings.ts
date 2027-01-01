@@ -24,6 +24,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { PlatformSettings } from './integration-probes.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { isOperatorProject } from './operator-gate.ts'
 import { projectOrgRow } from './project-org.ts'
 import { LANGFUSE_HOST_ENV_VARS } from './langfuse-host.ts'
@@ -206,7 +207,7 @@ export async function resolveEffectivePlatformSettings(
   if (projectResult.error) {
     log.warn('resolveEffectivePlatformSettings: failed to load project_settings', {
       projectId,
-      err: projectResult.error.message,
+      err: errorForLog(projectResult.error),
     })
   }
 
@@ -224,7 +225,7 @@ export async function resolveEffectivePlatformSettings(
     if (orgErr) {
       log.warn('resolveEffectivePlatformSettings: failed to load org settings', {
         orgId,
-        err: orgErr.message,
+        err: errorForLog(orgErr),
       })
     }
     orgRow = (orgData ?? {}) as Record<string, string | null>

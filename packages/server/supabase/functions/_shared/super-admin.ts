@@ -23,6 +23,7 @@
 import type { Context, Next } from 'npm:hono@4'
 import { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 export const SUPER_ADMIN_ROLE = 'super_admin'
 
@@ -41,7 +42,7 @@ export async function getUserRole(userId: string): Promise<string | null> {
   } catch (err) {
     log.warn('super_admin_role_lookup_failed', {
       userId,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
     return null
   }

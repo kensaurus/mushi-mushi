@@ -10,7 +10,8 @@ import { apiFetch } from '../../lib/supabase'
 
 export interface LiveBug extends BugLookInput {
   id: string
-  /** Short title written at triage; null until the report is classified. */
+  /** Title and summary are written at triage; null until the report is classified. */
+  title?: string | null
   summary?: string | null
   description: string
   severity: string | null

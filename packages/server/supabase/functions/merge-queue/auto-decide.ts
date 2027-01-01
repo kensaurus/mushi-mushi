@@ -12,6 +12,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { recordFixDecision } from '../_shared/fix-decisions.ts'
 import { applyDeferredAlreadyFixed } from '../_shared/agent-verdict.ts'
 import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
@@ -104,7 +105,7 @@ async function fixEvent(db: SupabaseClient, a: AttemptRow, kind: 'merge_queue' |
     dedupe_key: `auto-decide:${a.id}:${decision}`,
     payload: { autoDecide: decision, pr: a.pr_url },
   })
-  if (error && (error as { code?: string }).code !== '23505') log.warn('auto-decide event not written', { fixAttemptId: a.id, err: error.message })
+  if (error && (error as { code?: string }).code !== '23505') log.warn('auto-decide event not written', { fixAttemptId: a.id, err: errorForLog(error) })
 }
 
 /** The report goes back to the fix lanes, or waits for a person, once it has no live PR. */
@@ -414,7 +415,7 @@ export async function runAutoDecide(
   }
   if (touched.length) {
     const { error: touchErr } = await db.from('fix_attempts').update({ auto_decide_checked_at: now.toISOString() }).in('id', touched)
-    if (touchErr) log.warn('auto-decide stamp failed', { count: touched.length, err: touchErr.message.slice(0, 200) })
+    if (touchErr) log.warn('auto-decide stamp failed', { count: touched.length, err: errorForLog(touchErr) })
   }
   return { tally, decisions }
 }

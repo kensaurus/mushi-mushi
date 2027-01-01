@@ -183,6 +183,42 @@ describe('a key the server does not accept', () => {
   })
 })
 
+describe('no connection', () => {
+  // Both ways in: the browser sign-in, and a key that was passed in.
+  it.each([['the sign-in', { projectId: undefined, apiKey: undefined }], ['a key', {}]])('%s says so, asks for no key and writes nothing', async (_way, flags) => {
+    vanillaApp()
+    vi.stubGlobal('fetch', async () => { throw new TypeError('fetch failed') })
+    await expect(wizard(flags)).rejects.toMatchObject({
+      code: 'E_NETWORK',
+      message: 'Could not reach Mushi Mushi. Check your connection and run the same command again.',
+      hint: undefined,
+    })
+    expect(existsSync(join(dir, '.env.local'))).toBe(false)
+    expect(h.spawned).toEqual([])
+  })
+})
+
+describe('the connection drops while the sign-in waits for approval', () => {
+  const start = { device_code: 'dc', user_code: 'ABCD-EFGH', verification_uri: 'https://console.test/cli-auth', expires_in: 600, interval: 0.001 }
+  const signIn = (poll: () => Response) => vi.stubGlobal('fetch', async (url: string) => {
+    if (String(url).endsWith('/device/start')) return new Response(JSON.stringify({ ok: true, data: start }))
+    return poll()
+  })
+
+  it('says so, and does not ask to approve again or for a key', async () => {
+    vanillaApp()
+    signIn(() => { throw new TypeError('fetch failed') })
+    await expect(wizard({ projectId: undefined, apiKey: undefined })).rejects.toMatchObject({ code: 'E_NETWORK', hint: undefined })
+    expect(existsSync(join(dir, '.env.local'))).toBe(false)
+  })
+
+  it('a server that answers with an error is not "no connection"', async () => {
+    vanillaApp()
+    signIn(() => new Response('{}', { status: 502 }))
+    await expect(wizard({ projectId: undefined, apiKey: undefined })).rejects.toMatchObject({ code: 'E_AUTH_MISSING' })
+  })
+})
+
 describe('what goes into the env file', () => {
   it('a project ID with a line break changes nothing: it would add settings of its own', async () => {
     vanillaApp()
@@ -217,11 +253,42 @@ describe('"Count visits?"', () => {
     expect(code()).toContain('trackSessions: true,')
   })
 
-  it('--yes asks nothing, writes nothing about visits and says they are counted', async () => {
+  // An AI editor usually runs --yes, and nobody saw the question: counting everyone's visits is the owner's to choose.
+  it('--yes asks nothing, writes that visits are off and says so', async () => {
     vanillaApp()
-    expect(await wizard()).toContain('counts visits. Say so in your privacy page, or turn it off')
-    expect(code()).not.toContain('trackSessions')
+    expect(await wizard({ dryRun: true })).toContain('Visits: not counted.')
+    const out = await wizard()
+    expect(out).toContain('counts no visits. To record some for a while')
+    expect(out).not.toMatch(/counts visits|visits are counted/i)
+    expect(code()).toContain("trackSessions: 'on-demand',")
     expect(typed.asked).toEqual([])
+  })
+
+  it('--yes prints the setting where the code is pasted by hand', async () => {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo', dependencies: { react: '19.0.0', vite: '6.0.0' } }))
+    writeFileSync(join(dir, 'package-lock.json'), '{}')
+    mkdirSync(join(dir, 'src'))
+    expect(await wizard()).toContain("trackSessions: 'on-demand',")
+  })
+
+  it('a yes from before stays a yes in a --yes run', async () => {
+    vanillaApp()
+    await atTerminal('yes')
+    const first = code()
+    expect(await wizard()).toContain('counts visits, as you chose')
+    expect(code()).toBe(first)
+  })
+
+  it.each([
+    ["trackSessions: 'on-demand'", 'counts no visits'],
+    ['trackSessions: false', 'counts no visits'],
+    ['', 'counts visits. Say so in your privacy page'],
+  ])('an app whose own code has "%s" keeps it, and the last line says what it does', async (setting, said) => {
+    vanillaApp()
+    const own = `import { Mushi } from 'mushi-mushi'\nMushi.init({ ${setting} })\n`
+    writeFileSync(join(dir, 'src/main.js'), own)
+    expect(await wizard()).toContain(said)
+    expect(code()).toBe(own)
   })
 
   it('an app that already uses the SDK is not asked and not changed', async () => {
@@ -299,7 +366,7 @@ describe('a run ends with what is proven', () => {
     expect(out).toContain('Not finished yet: 4 of 5 done. Next: start your app, open it and send one report with the report button, then run `npx mushi-mushi doctor`')
     expect(out).not.toContain('Setup complete.')
     expect(process.exitCode).toBeUndefined()
-    expect(out).toContain('Mushi Mushi counts visits. Say so in your privacy page, or turn it off with analytics: { enabled: false }')
+    expect(out).toContain('Mushi Mushi counts no visits.')
   })
 
   it('"Setup complete." once the app itself has checked in with these settings', async () => {
@@ -514,7 +581,7 @@ describe('"What is wrong in your app right now?"', () => {
   })
 
   it.each([
-    [{ status: 'quota_exceeded' }, "This month's diagnoses are used up, so there is no answer yet"],
+    [{ status: 'new', processing_error: 'quota_exceeded:NO_SUBSCRIPTION_OVER_FREE' }, "This month's diagnoses are used up, so there is no answer yet"],
     [{ status: 'classified', summary: 'guess', processing_error: 'stage1_llm_unavailable: no key' }, 'no AI answered on your server. Check its AI key: https://console.test/settings?tab=byok'],
     [{ status: 'dismissed' }, `You can read the answer here: ${LINK}`],
   ])('a report without a diagnosis says why: %o', async (row, text) => {

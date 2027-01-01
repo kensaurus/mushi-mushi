@@ -17,6 +17,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { logAudit, type AuditAction } from './audit.ts'
 import { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const mcpToolLog = log.child('mcp:tool')
 
@@ -119,10 +120,10 @@ export async function recordMcpToolInvocation(input: McpToolInvocationInput): Pr
     // 23505 on the stdio request_id index: another request from the same
     // stdio tool call already wrote the row (mcp-stdio-usage.ts).
     if (error && error.code !== '23505') {
-      mcpToolLog.error('tool.persist_failed', { ...meta, err: error.message })
+      mcpToolLog.error('tool.persist_failed', { ...meta, err: errorForLog(error) })
     }
   } catch (err) {
-    mcpToolLog.error('tool.persist_failed', { ...meta, err: String(err) })
+    mcpToolLog.error('tool.persist_failed', { ...meta, err: errorForLog(err) })
   }
 
   if (input.audit?.actorId && input.projectId && input.status === 'ok') {

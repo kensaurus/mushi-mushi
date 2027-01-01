@@ -15,6 +15,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { parsePullRequestUrl } from './pr-substance.ts'
 import { buildPersonChangesPrompt } from './person-changes.ts'
 import { askIsActive } from './person-changes-status.ts'
@@ -108,7 +109,7 @@ export const readPullLive: ReadPull = async (db, fix) => {
       files: listed && { files: listed.files.map((f) => ({ filename: f.filename, previousFilename: f.previousFilename ?? null })), complete: listed.complete, patches: listed.files.map((f) => f.patch ?? '') },
     }
   } catch (err) {
-    log.warn('ask: pull request not read', { err: err instanceof Error ? err.message : String(err) })
+    log.warn('ask: pull request not read', { err: errorForLog(err) })
     return null
   }
 }
@@ -131,7 +132,7 @@ async function event(db: SupabaseClient, ask: { id: string; project_id: string; 
     fix_attempt_id: ask.fix_attempt_id, project_id: ask.project_id, kind: 'followup', status, label,
     detail: detail.slice(0, 500), at: now.toISOString(), dedupe_key: `ask-${step}:${ask.id}`, payload: { askId: ask.id },
   })
-  if (error && error.code !== '23505') log.warn('ask event not saved', { askId: ask.id, err: error.message })
+  if (error && error.code !== '23505') log.warn('ask event not saved', { askId: ask.id, err: errorForLog(error) })
 }
 
 /**
@@ -239,7 +240,7 @@ export async function settleAskClaim(db: SupabaseClient, askId: string, run: { h
   await event(db, ask, 'ok', 'Changes pushed', `Your worker pushed ${run.headAfter.slice(0, 7)} to the pull request; AI reviews it again.`, 'pushed', now)
   const { enqueueFixReview } = await import('./fix-review-db.ts')
   const res = await enqueueFixReview(db as never, { fixAttemptId: ask.fix_attempt_id, projectId: ask.project_id, reportId: ask.report_id, prUrl: ask.pr_url }, { force: true, now, person: true, headSha: run.headAfter })
-  if (!res.queued) log.warn('re-review not queued after an ask', { askId: ask.id, err: res.error ?? null })
+  if (!res.queued) log.warn('re-review not queued after an ask', { askId: ask.id, err: res.error == null ? null : errorForLog(res.error) })
 }
 
 /** A person ended a worker's ask by starting over: free its reports, so the new fix can start. The daemon drops the lost claim. */

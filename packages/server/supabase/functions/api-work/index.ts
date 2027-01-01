@@ -8,7 +8,8 @@
  *              and its proof back), and what it finds in the CI by itself (ci-upkeep.ts,
  *              ADR 0162);
  *            - agent skills (skills.ts: the catalog, its sources and skill pipelines), from
- *              api-ext on 2027-01-01, when the code search took api-ext past its budget.
+ *              api-ext on 2027-01-01, when the code search took api-ext past its budget;
+ *            - the portfolio funnel (portfolio-funnel.ts), from api-ext on 2027-01-01 (the same budget).
  *          `api-more` was at its 4,540,000-byte upload budget, and the upkeep modules
  *          that a worker's claim loads took it past. Both groups share those modules,
  *          so together they cost one copy, in a function with room.
@@ -39,6 +40,7 @@ import { registerWorkRoutes } from '../api/routes/work.ts'
 import { registerUpkeepRoutes } from '../api/routes/upkeep.ts'
 import { registerCiUpkeepRoutes } from '../api/routes/ci-upkeep.ts'
 import { registerSkillsRoutes } from '../api/routes/skills.ts'
+import { registerPortfolioFunnelRoutes } from '../api/routes/portfolio-funnel.ts'
 
 ensureSentry('api-work')
 
@@ -62,6 +64,8 @@ registerUpkeepRoutes(app)
 registerCiUpkeepRoutes(app)
 // Agent skills: the catalog, its sources and skill pipelines.
 registerSkillsRoutes(app)
+// The portfolio funnel: each app's steps side by side.
+registerPortfolioFunnelRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

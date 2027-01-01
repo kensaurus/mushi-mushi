@@ -21,6 +21,7 @@ import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { mapBounded } from '../../_shared/portfolio.ts'
 import { jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
@@ -113,7 +114,7 @@ export function registerPortfolioFunnelRoutes(app: Hono<{ Variables: Variables }
         p_breakdown: null,
       })
       if (error) {
-        flog.warn('product_funnel failed', { projectId: p.id, err: error.message })
+        flog.warn('product_funnel failed', { projectId: p.id, err: errorForLog(error) })
         return { ...base, state: 'error', steps: [], overallPct: null }
       }
       const steps = (((data as { steps?: FunnelStep[] } | null)?.steps) ?? []).map((s) => ({ name: s.name, entered: Number(s.entered ?? 0), converted: Number(s.converted ?? 0), pct: Number(s.pct ?? 0) }))

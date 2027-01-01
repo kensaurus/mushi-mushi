@@ -6,6 +6,7 @@
 
 import { getServiceClient } from './db.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { resolveProjectGithubToken, parseGithubRepoUrl } from './github.ts'
 import { githubJobScope } from './github-job-scope.ts'
 import {
@@ -118,7 +119,7 @@ export async function runSdkUpgradeJob(jobId: string): Promise<SdkUpgradeRunResu
     log.warn('sdk-upgrade-runner: could not mark job running', {
       jobId,
       claim,
-      error: runErr?.message,
+      error: runErr ? errorForLog(runErr) : undefined,
     })
     return { ok: false, status: 'skipped', error: 'Job already started by another worker.' }
   }

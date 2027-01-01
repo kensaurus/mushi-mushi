@@ -68,7 +68,7 @@ export async function serverJob(number: number, projectId?: string): Promise<Ser
   const { run } = await upkeepCall<{ run: { jobs: Shown[] } | null }>('GET', `/v1/admin/projects/${appOf(projectId)}/upkeep`)
   const j = run?.jobs.find((x) => x.number === number)
   if (!j) {
-    throw new MushiCliError('E_INVALID_INPUT', run ? `The open run of this app has no job ${number}.` : 'This app has no open upkeep run.', 'mushi upkeep next gives the next job and its number. So does the MCP tool get_next_upkeep_job.')
+    throw new MushiCliError('E_INVALID_INPUT', run ? `The open run of this app has no job ${number}.` : 'This app has no open upkeep run.', 'npx mushi-mushi upkeep next gives the next job and its number. So does the MCP tool get_next_upkeep_job.')
   }
   return { job: parseJob(JSON.stringify({ id: j.name, start: j.start, item: j.item })), id: j.id, number: j.number, state: j.state, commit: j.commit }
 }

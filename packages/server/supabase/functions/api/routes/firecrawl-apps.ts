@@ -17,6 +17,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { siteWatchRun } from '../../_shared/check-outcome.ts';
 import { mapWithConcurrency } from '../../_shared/concurrency.ts';
 import { resolveFirecrawl } from '../../_shared/firecrawl.ts';
@@ -100,7 +101,7 @@ async function readApp(db: Db, projectId: string) {
   const part = <T>(name: Part, p: Promise<T>, empty: T): Promise<T> =>
     p.catch((err: unknown) => {
       failed.push(name);
-      slog.warn('part not read', { projectId, part: name, err: String(err).slice(0, 200) });
+      slog.warn('part not read', { projectId, part: name, err: errorForLog(err) });
       return empty;
     });
   const [w, a, r, key] = await Promise.all([

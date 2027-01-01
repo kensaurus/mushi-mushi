@@ -145,7 +145,7 @@ const navbar = (
     </Anchor>
     {/* Auth-aware chrome: "Open console" when the console's signed-in hint
         cookie is set (or the docs bridge session, with the avatar pill),
-        otherwise Sign in / Start free / Free check. See NavbarAuthChrome. */}
+        otherwise Sign in / Sign up free / Setup guide. See NavbarAuthChrome. */}
     <NavbarAuthChrome />
   </Navbar>
 )

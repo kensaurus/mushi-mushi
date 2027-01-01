@@ -35,7 +35,7 @@ export const NOTICE_SETTINGS_COLUMNS = 'user_id, serious, ready, stuck, critical
 type SettingsRow = NoticeSettings & { user_id: string }
 
 /** `count` is all of Needs you, as the sidebar and Home say it; `items` are the rows that were read. */
-type AppNeeds = { items: NoticeItem[]; count: number }
+export type AppNeeds = { items: NoticeItem[]; count: number }
 
 /** The apps read together. A read that comes back full is cut short, and its apps are read in halves. */
 const APPS_PER_READ = 20
@@ -46,7 +46,7 @@ const PEOPLE_AT_ONCE = 10
  * times the reports 1.4 s. The server is slower, so one round does about half of that.
  */
 const PEOPLE_PER_ROUND = 100
-const APPS_PER_ROUND = 150
+export const APPS_PER_ROUND = 150
 /** More devices than this are not looked at. */
 const MAX_DEVICES = 50_000
 
@@ -63,14 +63,14 @@ const liveDeps: BugNoticesDeps = {
   configured: () => getVapidConfig() !== null,
 }
 
-function chunk<T>(list: readonly T[], size: number): T[][] {
+export function chunk<T>(list: readonly T[], size: number): T[][] {
   const out: T[][] = []
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size))
   return out
 }
 
 /** jsonb gives the keys back in its own order. */
-function sameMemory(a: Record<string, string> | null, b: Record<string, string>): boolean {
+export function sameMemory(a: Record<string, string> | null, b: Record<string, string>): boolean {
   if (a === null) return false
   const keys = Object.keys(a)
   return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k])
@@ -80,7 +80,7 @@ function sameMemory(a: Record<string, string> | null, b: Record<string, string>)
  * What needs somebody in each of these apps. An app is missing when one read for it failed: the page would
  * show a shorter list, but here a bug left out by mistake would be announced as new later.
  */
-async function itemsOf(db: Db, ids: readonly string[], now: Date): Promise<Map<string, AppNeeds>> {
+export async function itemsOf(db: Db, ids: readonly string[], now: Date): Promise<Map<string, AppNeeds>> {
   const out = new Map<string, AppNeeds>()
   for (const part of chunk(ids, APPS_PER_READ)) {
     const reads = watchReads(db, DEFAULT_PAGE_ROWS)
@@ -106,13 +106,13 @@ async function itemsOf(db: Db, ids: readonly string[], now: Date): Promise<Map<s
   return out
 }
 
-/** Reports put off to a later day are not announced (team-card-gate.ts). When that can't be read, none of them is. */
-async function heldAmong(db: Db, ids: readonly string[], now: Date): Promise<Set<string>> {
+/** Reports put off to a later day are not announced (team-card-gate.ts), nor those `leaveOut` names. When that can't be read, none of them is. */
+export async function heldAmong(db: Db, ids: readonly string[], now: Date, leaveOut: (metadata: Record<string, unknown> | null) => boolean = () => false): Promise<Set<string>> {
   const held = new Set(ids)
   for (const part of chunk(ids, 100)) {
     const { data, error } = await db.from('reports').select('id, custom_metadata').in('id', part)
     if (error) continue
-    for (const r of (data ?? []) as Array<{ id: string; custom_metadata: Record<string, unknown> | null }>) if (!putOffUntil(r.custom_metadata, now)) held.delete(r.id)
+    for (const r of (data ?? []) as Array<{ id: string; custom_metadata: Record<string, unknown> | null }>) if (!putOffUntil(r.custom_metadata, now) && !leaveOut(r.custom_metadata)) held.delete(r.id)
   }
   return held
 }

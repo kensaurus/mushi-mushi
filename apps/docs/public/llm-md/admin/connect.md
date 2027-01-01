@@ -88,7 +88,7 @@ The bump edits `package.json` only. Add the
 opens after your own package manager has refreshed the lockfile, so
 `npm ci` / `pnpm install --frozen-lockfile` pass.
 
-CLI equivalent: see [SDK reference → CLI](/sdks/cli) (`mushi upgrade` for local bumps).
+CLI equivalent: see [SDK reference → CLI](/sdks/cli) (`npx mushi-mushi upgrade` for local bumps).
 
 ---
 
@@ -99,7 +99,7 @@ Copy the snippet → paste into your app → deploy or run locally.
 
 ### Wire MCP
 In the editor step, click **Add to Cursor** (or your editor's button), restart
-the IDE, then run `mushi doctor`.
+the IDE, then run `npx mushi-mushi doctor`.
 
 ### Connect GitHub
 Press **Connect GitHub**, sign in to GitHub and pick your repository. The list
@@ -108,19 +108,19 @@ If the Mushi Mushi GitHub App is not on your account yet, GitHub asks you to ins
 it first.
 
 ### Wire CLI (SDK + env + MCP)
-`mushi connect` saves credentials, writes the SDK env vars to `.env.local` and wires
+`npx mushi-mushi connect` saves credentials, writes the SDK env vars to `.env.local` and wires
 Cursor MCP. With your own server it writes that address too, and prints the line
 your code needs if [your SDK does not read it](/concepts/credentials#api-endpoint). The Set up page's CLI strip and the project success panel give you this
 command with your project ID filled in:
 
 ```bash
-MUSHI_API_KEY=mushi_xxx mushi connect \
+MUSHI_API_KEY=mushi_xxx npx mushi-mushi connect \
   --project-id <uuid> \
   --endpoint https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api \
   --write-env --wire-ide --wait
 ```
 
-Run `mushi login` first if you need to paste an API key interactively. SDK-only: `mushi init --project-id <uuid>`.
+Run `npx mushi-mushi login` first if you need to paste an API key interactively. SDK-only: `npx mushi-mushi init --project-id <uuid>`.
 
 ### Verify
 Click **Send test report** on the app's row in [Manage apps](/admin/projects), or

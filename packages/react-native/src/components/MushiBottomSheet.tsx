@@ -577,8 +577,9 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
       // has one too, with its own words: the form still open would invite a second Send.
       const slow = outcome.failureKind === 'rate_limited'
       setKept(outcome.ok ? '' : slow ? t.flows.success.rateLimited : t.flows.success.queuedOffline)
+      const hint = slow ? t.flows.success.rateLimitedHint : outcome.failureKind === 'credentials' ? t.flows.success.keyRejectedHint : t.flows.success.queuedHint
       setSentNote(
-        [!outcome.ok && (slow ? t.flows.success.rateLimitedHint : t.flows.success.queuedHint), outcome.screenshotDropped && t.flows.success.screenshotDropped]
+        [!outcome.ok && hint, outcome.screenshotDropped && t.flows.success.screenshotDropped]
           .filter(Boolean).join(' '),
       )
       setPhase('sent')

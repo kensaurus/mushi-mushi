@@ -21,6 +21,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { RADAR_VULN_GATE } from '../_shared/radar/gates.ts'
@@ -65,7 +66,7 @@ async function handler(req: Request): Promise<Response> {
   if (only) repoQ = repoQ.eq('project_id', only)
   const { data: repos, error } = await repoQ
   if (error) {
-    slog.error('failed to list projects', { err: error.message })
+    slog.error('failed to list projects', { err: errorForLog(error) })
     return json({ ok: false, error: error.message }, 500)
   }
   const ids = [...new Set((repos ?? []).map((r: { project_id: string }) => r.project_id))]

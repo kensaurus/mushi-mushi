@@ -97,6 +97,7 @@ type PromptReport = Pick<
   | 'reproduction_steps'
   | 'processing_error'
   | 'fix_packet'
+  | 'last_deploy'
   | 'app_version'
   | 'sdk_package'
   | 'sdk_version'
@@ -115,8 +116,8 @@ type PromptReport = Pick<
  */
 function quoted<T extends Pick<ReportDetail, 'id' | 'prompt_source'>>(report: T): T {
   if (!report.prompt_source) return report
-  const { id, status, severity, category, fix_packet, ai_addressed_text, risky_command_text, agent_file_text } = report as Partial<ReportDetail>
-  return { ...report.prompt_source, id, status, severity, category, fix_packet, ai_addressed_text, risky_command_text, agent_file_text } as unknown as T
+  const { id, status, severity, category, fix_packet, last_deploy, ai_addressed_text, risky_command_text, agent_file_text } = report as Partial<ReportDetail>
+  return { ...report.prompt_source, id, status, severity, category, fix_packet, last_deploy, ai_addressed_text, risky_command_text, agent_file_text } as unknown as T
 }
 
 /** Collapse whitespace and cut to `max` chars with an ellipsis. */
@@ -391,7 +392,7 @@ export function buildFixPrompt(stored: PromptReport, options: FixPromptOptions =
     diagnosis.push(
       '',
       '## Why it broke',
-      view.kind === 'pending'
+      view.kind === 'pending' || view.kind === 'waiting'
         ? 'Not diagnosed yet. Reproduce it first, then read the evidence below.'
         : view.kind === 'no_model'
           ? 'No AI diagnosis: this report was filed already sorted. The report text says what is wrong; check it in the code, then read the evidence below.'
@@ -399,6 +400,7 @@ export function buildFixPrompt(stored: PromptReport, options: FixPromptOptions =
     )
   }
   if (d?.suggestedFix) diagnosis.push('', '## Suggested fix', d.suggestedFix)
+  if (report.last_deploy?.line) diagnosis.push('', defuse(clip(report.last_deploy.line, 400)))
 
   const steps = d?.reproductionSteps ?? []
   if (steps.length > 0) diagnosis.push('', '## How to reproduce', ...steps.map((s, i) => `${i + 1}. ${s}`))

@@ -264,8 +264,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/feedback",
     markdown: "admin/feedback.md",
     keywords: ["admin", "feedback", "help", "support"],
-    headings: ["Related pages"],
-    excerpt: "The Help & support page in Mushi Mushi shows what became of each bug or idea you sent from the console, and when it was sent, answered and shipped.",
+    headings: ["Where to ask", "What to write", "Your messages in the console", "Related pages"],
+    excerpt: "Where to ask for help with Mushi Mushi, what to write so you get a useful answer, and how to read the answers in the console.",
   },
   {
     title: "Fine-tuning",
@@ -715,7 +715,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/sso.md",
     keywords: ["admin", "sso", "single", "sign-on"],
     headings: ["Supported protocols", "Registering an identity provider", "Verifying a domain", "Identity providers", "Disconnecting a provider", "Signing in", "API", "Related pages"],
-    excerpt: "Register a SAML 2.0 identity provider for Mushi Mushi in Supabase Auth, and record OIDC provider details, from the Single sign-on view of the console.",
+    excerpt: "Single sign-on with a SAML 2.0 identity provider is set up on request on the Enterprise plan. How to register a provider and prove your email domains.",
   },
   {
     title: "Storage",
@@ -1200,7 +1200,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/how-it-works",
     markdown: "how-it-works.md",
     keywords: ["how-it-works", "works", "shown", "real", "screens"],
-    headings: ["The four steps", "Before you install: check your live app free", "1. Your user reports a bug", "2. From the report to a merged fix", "What gets easier", "Why it works this way", "For developers", "How a bug moves"],
+    headings: ["The four steps", "1. Your user reports a bug", "2. From the report to a merged fix", "What gets easier", "Why it works this way", "For developers", "How a bug moves", "Connect your AI editor"],
     excerpt: "Watch a bug go from a user's report to a fix: what you do at each step, what Mushi Mushi does, and the real screens from report button to fix prompt.",
   },
   {

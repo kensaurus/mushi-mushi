@@ -27,6 +27,7 @@ import type { Variables } from '../types.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { executeConnectorAction, requestConnectorAction } from '../../_shared/connector-actions.ts'
 import { isStoreMediaAction, type StoreMediaActs } from '../../_shared/connectors/types.ts'
@@ -182,7 +183,7 @@ async function withKit(c: Context, deps: ReleaseKitRouteDeps, mode: 'read' | 'wr
     return await handler(c, deps, { db, projectId, release, kit, userId })
   } catch (err) {
     if (err instanceof KitMigrationPending) return jsonError(c, 'MIGRATION_PENDING', err.message, 409)
-    klog.warn('release kit request failed', { projectId, releaseId, err: String(err).slice(0, 200) })
+    klog.warn('release kit request failed', { projectId, releaseId, err: errorForLog(err) })
     return jsonError(c, 'DB_ERROR', 'The release kit could not be read or saved. Try again in a moment.', 500)
   }
 }

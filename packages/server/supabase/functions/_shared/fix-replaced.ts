@@ -13,6 +13,7 @@ import type { getServiceClient } from './db.ts'
 import { foldedIntoOf, type FoldedInto } from './fix-loop-status.ts'
 import { holdReportsFoldedLate } from './fix-merge.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { isRevertTitle, replacesFix, saysItReplaces } from './release-ship.ts'
 import type { PullFacts } from './release-ship-github.ts'
 
@@ -85,7 +86,7 @@ export async function askAboutReplacedFixes(
     if (asked.length > 0) log.info('a merged PR says it replaces open fixes: asking', { repo, pr: release.number, reports: asked.length })
     return asked
   } catch (err) {
-    log.warn('replaced fixes not checked (non-fatal)', { repo, pr: release.number, err: err instanceof Error ? err.message : String(err) })
+    log.warn('replaced fixes not checked (non-fatal)', { repo, pr: release.number, err: errorForLog(err) })
     return []
   }
 }
@@ -106,6 +107,6 @@ async function noteReplaced(db: Db, a: ReplacedAttempt, fixNumber: number, relea
     .eq('status', 'fixing')
     .select('id')
     .maybeSingle()
-  if (error) log.warn('replaced fix not noted (non-fatal)', { reportId: a.report_id, err: error.message })
+  if (error) log.warn('replaced fix not noted (non-fatal)', { reportId: a.report_id, err: errorForLog(error) })
   return !!done
 }

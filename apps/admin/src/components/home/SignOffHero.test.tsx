@@ -67,6 +67,8 @@ describe('Home sign-off tile', () => {
   it('does not call a fix high-risk when nobody knows its risk', async () => {
     await render({ ...COUNTS, riskUnknown: 4, riskUnknownUnreviewed: 4, highUnreviewed: 4, leadUnreviewed: 4 })
     expect(container.querySelector('.text-3xl')!.nextElementSibling!.textContent).toBe('0 of them high risk')
+    // "0 of them high risk" stood over "at least 40 minutes for the risky ones" (2027-01-01).
+    expect(container.querySelector('[data-testid="home-sign-off-time"]')!.textContent).toMatch(/ for the ones of unknown risk$/)
     // The parts add up to the number, as the row of the list says them.
     await render({ ...COUNTS, riskUnknown: 1, riskUnknownUnreviewed: 1, highUnreviewed: 5, leadUnreviewed: 5, unreviewed: 31 })
     expect(container.querySelector('.text-3xl')!.textContent).toBe('31')

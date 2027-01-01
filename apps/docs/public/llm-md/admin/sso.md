@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/sso
 
 ---
 title: Single sign-on
-description: Register a SAML 2.0 identity provider for Mushi Mushi in Supabase Auth, and record OIDC provider details, from the Single sign-on view of the console.
+description: Single sign-on with a SAML 2.0 identity provider is set up on request on the Enterprise plan. How to register a provider and prove your email domains.
 ---
 
 # Single sign-on
@@ -15,7 +15,9 @@ The Single sign-on view registers identity providers
 for the active project in the Supabase Auth instance behind Mushi Mushi. Settings are
 stored per project.
 
-SSO is available on the **Enterprise** plan (the `sso` entitlement). Without it the Team tab is
+On Mushi Mushi Cloud, single sign-on is on the **Enterprise** plan, on request: [write to us](mailto:kensaurus@gmail.com?subject=Mushi%20Mushi%20single%20sign-on) before you start the steps below. On your own server, turn SAML on in Supabase Auth first.
+
+Without the plan (the `sso` entitlement) the Team tab is
 hidden, and opening the address shows which plan includes it. The API also checks the Enterprise license: without one it runs in
 evaluation mode, which is licensed for development and testing only.
 
@@ -25,7 +27,7 @@ evaluation mode, which is licensed for development and testing only.
 
 | Protocol | Use when |
 |----------|---------|
-| **SAML 2.0** (self-service) | Your IdP exposes a metadata URL (Okta, Azure AD, Google Workspace) |
+| **SAML 2.0** | Your IdP exposes a metadata URL (Okta, Azure AD, Google Workspace) |
 | **OpenID Connect** | Saved for audit only. Supabase's Auth Admin API has no OIDC endpoint, so Mushi Mushi cannot register it; the issuer and client ID are kept so you can quote them in a Supabase support ticket |
 
 ---
@@ -138,4 +140,4 @@ DELETE /v1/admin/sso/domains/:domain
 - [Sign-in and roles](/security/identity): two-step sign-in and who can change setup
 - [Team members](/admin/teams): manage roles
 - [Settings](/admin/settings): other project configuration
-- [Billing](/admin/billing): upgrade to Enterprise to enable SSO
+- [Billing](/admin/billing): single sign-on is on request on Enterprise

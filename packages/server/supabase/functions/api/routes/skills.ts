@@ -65,6 +65,11 @@ const CATALOG_SCAN_CAP = 5000
 /** Run states a step check-in may still change. */
 const OPEN_RUN_STATUSES = ['pending', 'running']
 
+/** A full https address, never another scheme such as `javascript:`. */
+function isHttpsAddress(value: unknown): boolean {
+  return typeof value === 'string' && URL.canParse(value) && new URL(value).protocol === 'https:'
+}
+
 /** How long "Sync now" waits for skill-sync before answering that it is still running. */
 const SYNC_WAIT_MS = 25_000
 
@@ -975,6 +980,14 @@ function skillsRoutes() {
       return c.json({
         ok: false,
         error: { code: 'BAD_REQUEST', message: 'status must be: running | passed | failed | skipped' },
+      }, 400)
+    }
+
+    // The console links this address.
+    if (pr_url && !isHttpsAddress(pr_url)) {
+      return c.json({
+        ok: false,
+        error: { code: 'BAD_REQUEST', message: 'pr_url must be the https address of the pull request.' },
       }, 400)
     }
 

@@ -22,7 +22,6 @@ count the two separately.
 
 **The main job needs none of this.** The report button, the plain-English
 diagnosis and the fix prompt work on the free plan with no key of your own.
-So does a one-time [free check of your live site](/check).
 
 Everything below is extra. Each card says the problem it solves, what it does,
 and what it needs. The tag on each card says the kind of thing you need:

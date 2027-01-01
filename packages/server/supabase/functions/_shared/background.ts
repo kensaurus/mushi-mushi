@@ -16,6 +16,7 @@
  */
 
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 interface EdgeRuntimeLike {
   waitUntil(promise: Promise<unknown>): void
@@ -55,7 +56,7 @@ export function runInBackground(task: Promise<unknown>, label: string): void {
     task.catch((err: unknown) => {
       log.warn('background task failed', {
         task: label,
-        err: err instanceof Error ? err.message : String(err),
+        err: errorForLog(err),
       })
     }),
   )

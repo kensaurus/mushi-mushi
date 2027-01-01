@@ -54,8 +54,8 @@ real bug report and its owner opened the diagnosis.
 R1 does not post until every line here is true. The list is public so that
 if you read the Show HN and find one of these false, you can say so.
 
-- The [sample diagnosis](/demo/diagnosis) and the [free site check](/check)
-  load in a private window with no signup.
+- The [sample diagnosis](/demo/diagnosis) loads in a private window with no
+  signup.
 - `npx mushi-mushi` on a fresh Next.js app reaches a first report and
   diagnosis in under five minutes, screen-recorded.
 - The two hero GIF slots on the landing page show that recording.

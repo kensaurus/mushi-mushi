@@ -124,7 +124,7 @@ html:has(> head > meta[name='mushi-landing']) body .nextra-navbar nav > .docs-na
   font-size: 1.05rem;
 }
 
-/* Sign-up stays one step behind the free check and "Sign in" (ADR 0056). */
+/* Sign-up stays one step behind "Get started" (or the free check) and "Sign in" (ADR 0056). */
 html:has(> head > meta[name='mushi-landing']) body .mushi-auth-signed-out a[href*='/signup'] {
   display: none;
 }
@@ -262,7 +262,7 @@ html:has(> head > meta[name='mushi-landing']) body .docs-logo-beta {
   color: color-mix(in oklab, var(--mushi-ink) 78%, var(--mushi-paper));
 }
 
-.landing-cinematic-hero .landing-check-box {
+.landing-cinematic-hero .landing-hero-action {
   max-width: 35rem;
   margin-top: 0.75rem;
 }
@@ -1060,6 +1060,52 @@ main h2:has(+ .landing-real-diagnosis) {
   }
 }
 
+/* The landing's sample: the note that it is one stands over both halves, at every width. */
+.landing-sample .landing-real-diagnosis__provenance {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  align-self: auto;
+  margin-bottom: -1.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--mushi-ink);
+}
+
+.dark .landing-sample .landing-real-diagnosis__provenance {
+  color: var(--mushi-dark-ink);
+}
+
+@media (min-width: 1024px) {
+  .landing-sample .landing-real-diagnosis__provenance {
+    margin-bottom: 0;
+  }
+
+  .landing-sample .landing-real-diagnosis__read {
+    grid-row: auto;
+  }
+}
+
+.landing-real-diagnosis__plain,
+.landing-real-diagnosis__caution {
+  max-width: 62ch;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.landing-real-diagnosis__fix {
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+
+.landing-real-diagnosis__caution {
+  font-size: 0.95rem;
+  color: var(--mushi-ink-muted);
+}
+
+.dark .landing-real-diagnosis__caution {
+  color: var(--mushi-dark-ink-muted);
+}
+
 /* Between the two breakpoints the pieces stay stacked. */
 @media (min-width: 768px) and (max-width: 1023.98px) {
   .landing-real-diagnosis {
@@ -1071,6 +1117,8 @@ main h2:has(+ .landing-real-diagnosis) {
  * 5. The install box: one wide band of darker paper, no box in a box.
  * ------------------------------------------------------------------------- */
 .landing-install-row {
+  /* The hero button jumps here (#install): the page's own scroll padding puts the band right under the fixed menu. */
+  scroll-margin-top: 0;
   margin-block: 0 4rem;
   padding-block: 3rem 3.25rem;
   background: var(--mushi-paper-wash);
@@ -1127,7 +1175,7 @@ main h2:has(+ .landing-real-diagnosis) {
 }
 
 .landing-install-row .landing-install-box__step {
-  padding: 1.5rem 0;
+  padding: 0.25rem 0;
 }
 
 .landing-install-row .landing-install-box__title {
@@ -1161,23 +1209,128 @@ main h2:has(+ .landing-real-diagnosis) {
   font-size: 0.9rem;
 }
 
-@media (min-width: 1024px) {
-  .landing-install-row .landing-install-box__step {
-    padding: 1.75rem 2rem;
-  }
+/* One step open at a time: the number and title are the row to press. */
+.landing-install-box__head {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 3.5rem;
+  scroll-margin-top: 5rem;
+  list-style: none;
+  cursor: pointer;
+}
 
-  .landing-install-row .landing-install-box__step:first-child {
-    padding-left: 0;
-  }
+.landing-install-box__head::-webkit-details-marker {
+  display: none;
+}
 
-  .landing-install-row .landing-install-box__step:last-child {
-    padding-right: 0;
-  }
+.landing-install-box__head::after {
+  content: '';
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-inline: auto 0.5rem;
+  border: solid var(--mushi-ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
 
-  /* The step that holds the text to paste gets the room. */
-  .landing-install-row .landing-install-box__steps:has(.landing-oneclick__cmd-row--prompt) {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 4fr);
-  }
+details[open] > .landing-install-box__head::after {
+  transform: rotate(225deg);
+}
+
+.dark .landing-install-box__head::after {
+  border-color: var(--mushi-dark-ink);
+}
+
+.landing-install-box__head:focus-visible,
+.landing-tap > summary:focus-visible {
+  outline: 2px solid var(--mushi-vermillion);
+  outline-offset: 2px;
+}
+
+.landing-install-row .landing-install-box__body {
+  justify-items: start;
+  gap: 1rem;
+  max-width: 40rem;
+  padding: 0.25rem 0 1.75rem 2.4rem;
+}
+
+.landing-install-row .landing-install-box__body > :is(details, .landing-oneclick__cmd) {
+  width: 100%;
+}
+
+.landing-sample .landing-real-diagnosis__next {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+/* A button a thumb can hit, and the words behind a tap. */
+.landing-press,
+.landing-install-row .landing-install-box__body .landing-oneclick__copy {
+  min-height: 2.75rem;
+}
+
+.landing-press {
+  width: fit-content;
+  background-clip: padding-box;
+  text-align: start;
+  cursor: pointer;
+}
+
+.landing-tap > summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-left: 1.4rem;
+  width: fit-content;
+  min-height: 2.75rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.landing-tap > summary::-webkit-details-marker {
+  display: none;
+}
+
+.landing-tap > summary::before {
+  content: '+';
+  /* Out of the flow, so the underline of the words does not run under it. */
+  position: absolute;
+  left: 0;
+  font-weight: 700;
+  color: var(--mushi-vermillion);
+}
+
+.landing-tap[open] > summary::before {
+  content: '−';
+}
+
+.landing-tap__text {
+  max-height: 20rem;
+  margin: 0.5rem 0 1rem;
+  padding: 0.9rem;
+  overflow: auto;
+  border: 1px solid var(--mushi-rule);
+  border-radius: 0.3rem;
+  font-family: var(--mushi-font-mono);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.landing-tap__text:focus-visible {
+  outline: 2px solid var(--mushi-vermillion);
+  outline-offset: 2px;
+}
+
+.landing-pricing__count {
+  max-width: 62ch;
+  margin: -0.5rem 0 1.5rem;
 }
 
 /* ---------------------------------------------------------------------------

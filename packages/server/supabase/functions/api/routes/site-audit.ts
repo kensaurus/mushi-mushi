@@ -16,6 +16,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { resolveFirecrawl } from '../../_shared/firecrawl.ts';
@@ -57,7 +58,7 @@ function runSoon(auditId: string): void {
       body: JSON.stringify({ auditId }),
     })
       .then(() => undefined)
-      .catch((err) => slog.warn('site-audit run trigger failed', { err: String(err).slice(0, 200) })),
+      .catch((err) => slog.warn('site-audit run trigger failed', { err: errorForLog(err) })),
     'site-audit-run',
   );
 }

@@ -73,7 +73,7 @@ describe('mushi journeys', () => {
   it('says how to start when there is no scan yet', async () => {
     const data = { ...journeys(), scan: null, mapScan: null }
     const run = await runCli(registerJourneysCommands, ['journeys'], () => okReply(data))
-    expect(run.stdout).toContain('No site scan yet. Run: mushi journeys scan')
+    expect(run.stdout).toContain('No site scan yet. Run: npx mushi-mushi journeys scan')
   })
 })
 

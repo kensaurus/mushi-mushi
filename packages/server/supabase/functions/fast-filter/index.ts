@@ -52,7 +52,7 @@ import { AI_PART } from '../_shared/ai-text-mark.ts'
 import { isFeatureRequest, respectReporterCategory } from '../_shared/report-category.ts'
 import { awardTriagedPoints } from '../_shared/triage-points.ts'
 import { isQuotaCheckDeferral } from '../_shared/quota-deferral.ts'
-import { isRestricted } from '../_shared/restricted-reports.ts'
+import { isRestricted, PARKED_ATTEMPTS } from '../_shared/restricted-reports.ts'
 import { parseStage1BackfillRequest, STAGE1_BACKFILL_MODE } from '../_shared/stage1-breakdown-backfill.ts'
 import { runStage1BreakdownBackfill } from './stage1-breakdown-backfill.ts'
 
@@ -207,13 +207,16 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       return new Response(JSON.stringify({ error: 'Report not found' }), { status: 404 })
     }
     failureReportId = reportId
-    failureAttempts = report.processing_attempts ?? 0
 
     // Restricted while an erasure waits for a legal hold: no AI, no Slack, no reporter update.
     if (isRestricted(report)) {
       log.info('skipped: restricted while an erasure waits for a legal hold')
       return new Response(JSON.stringify({ ok: true, skipped: 'restricted' }), { status: 200 })
     }
+    // Held back before (restricted, or the plan limit) and run again now: the count starts over,
+    // or the next failure would leave it where neither recovery nor a stuck count looks.
+    failureAttempts = report.processing_attempts ?? 0
+    if (failureAttempts >= PARKED_ATTEMPTS) failureAttempts = 0
 
     const { data: settings } = await db
       .from('project_settings')
@@ -426,7 +429,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       category: classification.category,
       severity: classification.severity,
       confidence: classification.confidence,
-      processing_attempts: (report.processing_attempts ?? 0) + 1,
+      processing_attempts: failureAttempts + 1,
       processing_error: usedHeuristic
         ? `stage1_llm_unavailable: ${fallbackReason}`
         : null,
@@ -793,8 +796,8 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       if (!stage2Res.ok) {
         const detail = await stage2Res.text().then(t => t.slice(0, 500)).catch(() => '')
         if (stage2Res.status === 402) {
-          // Diagnosis quota exhausted — classify-report already marked the
-          // report quota_exceeded; nothing to retry until the user upgrades.
+          // Plan limit or spend cap reached: classify-report holds the report
+          // and the hourly run starts it once there is room (diagnosis-limit.ts).
           log.warn('Stage 2 denied: diagnosis quota exceeded', { reportId })
         } else if (
           stage2Res.status === 504 &&

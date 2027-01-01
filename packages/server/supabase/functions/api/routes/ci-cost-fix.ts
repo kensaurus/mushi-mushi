@@ -26,6 +26,7 @@ import { z } from 'npm:zod@3'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
@@ -183,7 +184,7 @@ async function openCostFix(c: Context, deps: CiCostFixRouteDeps): Promise<Respon
     if (/ci_cost_fix_jobs/.test(error.message) && /does not exist|schema cache/i.test(error.message)) {
       return jsonError(c, 'MIGRATION_PENDING', 'CI fix pull requests are not set up on this server yet.', 409)
     }
-    clog.error('ci_cost_fix_jobs insert failed', { projectId: body.projectId, err: error.message })
+    clog.error('ci_cost_fix_jobs insert failed', { projectId: body.projectId, err: errorForLog(error) })
     return jsonError(c, 'DB_ERROR', 'Could not queue the fix.', 500)
   }
   const job = inserted as CostFixJobRow

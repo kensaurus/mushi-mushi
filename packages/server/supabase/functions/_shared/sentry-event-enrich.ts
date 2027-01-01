@@ -18,6 +18,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { runInBackground } from './background.ts';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { getLatestSentryEvent, restEventToWebhookEvent, type FetchLike, type SentryRestEvent, type SentryRestIssue } from './sentry-api.ts';
 import { fillSentryEvidence, type SentryEventPayload, type SentryIssuePayload } from './sentry-ingest.ts';
 
@@ -89,7 +90,7 @@ export async function enrichFromLatestEvent(
     const event: SentryEventPayload = restEventToWebhookEvent(restIssue, rest);
     return await fillSentryEvidence(db, { projectId, reportId, event, issue });
   } catch (err) {
-    log.warn('Latest Sentry event not read; the report keeps the issue summary only', { reportId, issueId, err: String(err).slice(0, 200) });
+    log.warn('Latest Sentry event not read; the report keeps the issue summary only', { reportId, issueId, err: errorForLog(err) });
     return 'error';
   }
 }
@@ -110,7 +111,7 @@ export function classifyAfterEnrich(
       const resolved = deps ?? (await defaultDeps())
       const outcome = await enrichFromLatestEvent(db, { projectId, reportId, issue }, resolved)
       log.info('Issue-only Sentry delivery: latest event read', { reportId, outcome })
-    })().catch((err: unknown) => log.warn('Sentry enrichment failed', { reportId, err: String(err).slice(0, 200) }))
+    })().catch((err: unknown) => log.warn('Sentry enrichment failed', { reportId, err: errorForLog(err) }))
       .finally(() => trigger(reportId, projectId))
     runInBackground(work, 'sentry-event-enrich')
   }

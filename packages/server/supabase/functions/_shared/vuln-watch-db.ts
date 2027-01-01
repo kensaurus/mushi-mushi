@@ -14,6 +14,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { stampCheckFindingBreakdown } from './experience-writeback.ts'
 import type { RecipeRepo, RecipeRepoResolution, TreeEntry } from './recipe-github.ts'
 import { lockfileKindFor, manifestPathsFor, parseLockfile } from './lockfiles/index.ts'
@@ -141,7 +142,7 @@ export const dbRunLease: RunLease = {
   },
   release: async (db, projectId, runId) => {
     const { error } = await db.rpc('vuln_watch_release', { p_project_id: projectId, p_run_id: runId })
-    if (error) vlog.warn('lease not released; it expires on its own', { projectId, err: error.message })
+    if (error) vlog.warn('lease not released; it expires on its own', { projectId, err: errorForLog(error) })
   },
 }
 
@@ -837,7 +838,7 @@ async function checkProject(db: Db, projectId: string, deps: VulnWatchDeps, trig
   let settled = { closed: 0, reopened: 0 }
   if (await (deps.scanCloses ?? ((d, p) => releaseFlagOn(d as never, p, 'scan_closes_advisory')))(db, projectId).catch(() => false)) {
     settled = await settleAdvisoryReports(db, { projectId, repoId, runId: run.runId, sha, now, facts: readFacts }).catch((err) => {
-      vlog.warn('known-hole report close failed (non-fatal)', { projectId, err: errText(err) })
+      vlog.warn('known-hole report close failed (non-fatal)', { projectId, err: errorForLog(err) })
       return { closed: 0, reopened: 0 }
     })
   }

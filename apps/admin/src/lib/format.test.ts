@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { consoleDate, consoleTimeSpan, reportHeadline, withConsoleDates, withoutAddresses, roundLongDecimals, splitTrackerId, trackerIdLast } from './format'
+import { consoleDate, consoleTimeSpan, withConsoleDates, withoutAddresses, roundLongDecimals, splitTrackerId, trackerIdLast } from './format'
+import { reportHeadline } from './plainTitle'
 
 describe('roundLongDecimals', () => {
   // Owner's walkthrough, 2026-11-17: "The alarm recorded 15.341893476 GB".

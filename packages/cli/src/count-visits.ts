@@ -2,8 +2,9 @@
  * FILE: packages/cli/src/count-visits.ts
  * PURPOSE: The setup question "Count visits?" (ADR 0156) and how its answer
  *          gets into the app's own settings: as `trackSessions` next to the
- *          project ID, in the snippet of every framework. A second run keeps
- *          what the first one, or the owner, wrote there.
+ *          project ID, in the snippet of every framework. Without an answer
+ *          (`--yes`, no terminal, a cancelled question) a new app gets a no. A
+ *          second run keeps what the first one, or the owner, wrote there.
  */
 import { isServerFramework, type Framework, type FrameworkId } from './detect.js'
 import { isNewerStableVersion } from './freshness.js'
@@ -41,7 +42,7 @@ export function readYesNo(typed: string | undefined): boolean | null {
   return null
 }
 
-/** Ask once. Null when the question was cancelled: then nothing is written, as in a run without questions. */
+/** Ask once. Null when the question was cancelled: that is no answer, so the wizard writes a no. */
 export async function askCountVisits(framework: FrameworkId): Promise<boolean | null> {
   p.log.info(whatIsSent(framework))
   const typed = await p.text({
@@ -77,15 +78,16 @@ export function snippetWith(framework: Framework, settings: readonly SnippetSett
 }
 
 /**
- * The visit settings an init block already has, as written. A refresh replaces
- * the whole block; without these it would start counting again.
+ * The visit settings the code already has, as written: object fields, or props
+ * in React Native. A refresh replaces the whole init block; without these it
+ * would start counting again.
  */
 export function visitSettingsIn(block: string): SnippetSetting[] {
   const code = block.replace(/(^|\s)\/\/.*$/gm, '')
   const kept: SnippetSetting[] = []
-  const track = /\btrackSessions:\s*([^,\n}]+)/.exec(code)?.[1]?.trim()
+  const track = (/\btrackSessions=\{([^}]+)\}/.exec(code) ?? /\btrackSessions(?::\s*|=(?=["']))([^,\n}\s]+)/.exec(code))?.[1]?.trim()
   if (track) kept.push(['trackSessions', track])
-  const analytics = /\banalytics:\s*(?=\{)/.exec(code)
+  const analytics = /\banalytics[:=]\s*(?=\{)/.exec(code)
   const value = analytics && bracesFrom(code, analytics.index + analytics[0].length)
   if (value) kept.push(['analytics', value])
   return kept

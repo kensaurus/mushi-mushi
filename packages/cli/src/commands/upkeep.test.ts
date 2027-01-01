@@ -83,7 +83,7 @@ describe('without MCP', () => {
     expect(r.calls.at(-1)).toMatchObject({ path: `${BASE}/jobs/job-uuid/give-back`, body: { holdId: HOLD, reason: 'still_used', nothingToDo: true, detail: 'A script calls it.' } })
     steps.holdOf.mockResolvedValue(null)
     const other = await run(['give-back', '12', '--reason', 'x'], reply({}))
-    expect([other.error?.message, other.calls.map((c) => c.method)]).toEqual(['Job 12 was not taken in this clone with mushi upkeep next.', ['GET']])
+    expect([other.error?.message, other.calls.map((c) => c.method)]).toEqual(['Job 12 was not taken in this clone with npx mushi-mushi upkeep next.', ['GET']])
   })
 
   it('open says how a job that cannot be done goes back', async () => {

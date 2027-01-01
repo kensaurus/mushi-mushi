@@ -16,6 +16,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { resolveFirecrawl } from '../../_shared/firecrawl.ts';
 import { parseKeywordLines } from '../../_shared/search-rank.ts';
@@ -157,7 +158,7 @@ export function registerSearchRankRoutes(app: Hono<{ Variables: Variables }>): v
           body: JSON.stringify({ projectId: a.projectId }),
         })
           .then(() => undefined)
-          .catch((err) => slog.warn('search-rank trigger failed', { err: String(err).slice(0, 200) })),
+          .catch((err) => slog.warn('search-rank trigger failed', { err: errorForLog(err) })),
         'search-rank-run',
       );
     }

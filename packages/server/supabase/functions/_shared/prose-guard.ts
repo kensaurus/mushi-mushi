@@ -17,6 +17,7 @@
  */
 
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { PLAIN_WRITING_RULES } from './plain-writing.ts'
 import { acceptRewrite, countProseTells, plainRewritePrompt, PROSE_LEXICON_VERSION, stripChatResidue, type ProseTellReport } from './prose-tells.ts'
 
@@ -78,7 +79,7 @@ export async function guardProse(text: string, opts: GuardProseOptions): Promise
       stripped: clean.stripped.length,
       rewritten,
       totalAfter: after.total,
-      ...(rewriteError ? { rewriteError } : {}),
+      ...(rewriteError ? { rewriteError: errorForLog(rewriteError) } : {}),
     })
     if (opts.trace) {
       await opts.trace
@@ -87,7 +88,7 @@ export async function guardProse(text: string, opts: GuardProseOptions): Promise
     }
     return { text: out, report, stripped: clean.stripped, rewritten }
   } catch (err) {
-    log.warn('prose_tells failed', { surface: opts.surface, error: (err instanceof Error ? err.message : String(err)).slice(0, 200) })
+    log.warn('prose_tells failed', { surface: opts.surface, error: errorForLog(err) })
     return { text, report: null, stripped: [], rewritten: false }
   }
 }

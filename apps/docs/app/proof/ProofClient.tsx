@@ -9,6 +9,7 @@
 
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
+import { CheckOffer } from '@/lib/check-offer'
 import { CHECK_PAGE_URL } from '@/lib/production-check'
 import {
   formatAsOf,
@@ -110,18 +111,20 @@ export function ProofClient() {
           </ul>
         </section>
 
-        <section className="space-y-2 rounded-md border border-mushi-rule p-5">
-          <h2 className="text-lg font-semibold text-mushi-ink">See what your own app shows a first visitor</h2>
-          <p className="text-sm text-mushi-ink-muted">The free Production Check reads your live pages and lists what to fix, in plain English.</p>
-          <a
-            href={`${CHECK_PAGE_URL}?src=proof`}
-            data-mushi-cta="proof_check"
-            data-mushi-location="proof"
-            className="inline-block text-sm font-medium text-mushi-vermillion hover:underline"
-          >
-            Run the free check →
-          </a>
-        </section>
+        <CheckOffer>
+          <section className="space-y-2 rounded-md border border-mushi-rule p-5">
+            <h2 className="text-lg font-semibold text-mushi-ink">See what your own app shows a first visitor</h2>
+            <p className="text-sm text-mushi-ink-muted">The free Production Check reads your live pages and lists what to fix, in plain English.</p>
+            <a
+              href={`${CHECK_PAGE_URL}?src=proof`}
+              data-mushi-cta="proof_check"
+              data-mushi-location="proof"
+              className="inline-block text-sm font-medium text-mushi-vermillion hover:underline"
+            >
+              Run the free check →
+            </a>
+          </section>
+        </CheckOffer>
       </div>
     </div>
   )

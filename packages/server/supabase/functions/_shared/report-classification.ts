@@ -10,6 +10,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('report-classification')
 
@@ -21,7 +22,7 @@ export async function queueReportClassification(db: SupabaseClient, reportId: st
       { onConflict: 'report_id,stage', ignoreDuplicates: true },
     )
   if (queueError && queueError.code !== '23505') {
-    log.error('queueing the report for classification failed', { reportId, errMsg: queueError.message })
+    log.error('queueing the report for classification failed', { reportId, errMsg: errorForLog(queueError) })
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL')

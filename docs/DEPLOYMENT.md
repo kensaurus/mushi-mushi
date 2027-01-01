@@ -511,6 +511,56 @@ schema drops, large deletes):
 5. Verify the restored state with `information_schema` queries or
    `select_advisors(type: 'error')` via the Supabase MCP.
 
+**Never practise with "Restore to a new project" as it is.** That copy is binary and
+takes the scheduled jobs with it: "These jobs start running as soon as the restore
+completes" ([Supabase docs](https://supabase.com/docs/guides/platform/clone-project),
+read 2027-01-01). Ours send messages and start fixes. Practise with a logical dump
+restored into a database that has no way out to the internet.
+
+**Into a new project, from a logical dump (practised on 2027-01-01):**
+
+The whole database came back in 189 seconds on a local machine: 381 tables and
+1,310,828 rows, every table with the same row count as the dump. Making the dump
+took about 5 minutes. This tests the dump, not the dashboard's own daily backup.
+
+1. Make the four parts one after another. Each run renews the CLI's login, so two at
+   once can fail without a message. They hold customer data: keep them off shared
+   disks and delete them afterwards.
+
+   ```bash
+   supabase db dump --remote --role-only > roles.sql
+   supabase db dump --remote > schema.sql
+   supabase db dump --remote --schema auth,storage > managed.sql
+   supabase db dump --remote --data-only --use-copy > data.sql
+   ```
+
+2. **Close the default permissions of the new project before you load anything.** A new
+   project gives `anon` and `authenticated` access to everything created in `public`, and
+   the dump does not take that back. Without these lines all 294 functions could be called
+   by anyone, instead of 27.
+
+   ```sql
+   alter default privileges in schema public revoke all on tables from anon, authenticated;
+   alter default privileges in schema public revoke all on sequences from anon, authenticated;
+   alter default privileges in schema public revoke all on functions from anon, authenticated;
+   ```
+
+3. Load `roles.sql`, run `grant mushi_nl_reader to postgres with set true;`, then load
+   `schema.sql` and `data.sql`. (That grant was not tried: without it, one line of `schema.sql`
+   failed with `must be able to SET ROLE`. Step 4 was not tried either.)
+4. From `managed.sql`, take over only our own triggers on `auth.users` and our own policies
+   on `storage.objects`. The project already has the tables, and `schema.sql` leaves both out.
+5. Refresh the five materialized views. They arrive empty.
+6. Put back what no dump contains:
+   - the scheduled jobs (87 active that day, all defined in `packages/server/supabase/migrations/`).
+     Start them last: they send messages and start fixes;
+   - the Vault secrets, so every stored provider key and token has to be entered again;
+   - the files in Storage: the dump lists them but does not hold them;
+   - the Edge Function secrets, the functions themselves and the Auth settings.
+7. Compare before you open it. Counts of tables and rows are not enough: compare the number of
+   policies, of tables with row level security, of table grants, and of functions that `anon` may execute
+   (`has_function_privilege('anon', oid, 'execute')`).
+
 **From PITR (only if the add-on is turned on):**
 
 1. Open **Dashboard → Database → Backups → Point in Time**.

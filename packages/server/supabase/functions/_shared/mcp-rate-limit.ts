@@ -31,6 +31,7 @@
 
 import { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const mcpRateLog = log.child('mcp:rate-limit')
 
@@ -110,6 +111,6 @@ export async function claimMcpToolCallRateLimit(actorId: string): Promise<McpRat
   if ((error.message ?? '').includes('rate_limit_exceeded')) {
     return { retryAfterSeconds: 60 }
   }
-  mcpRateLog.warn('rate limit check failed (non-fatal, failing open)', { err: error.message })
+  mcpRateLog.warn('rate limit check failed (non-fatal, failing open)', { err: errorForLog(error) })
   return null
 }

@@ -4,6 +4,7 @@
  */
 
 import { insecureEndpointReason } from './endpoint.js';
+import { isUnreachable, unreachable } from './errors.js';
 
 const DEVICE_FETCH_TIMEOUT_MS = 15_000;
 
@@ -55,6 +56,8 @@ export type PollOutcome =
        * just wastes the user's time.
        */
       retryable: boolean;
+      /** The request got no answer at all: the next step is the connection, not the sign-in. */
+      unreachable?: true;
     };
 
 /** Fallback backoff bump when a `slow_down` response omits (or sends a garbage) `Retry-After`. */
@@ -75,6 +78,9 @@ async function deviceFetch(url: string, init: RequestInit = {}): Promise<Respons
   const timer = setTimeout(() => controller.abort(), DEVICE_FETCH_TIMEOUT_MS);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    // "fetch failed" and "This operation was aborted" tell nobody what to do.
+    throw unreachable(err);
   } finally {
     clearTimeout(timer);
   }
@@ -183,6 +189,7 @@ export async function pollDeviceToken(endpoint: string, deviceCode: string): Pro
       status: 'error',
       message: err instanceof Error ? err.message : String(err),
       retryable: true,
+      ...(isUnreachable(err) ? { unreachable: true as const } : {}),
     };
   }
 }
@@ -284,7 +291,7 @@ export async function waitForCliToken(
         }
         consecutiveErrors += 1;
         if (consecutiveErrors >= maxConsecutiveErrors) {
-          throw new Error(outcome.message);
+          throw outcome.unreachable ? unreachable() : new Error(outcome.message);
         }
         opts.onTransientError?.(outcome.message, consecutiveErrors);
         continue;
@@ -354,7 +361,7 @@ export async function listProjects(endpoint: string, cliToken: string): Promise<
     } catch (err) {
       throw new DeviceAuthRequestError(
         'list_projects',
-        `Could not reach ${base}/v1/cli/projects: ${err instanceof Error ? err.message : String(err)}`,
+        isUnreachable(err) ? err.message : `Could not reach ${base}/v1/cli/projects: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
     const json = (await res.json().catch(() => null)) as {
@@ -464,7 +471,7 @@ export async function mintProjectKey(
   } catch (err) {
     throw new DeviceAuthRequestError(
       'mint_key',
-      `Could not reach ${base}/v1/cli/projects/…/keys: ${err instanceof Error ? err.message : String(err)}`,
+      isUnreachable(err) ? err.message : `Could not reach ${base}/v1/cli/projects/…/keys: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
   const json = (await res.json().catch(() => null)) as {
@@ -525,7 +532,7 @@ export async function revokeProjectKey(
   } catch (err) {
     throw new DeviceAuthRequestError(
       'revoke_key',
-      `Could not reach ${url}: ${err instanceof Error ? err.message : String(err)}`,
+      isUnreachable(err) ? err.message : `Could not reach ${url}: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
 

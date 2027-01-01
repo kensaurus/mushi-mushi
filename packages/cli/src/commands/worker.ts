@@ -108,7 +108,7 @@ function lanesFromOptions(opts: { lanesConf?: string; cloneRoot?: string; lane?:
     return parseLanesConf(readFileSync(resolve(opts.lanesConf), 'utf8'), root)
   }
   if (!opts.lane || !opts.project || !opts.repoDir) {
-    throw new MushiCliError('E_INVALID_INPUT', 'Name one lane (--lane, --project, --repo-dir) or import --lanes-conf.', 'mushi worker install --lane my-app --project <app id> --repo-dir ~/src/my-app')
+    throw new MushiCliError('E_INVALID_INPUT', 'Name one lane (--lane, --project, --repo-dir) or import --lanes-conf.', 'npx mushi-mushi worker install --lane my-app --project <app id> --repo-dir ~/src/my-app')
   }
   if (opts.model && !MODEL_RE.test(opts.model)) throw new MushiCliError('E_INVALID_INPUT', `--model "${opts.model}" is not a model id.`)
   return [{ name: opts.lane, projectId: requireUuid(opts.project, '--project'), repoDir: resolve(opts.repoDir), ...(opts.model ? { initial: { model: opts.model } } : {}) }]
@@ -176,7 +176,7 @@ export function registerWorkerCommands(program: Command): void {
       printLine(
         cfg.sandbox === 'off'
           ? 'Sandbox: OFF. Agents and the code they write run as you and can read your files; the console shows a warning.'
-          : 'Sandbox: on (bubblewrap). Without a working one, lanes take no work. Sign the agent in for it once: mushi worker sandbox-login --agent ' + (cfg.agent ?? 'cursor'),
+          : 'Sandbox: on (bubblewrap). Without a working one, lanes take no work. Sign the agent in for it once: npx mushi-mushi worker sandbox-login --agent ' + (cfg.agent ?? 'cursor'),
       )
       const keySource = process.env['MUSHI_WORKER_KEY'] ? 'MUSHI_WORKER_KEY' : opts.keyStdin ? 'stdin' : `a new worker key for ${projectIds.length} app(s), made with your CLI login`
       const keyStore = workerKeyStore(platform, isKeychainEnabled())
@@ -188,7 +188,7 @@ export function registerWorkerCommands(program: Command): void {
       } else if (service?.kind === 'task') {
         printLine(`\nService: a scheduled task that starts at logon:\n  schtasks ${service.args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}`)
       } else if (opts.service) {
-        printLine(`\nService: not automated on ${platform}; run \`mushi work --daemon\` under your service manager.`)
+        printLine(`\nService: not automated on ${platform}; run \`npx mushi-mushi work --daemon\` under your service manager.`)
       }
       if (opts.dryRun) {
         printLine('\nDry run: nothing was written.')
@@ -257,7 +257,7 @@ export function registerWorkerCommands(program: Command): void {
       if (agent === 'claude') {
         let token = opts.tokenStdin ? await readStdinKey() : ''
         if (!token) {
-          if (!process.stdin.isTTY) throw new MushiCliError('E_INVALID_INPUT', 'No token: pass it on stdin with --token-stdin.', 'claude setup-token, then: mushi worker sandbox-login --agent claude --token-stdin < token.txt')
+          if (!process.stdin.isTTY) throw new MushiCliError('E_INVALID_INPUT', 'No token: pass it on stdin with --token-stdin.', 'claude setup-token, then: npx mushi-mushi worker sandbox-login --agent claude --token-stdin < token.txt')
           const answer = await p.password({ message: 'Paste the token `claude setup-token` printed' })
           if (typeof answer !== 'string') return
           token = answer
@@ -319,7 +319,7 @@ export function registerWorkerCommands(program: Command): void {
         process.stdout.write(`${JSON.stringify({ local, service: serviceState, server: res.ok ? res.data : { error: res.error } }, null, 2)}\n`)
         return
       }
-      printLine(`This machine: ${local ? `${local.lanes.length} lane(s) in ${WORKER_CONFIG_PATH}` : 'no worker set up (mushi worker install)'}; service ${serviceState}.`)
+      printLine(`This machine: ${local ? `${local.lanes.length} lane(s) in ${WORKER_CONFIG_PATH}` : 'no worker set up (npx mushi-mushi worker install)'}; service ${serviceState}.`)
       if (!res.ok) {
         printLine(`Could not read the workers: ${res.error.code} ${res.error.message}`)
         process.exitCode = 1

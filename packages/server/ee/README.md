@@ -38,7 +38,7 @@ production**, free to read and to run for development/evaluation:
 
 | Capability | Where it lives today | EE in production |
 | ---------- | -------------------- | ---------------- |
-| SSO (SAML + OIDC self-service) | `supabase/functions/api/routes/sso-audit.ts`, `apps/admin/src/pages/SsoPage.tsx` | ✅ |
+| SSO (SAML; on Mushi Mushi Cloud on request) | `supabase/functions/api/routes/sso-audit.ts`, `apps/admin/src/pages/SsoPage.tsx` | ✅ |
 | SCIM provisioning | Not offered (ADR 0093). Invite and remove people from Team. | — |
 | Audit log, its export and the MCP call log | Open core since [ADR 0090](../../../docs/adr/0090-tamper-evident-audit-trail.md): every plan, no license key | — |
 | Retention policy CRUD (beyond the free 7-day window) | retention routes | ✅ |

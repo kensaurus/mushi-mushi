@@ -308,7 +308,7 @@ export async function checkServerPreflight(
         name: 'Server preflight',
         ok: false,
         detail:
-          'Need projectId, apiKey, and endpoint. Run `mushi login` and `mushi config projectId <uuid>`.',
+          'Need projectId, apiKey, and endpoint. Run `npx mushi-mushi login` and `npx mushi-mushi config projectId <uuid>`.',
       },
     ];
   }
@@ -357,7 +357,7 @@ export async function checkServerPreflight(
             ok: true,
             detail:
               'Skipped — your key has report:write scope only (pre-Jun 2026 key). ' +
-              'Run `mushi login --upgrade-scope` to get mcp:read and run admin checks.',
+              'Run `npx mushi-mushi login --upgrade-scope` to get mcp:read and run admin checks.',
           },
         ];
       }
@@ -388,7 +388,7 @@ async function checkIngestSetup(
       {
         name: 'Ingest setup',
         ok: false,
-        detail: 'Need apiKey and endpoint. Run `mushi connect`.',
+        detail: 'Need apiKey and endpoint. Run `npx mushi-mushi connect`.',
       },
     ];
   }
@@ -592,7 +592,7 @@ async function checkHostAppWiring(cwd: string): Promise<DoctorCheck[]> {
         ? `Project id + API key found in ${ANGULAR_SETTINGS_FILE}`
         : hasProjectId && hasApiKey
           ? 'VITE_/MUSHI_ project id + API key found'
-          : 'Run `mushi connect --write-env` or add VITE_MUSHI_PROJECT_ID + VITE_MUSHI_API_KEY',
+          : 'Run `npx mushi-mushi connect --write-env` or add VITE_MUSHI_PROJECT_ID + VITE_MUSHI_API_KEY',
     });
 
     // Claude Code reads .mcp.json at the repo root; Cursor reads .cursor/mcp.json.
@@ -987,7 +987,7 @@ export async function checkMcpConfig(
           const nested = errBody['error'] as Record<string, unknown> | undefined;
           const errCode = (nested?.['code'] as string) ?? (errBody['code'] as string) ?? '';
           if (errCode === 'INSUFFICIENT_SCOPE') {
-            detail = `Key has report:write scope only — run \`mushi login --upgrade-scope\` then \`mushi setup\` to get mcp:read.`;
+            detail = `Key has report:write scope only — run \`npx mushi-mushi login --upgrade-scope\` then \`npx mushi-mushi setup\` to get mcp:read.`;
           }
         } catch {
           /* ignore parse errors */
@@ -1021,7 +1021,7 @@ const FIX_HINTS: Record<string, string> = {
   'Endpoint reachable':
     'Check your network and that MUSHI_API_ENDPOINT points at `…/functions/v1/api`.',
   '[ingest]':
-    'Open the console Onboarding wizard → Install SDK → submit a test report, or run `mushi connect --wait`.',
+    'Open the console Onboarding wizard → Install SDK → submit a test report, or run `npx mushi-mushi connect --wait`.',
   '[server]':
     'In the console: connect GitHub and index the code on Integrations, add an Anthropic key in Settings → AI keys, turn fixes on in Settings → General → Fixes.',
   '[mcp]':
@@ -1060,7 +1060,7 @@ export async function checkOnboardingStatus(
       // Key exists but no project — might just need project selection
       return {
         nextAction:
-          'Select or create a project: run `mushi project create` or pick one with `mushi project list`',
+          'Select or create a project: run `npx mushi-mushi project create` or pick one with `npx mushi-mushi project list`',
         ctaPath: '/onboarding?tab=steps&setup=cli',
         done: false,
       };
@@ -1092,7 +1092,7 @@ export async function checkOnboardingStatus(
     if (!hasEnvVars && !hasAngularSettings(readAngularSettings(root))) {
       return {
         nextAction:
-          'Write env vars to your app: run `npx mushi-mushi` or `mushi connect --write-env`',
+          'Write env vars to your app: run `npx mushi-mushi` or `npx mushi-mushi connect --write-env`',
         ctaPath: '/onboarding?tab=sdk',
         done: false,
       };
@@ -1201,7 +1201,7 @@ async function checkVersionDrift(
           name: 'CLI version',
           ok: true,
           warn: true,
-          detail: `Installed ${MUSHI_CLI_VERSION}, latest is ${latest}. Run \`mushi upgrade\` (or npm i -g @mushi-mushi/cli@latest).`,
+          detail: `Installed ${MUSHI_CLI_VERSION}, latest is ${latest}. Run \`npx mushi-mushi upgrade\` (or npm i -g @mushi-mushi/cli@latest).`,
         });
       }
     }
@@ -1244,7 +1244,7 @@ async function checkVersionDrift(
         name: 'SDK version drift',
         ok: true,
         warn: true,
-        detail: `${drifted.map(([n, v, l]) => `${n}@${v} (latest ${l})`).join(', ')} — behind npm latest. Run \`mushi upgrade\` in this repo.`,
+        detail: `${drifted.map(([n, v, l]) => `${n}@${v} (latest ${l})`).join(', ')} — behind npm latest. Run \`npx mushi-mushi upgrade\` in this repo.`,
       });
     }
   } catch {
@@ -1438,7 +1438,7 @@ export async function runDoctor(
             warn: true,
             detail: imported
               ? `${(await import('node:path')).relative(cwd, imported.file)} imports Mushi Mushi, but nothing that starts it was found. \`npx mushi-mushi\` prints the code.`
-              : 'Package installed but no @mushi-mushi import found in src/app — paste the init snippet from `mushi init` into your entry file.',
+              : 'Package installed but no @mushi-mushi import found in src/app — paste the init snippet from `npx mushi-mushi init` into your entry file.',
           },
     );
     const address = await addressProblem(options.cwd ?? process.cwd(), config.endpoint);
@@ -1550,7 +1550,7 @@ export function formatDoctorResult(result: DoctorResult): string {
     }
   } else {
     lines.push(`\n${failed.length} check${failed.length === 1 ? '' : 's'} failed.`);
-    lines.push('Fix the items above and re-run `mushi doctor`.');
+    lines.push('Fix the items above and re-run `npx mushi-mushi doctor`.');
   }
 
   return lines.join('\n');

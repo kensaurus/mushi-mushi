@@ -22,8 +22,6 @@ import { usePathname } from 'next/navigation'
 import { ADMIN_CONSOLE_URL } from '../lib/migrationProgress'
 import { toSitePathname } from '../lib/site-pathname'
 
-/** docs/adr/0015 — kensaurus@gmail.com is the product inbox. */
-const CONTACT_EMAIL = 'kensaurus@gmail.com'
 const STATUS_PAGE_URL = 'https://updown.io/p/b6lod'
 
 /** Routes where the portfolio table is hidden (exact, or the `/legal/*` prefix). */
@@ -46,7 +44,8 @@ const FOOTER_LINKS: ReadonlyArray<{ label: string; href: string; external?: true
   { label: 'Security', href: '/security' },
   { label: 'Status', href: STATUS_PAGE_URL, external: true },
   { label: 'Open metrics', href: '/open' },
-  { label: 'Contact', href: `mailto:${CONTACT_EMAIL}`, external: true },
+  // The one place with the address, where to ask and what to write.
+  { label: 'Help and contact', href: '/admin/feedback' },
 ]
 
 export function SiteFooter() {

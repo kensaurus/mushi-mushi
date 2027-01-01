@@ -71,6 +71,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { captureRepoAccess, type CaptureRepoAccess } from '../../_shared/screens-capture-github.ts'
@@ -457,9 +458,8 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
       const pr = await openCapturePr(db, projectId, userId, { ...r, token: r.token }, state.branch, parsed.data)
       return c.json({ ok: true, data: { prUrl: pr.url, prNumber: pr.number, branch: pr.branch } }, 201)
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
       const why = githubRefusalOf(err)
-      slog.warn('screens capture PR failed', { projectId, code: why?.code ?? null, err: message.slice(0, 200) })
+      slog.warn('screens capture PR failed', { projectId, code: why?.code ?? null, err: errorForLog(err) })
       if (why?.code === 'GITHUB_WORKFLOWS_WRITE_MISSING') {
         return githubRefusalError(c, why, `Mushi Mushi's GitHub access cannot add workflow files. Give the Mushi Mushi GitHub App "Workflows: Read and write", or add the files from docs/templates/ux-native/ yourself.`)
       }
@@ -588,7 +588,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
           let older = db.from('project_api_keys').update({ is_active: false, revoked_at: revokeAt }).eq('project_id', projectId).eq('label', SCREENS_KEY_LABEL).eq('is_active', true)
           older = mint.minted.id ? older.neq('id', mint.minted.id) : older.neq('key_prefix', mint.minted.prefix)
           const { error } = await older
-          if (error) slog.warn('older screens capture keys not revoked', { projectId, err: error.message })
+          if (error) slog.warn('older screens capture keys not revoked', { projectId, err: errorForLog(error) })
           steps.push({ step: 'key', ok: true, message: `The capture key is saved in ${repo} as ${SCREENS_SECRET_NAME}.` })
         } else {
           // GitHub refused: the new key was never handed to anyone, so it goes.
@@ -640,9 +640,8 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
               prUrl = pr.url
               steps.push({ step: 'workflow', ok: true, message: outdated ? `Pull request #${pr.number} updates the workflow so your computer takes the screens: merge it.` : `Pull request #${pr.number} adds the workflow: merge it.` })
             } catch (err) {
-              const message = err instanceof Error ? err.message : String(err)
               const why = githubRefusalOf(err)
-              slog.warn('screens capture PR failed', { projectId, code: why?.code ?? null, err: message.slice(0, 200) })
+              slog.warn('screens capture PR failed', { projectId, code: why?.code ?? null, err: errorForLog(err) })
               if (why?.code === 'GITHUB_WORKFLOWS_WRITE_MISSING') refuse('workflow', 'workflows', 403)
               else steps.push({ step: 'workflow', ok: false, message: why?.message ?? 'GitHub did not open the pull request. Try again in a minute.', code: why?.code })
             }

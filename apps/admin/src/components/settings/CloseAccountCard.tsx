@@ -40,10 +40,16 @@ const emailNote = (sent: boolean | undefined) => {
   return sent ? 'We sent you a confirmation email.' : 'This server could not send a confirmation email. This message is your only confirmation.'
 }
 
-/** Everything that would be deleted, page by page, as one JSON file. */
-async function downloadData(): Promise<string | null> {
+/**
+ * Every app only this person can open, page by page, as one JSON file. Answers what went wrong, or null.
+ * With `appId`: nothing is saved when that app is not among them, so no file looks complete and is not.
+ */
+export async function downloadData(appId?: string): Promise<string | null> {
   const head = await apiFetch<{ account: unknown; notices?: unknown; apps: Array<{ id: string; name: string }> }>(EXPORT, { scope: 'none' })
   if (!head.ok || !head.data) return head.error?.message ?? 'Try again in a minute.'
+  if (appId && !head.data.apps.some((a) => a.id === appId)) {
+    return 'Your team has other members, and this download only covers apps nobody else can open. Ask us for a copy under Support on this page before you change the plan.'
+  }
   const apps: unknown[] = []
   for (const app of head.data.apps) {
     const all = { ...app, reports: [] as unknown[], comments: [] as unknown[], screenshots: [] as unknown[] }

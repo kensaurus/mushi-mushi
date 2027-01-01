@@ -174,8 +174,8 @@ Scope numbers refer to the
 
 ### 5.2 Code that agents write
 
-- **Deterministic diff gates** (`fn/_shared/fix-verify.ts`) refuse an agent PR
-  that:
+- **Deterministic diff gates** (`fn/_shared/fix-verify.ts`) stop Mushi from
+  merging an agent PR by itself when it:
   - deletes or weakens tests;
   - edits CI configuration;
   - edits git hooks (husky, lefthook, pre-commit) or install-time scripts
@@ -185,6 +185,20 @@ Scope numbers refer to the
 
   These checks are code, not model judgement
   (`packages/server/src/__tests__/agent-diff-gates.test.ts`).
+- **The same rules before the push** (`fn/_shared/fix-upload-guard.ts`). A PR's
+  checks run before a person has read it, so the merge is too late for a
+  change that runs by itself. Per path:
+
+  | Who writes the code | CI config, hooks, install scripts, check settings, lockfiles |
+  |---|---|
+  | fix-worker, test-gen-from-report | Refused before the push. Exceptions: the file an AI scan finding names; the lockfile or CI file that pins an advisory's package. |
+  | test-gen-from-story | Can only write `*.spec` and `*.test` files. |
+  | Upkeep (version updates) | Its own stricter list, before the PR opens (`fn/_shared/upkeep.ts`). |
+  | SDK upgrade, recipe changes | No model writes the files. Recipe PRs stay inside the app's own allow list and never touch `.github/` or lockfiles. |
+  | Cloud agents (Cursor, GitHub) and `mushi work` | They push with their own access. Refused at the merge only. |
+
+  Weakened tests and protected paths still open as a draft PR and wait for a
+  person (ADR 0083).
 - **Draft PRs and two reviews.** Agent PRs open as drafts. An AI reviewer
   and a reviewer from a second model family read the fenced diff (ADR 0047).
 - **One merge gate for every caller** (`fn/_shared/gated-merge.ts`). The
@@ -343,7 +357,7 @@ Framework columns use short names. Full titles are in the official lists:
 | T1 | Report text tries to steer a model or coding agent | LLM01 Prompt Injection | ASI01 Agent goal hijack | MCP06 Prompt injection via contextual payloads | L1, L3 | Shared fence; air gap; zod output; injection corpus in CI; live red-team script | `fn/_shared/untrusted-fence.ts`, `fn/_shared/sanitize.ts`, `fn/classify-report/index.ts`, `fn/_shared/fix-packet.ts`, `packages/cli/src/commands/work.ts`, `scripts/redteam/run.mjs` |
 | T2 | Untrusted text forges or closes the fence (lookalike brackets, invisible characters, truncation) | LLM01 | ASI01 | MCP06 | L3 | Fence normalises and strips before wrapping; caps size before fencing | `fn/_shared/sanitize.ts`, `fn/mcp/wrap-untrusted.ts` |
 | T3 | A coding agent reads credentials on the operator's machine | LLM02 Sensitive Information Disclosure | ASI03 Identity and privilege abuse; ASI05 Unexpected code execution | MCP01 Token mismanagement and secret exposure | L4 | Sandbox with no `HOME`, read-only mounts, egress allowlist; no vendor key by default | `packages/cli/src/commands/work.ts`, `packages/cli/src/commands/work-agents.ts` |
-| T4 | Agent-edited hooks or install scripts run with real tokens | LLM05 Improper Output Handling | ASI05 | MCP05 Command injection and execution | L4 | Mushi's git, hook and install steps use the scrubbed environment; diff gates refuse hook and lockfile edits | `packages/cli/src/commands/work.ts`, `fn/_shared/fix-verify.ts` |
+| T4 | Agent-edited hooks or install scripts run with real tokens | LLM05 Improper Output Handling | ASI05 | MCP05 Command injection and execution | L4 | Mushi's git, hook and install steps use the scrubbed environment; hook and lockfile edits are refused before the push (code Mushi writes) and at the merge (every agent) | `packages/cli/src/commands/work.ts`, `fn/_shared/fix-upload-guard.ts`, `fn/_shared/fix-verify.ts` |
 | T5 | An agent weakens tests or CI so its change looks green | LLM05 | ASI10 Rogue agents | n/a | L5 | Deterministic diff gates on tests, CI config, hooks, runner config, lockfiles and protected paths | `fn/_shared/fix-verify.ts`, `fn/_shared/gated-merge.ts` |
 | T6 | A merge skips CI or review through an API key or MCP | LLM06 Excessive Agency | ASI03; ASI09 Human-agent trust | MCP02 Privilege escalation via scope creep; MCP07 Insufficient authentication and authorization | L6, L7 | One merge gate for every caller; review row required; separate `merge` scope; server-side confirmation | `fn/_shared/gated-merge.ts`, `fn/_shared/fix-review-db.ts`, `fn/_shared/auth.ts`, `fn/mcp/index.ts`, `fn/api/routes/query-fixes-repo.ts` |
 | T7 | Report text shapes a prompt that later goes live | LLM04 Data and Model Poisoning | ASI06 Memory and context poisoning | n/a | L2, L5 | Judge input fenced; no automatic promotion; named approver and audit row; immutable versions; golden-set eval in CI; judge never scores its own prompt | `fn/judge-batch/index.ts`, `fn/prompt-auto-tune/index.ts`, `fn/_shared/prompt-ab.ts`, `fn/api/routes/prompt-lab.ts` |
@@ -376,11 +390,18 @@ weigh them, not hidden behind the controls above.
   worktree content to its own model provider. That is how coding agents work.
 - **Cloud agent sandboxes belong to the vendor.** Mushi does not verify the
   vendor's network or file isolation. It gates what comes back.
+- **A PR's code runs in the customer's CI before a person reads it.** The
+  rules before the push stop changes to CI, hooks and install scripts. They do
+  not stop ordinary code, a new test or a new dependency from running there,
+  and they do not cover agents that push by themselves. Customers should keep
+  secrets out of workflows that run on branches and PRs, or put them behind a
+  required approval.
 - **Mushi's merge gate covers merges that Mushi performs.** A merge done in
   GitHub's own interface is governed by the customer's branch protection.
   Make CI and review required checks in GitHub as well.
-- **GitHub installation tokens** are scoped to the installation, not cut down
-  per job.
+- **GitHub installation tokens** are cut down per job to one repo and the
+  permissions that job needs (ADR 0088, `fn/_shared/github-job-scope.ts`). A
+  token a customer pastes keeps the access they gave it.
 - **Local agent PRs** are opened with the operator's own git and GitHub
   identity. The AI-generated label, body line and trailer mark them; there is
   no separate signed agent identity.

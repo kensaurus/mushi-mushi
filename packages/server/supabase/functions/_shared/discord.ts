@@ -1,6 +1,7 @@
 import { aiNamedField, type AiPart } from './ai-text-mark.ts'
 import { DISCORD_NO_MENTIONS, discordText } from './chat-text.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const discordLog = log.child('discord')
 
@@ -74,6 +75,6 @@ export async function sendDiscordNotification(
       discordLog.error('Webhook failed', { status: res.status, body: text.slice(0, 400) })
     }
   } catch (err) {
-    discordLog.error('Webhook delivery failed', { err: String(err) })
+    discordLog.error('Webhook delivery failed', { err: errorForLog(err) })
   }
 }

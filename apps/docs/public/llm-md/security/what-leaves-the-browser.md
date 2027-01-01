@@ -37,7 +37,7 @@ A **private area** is anything marked `data-mushi-private`, and anything your `r
 
 ## Without a report
 
-Mushi Mushi counts visits, also from people who never file a report. This is on by default. From version 0.54.0 of the CLI, the setup wizard asks you, unless it runs with `--yes`. Say so in your privacy page, or turn it off:
+Mushi Mushi counts visits, also from people who never file a report. This is on by default when you add the code by hand. The setup command `npx mushi-mushi` asks you first. With `--yes`, as an AI editor runs it, it asks nothing and writes `trackSessions: 'on-demand'` into a new app: no visits are sent until you start a recording. If you count visits, say so in your privacy page. To turn them off:
 
 ```ts
 Mushi.init({ projectId: '…', apiKey: '…', analytics: { enabled: false } })

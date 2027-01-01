@@ -7,6 +7,7 @@
 import { Command } from 'cmdk'
 import type { ReactNode } from 'react'
 import { consoleDate } from '../../lib/format'
+import { reportTitle } from '../../lib/plainTitle'
 import type { RecentEntity } from '../../lib/recentEntities'
 import { markRanges } from '../../lib/searchIndex'
 import type { SearchPlace } from '../../lib/searchPlaces'
@@ -82,20 +83,12 @@ export function RecentRow({ entity, onSelect }: { entity: RecentEntity; onSelect
   )
 }
 
-/** A bug's short title, else the start of what the reporter wrote. */
-function bugTitle(bug: LiveBug): string {
-  const summary = bug.summary?.trim()
-  if (summary) return summary
-  const said = bug.description?.trim() ?? ''
-  return said.length > 120 ? `${said.slice(0, 117)}…` : said || 'Untitled report'
-}
-
 export function BugRow({ bug, words, onSelect }: { bug: LiveBug; words: readonly string[]; onSelect: () => void }) {
   return (
     <Command.Item value={`report:${bug.id}`} onSelect={onSelect} className={ROW} data-to={`/reports/${bug.id}`}>
       <span className="search-icon" title={severityLook(bug.severity).label}><SeverityMark severity={bug.severity} /></span>
       <span className="search-words">
-        <span className="min-w-0 truncate font-medium text-fg"><Marked text={bugTitle(bug)} words={words} /></span>
+        <span className="min-w-0 truncate font-medium text-fg"><Marked text={reportTitle(bug) ?? 'Untitled report'} words={words} /></span>
       </span>{' '}
       <span className="search-facts">
         {bug.project_name ? <span className="min-w-0 truncate text-xs text-fg-secondary">{bug.project_name}</span> : null}{' '}

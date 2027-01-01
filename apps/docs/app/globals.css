@@ -1336,15 +1336,6 @@ article .nextra-border[class*='float-end'] {
   .landing-install-row .landing-install-box {
     max-width: none;
   }
-
-  .landing-install-row .landing-install-box__steps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .landing-install-row .landing-install-box__step + .landing-install-box__step {
-    border-top: 0;
-    border-left: 1px dashed var(--mushi-rule);
-  }
 }
 
 .landing-hero-line {
@@ -1774,8 +1765,6 @@ html:has(> head > meta[name='mushi-landing']) {
 }
 
 .landing-install-box__step {
-  display: flex;
-  gap: 0.8rem;
   margin: 0 !important;
   padding: 0.9rem 1rem;
 }
@@ -1854,10 +1843,41 @@ html:has(> head > meta[name='mushi-landing']) {
   text-underline-offset: 3px;
 }
 
-/* The hero's primary action (ADR 0056): the free check's address box. */
-.landing-check-box {
+/* The hero's one action (ADR 0150): the button to the install box, or the free
+   check's address box while the check is on. The block keeps the height of the
+   taller one, so the page under it stays still when the box takes over. */
+.landing-hero-action {
   max-width: 44rem;
+  min-height: 7.4rem;
   margin-top: 1.5rem;
+}
+
+.landing-hero-action__button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.9rem;
+  padding: 0.55rem 1.2rem;
+  border-radius: 0.6rem;
+  background: var(--mushi-accent-fill);
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.landing-hero-action__button:hover {
+  filter: brightness(0.94);
+}
+
+.landing-hero-action__button:focus-visible {
+  outline: 2px solid var(--mushi-vermillion);
+  outline-offset: 2px;
+}
+
+.landing-hero-action__note {
+  margin: 0.45rem 0 0;
+  font-size: 0.85rem;
+  color: var(--mushi-ink-muted);
 }
 
 .landing-check-box__heading {
@@ -1875,7 +1895,8 @@ html:has(> head > meta[name='mushi-landing']) {
 }
 
 .landing-check-box__input {
-  flex: 1 1 14rem;
+  /* Beside the button on a phone too: a second row would make the hero jump. */
+  flex: 1 1 8rem;
   min-width: 0;
   min-height: 2.9rem;
   padding: 0.55rem 0.85rem;
@@ -1911,12 +1932,6 @@ html:has(> head > meta[name='mushi-landing']) {
 .landing-check-box__button:disabled {
   opacity: 0.6;
   cursor: progress;
-}
-
-@media (max-width: 480px) {
-  .landing-check-box__button {
-    flex: 1 1 100%;
-  }
 }
 
 .landing-check-box__note {

@@ -12,6 +12,7 @@ import { markPullRequestReady } from './github.ts'
 import { GithubApiError } from './github-api-error.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { parseContentsResponse, type BaseFileState } from './fix-file-guard.ts'
 import { formatFixCommitMessage } from './fix-naming.ts'
 
@@ -98,7 +99,7 @@ async function fetchGhWithRetry(url: string, init: RequestInit): Promise<Respons
         attempt: attempt + 1,
         maxAttempts: GH_MAX_RETRIES + 1,
         delayMs: Math.round(delay),
-        err: String(err).slice(0, 200),
+        err: errorForLog(err),
       })
       await sleep(delay)
       continue

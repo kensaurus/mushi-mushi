@@ -13,12 +13,12 @@ feedback
   .option('--json', 'Machine-readable JSON output')
   .addHelpText('after', `
 Examples:
-  mushi feedback board
-  mushi feedback board --limit 10 --json`)
+  npx mushi-mushi feedback board
+  npx mushi-mushi feedback board --limit 10 --json`)
   .action(async (opts: { limit: string; json?: boolean }) => {
     const config = requireConfig()
     if (!config.projectId) {
-      printErrText('error: no projectId — run `mushi config projectId <uuid>`\n')
+      printErrText('error: no projectId — run `npx mushi-mushi config projectId <uuid>`\n')
       process.exit(2)
     }
     const limit = Math.min(Math.max(1, parseInt(opts.limit) || 20), 50)

@@ -109,6 +109,6 @@ export function renderPreview(p: PlacementPreviewView): string[] {
   if (p.policy?.controller) lines.push(`  Managed by ${p.policy.controller.name}${p.policy.controller.owner ? ` (${p.policy.controller.owner})` : ''}.`)
   for (const w of p.warnings ?? []) lines.push(`  ! ${w}`)
   if (p.blocked) lines.push(`  Cannot request: ${p.blocked.message} (${p.blocked.code})`)
-  else lines.push('  Ready to request: `mushi runner placement request …` asks; an owner or admin approves and runs it in the console.')
+  else lines.push('  Ready to request: `npx mushi-mushi runner placement request …` asks; an owner or admin approves and runs it in the console.')
   return lines
 }

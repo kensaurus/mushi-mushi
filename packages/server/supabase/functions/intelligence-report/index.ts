@@ -7,6 +7,7 @@ import { sendSlackNotification } from '../_shared/slack.ts';
 import { AI_PART } from '../_shared/ai-text-mark.ts';
 import { createTrace } from '../_shared/observability.ts';
 import { log } from '../_shared/logger.ts';
+import { errorForLog } from '../_shared/log-error.ts';
 import { startCronRun, logLlmInvocation } from '../_shared/telemetry.ts';
 import {
   computeWeeklyStats,
@@ -207,7 +208,7 @@ Cross-customer benchmarks available: ${benchmarks.optedIn ? 'yes' : 'no (project
           }).catch((telemetryError) => {
             intelLog.warn('Failed to record intelligence LLM error telemetry', {
               projectId: project.id,
-              err: sanitizeLlmError(telemetryError).slice(0, 200),
+              err: errorForLog(telemetryError),
             });
           });
           return;
@@ -267,9 +268,8 @@ Cross-customer benchmarks available: ${benchmarks.optedIn ? 'yes' : 'no (project
             fallbackUsed,
           });
         } catch (e) {
-          const diagnostic = sanitizeLlmError(e).slice(0, 300);
           intelLog.error('Failed to persist intelligence report', {
-            err: diagnostic,
+            err: errorForLog(e),
             projectId: project.id,
           });
           outcomes.push({
@@ -297,7 +297,7 @@ Cross-customer benchmarks available: ${benchmarks.optedIn ? 'yes' : 'no (project
             // A model wrote the digest (EU AI Act Art. 50(2)).
             ai: AI_PART.digest,
           }).catch((e) =>
-            intelLog.error('Slack delivery failed', { err: sanitizeLlmError(String(e)) }),
+            intelLog.error('Slack delivery failed', { err: errorForLog(e) }),
           );
         }
       });

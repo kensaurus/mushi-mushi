@@ -38,7 +38,7 @@ interface MushiConfig {
 }
 ```
 
-Get both values in one step by running `mushi login` or by creating a project in
+Get both values in one step by running `npx mushi-mushi login` or by creating a project in
 the [Mushi Mushi console](https://mushi.kensaur.us/projects). The ID and
 key are shown together on the success screen after project creation.
 
@@ -87,6 +87,10 @@ console and network logs, `screenshotDataUrl`, reporter token, and more).
 `createOfflineQueue()` is the IndexedDB queue the web SDK uses. Queued
 reports send automatically when the connection returns; there is no manual
 flush call to make.
+
+When the server is down or busy, a report stays in the queue for up to 24 hours.
+It is tried again after about a minute, then less and less often, at least every
+half hour while the page is open.
 
 ### PII scrubbing utilities (1.27+)
 

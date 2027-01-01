@@ -7,6 +7,7 @@
 import type { Context } from 'npm:hono@4'
 import type { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { accessibleProjectIdsInOrganization } from '../../_shared/project-access.ts'
 import { jsonError } from '../shared.ts'
 
@@ -87,7 +88,7 @@ export async function portfolioAccess(c: Context, db: Db, rawOrgId: string): Pro
     org = (orgRes.data ?? null) as { name?: string | null } | null
     projectIds = ids
   } catch (err) {
-    plog.error('portfolio access read failed', { orgId, err: err instanceof Error ? err.message : String(err) })
+    plog.error('portfolio access read failed', { orgId, err: errorForLog(err) })
     return { ok: false, response: jsonError(c, 'DB_ERROR', 'Could not read the projects of this organization.', 500) }
   }
   return { ok: true, orgId, orgName: org?.name ?? null, projectIds }

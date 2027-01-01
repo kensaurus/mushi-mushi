@@ -61,7 +61,8 @@ or a stop applies from then on. There is no test link; to test, open a window
 for all visitors.
 
 From version 0.54.0 of the CLI, the setup wizard asks a new app **Count visits?**
-A no writes `'on-demand'` into your code, a yes `true`.
+A no writes `'on-demand'` into your code, a yes `true`. With `--yes` nobody is asked, and a new app
+gets `'on-demand'`. An app that already has a setting keeps it.
 
 ## Scan your site
 

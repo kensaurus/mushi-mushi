@@ -11,7 +11,7 @@ description: The Mushi Mushi console page that mushi login opens so you can appr
 
 **Route:** `/cli-auth?code=XXXX-XXXX`, with `&app=<project id>` when the terminal asked for one app
 
-> **Scenario:** You ran `mushi login` in a terminal. The CLI opened this page
+> **Scenario:** You ran `npx mushi-mushi login` in a terminal. The CLI opened this page
 > so you can approve the device code while signed into the console.
 
 The page is titled **Connect your CLI**. It uses the RFC 8628 device authorization
@@ -32,7 +32,7 @@ grant for the Mushi Mushi CLI:
 6. The page polls `GET /v1/cli/auth/device/status` until the CLI claims the token
    (`cli_token_claimed_at`), then names the account you approved with and sends you back to
    the terminal, which shows what comes next. The terminal wizard waits up to 10 minutes; if
-   it does not continue, the tab may belong to an older run, so run `mushi login` again.
+   it does not continue, the tab may belong to an older run, so run `npx mushi-mushi login` again.
 
 ## When Lazycow Studio asks
 

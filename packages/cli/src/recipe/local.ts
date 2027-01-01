@@ -349,7 +349,7 @@ export function checkRecipe(root: string): RecipeCheck {
   const path = join(root, MANIFEST)
   const fail = (message: string): RecipeCheck => ({ ok: false, manifest: null, issues: [...issues, { severity: 'error', message, path: MANIFEST }], tokenCount: 0, findings: [], design: null, files })
   const manifestRead = readTextFileCapped(path, MAX_MANIFEST_BYTES)
-  if (manifestRead.kind === 'absent') return fail(`No ${MANIFEST} at the repo root. Run \`mushi recipe init\` to write one.`)
+  if (manifestRead.kind === 'absent') return fail(`No ${MANIFEST} at the repo root. Run \`npx mushi-mushi recipe init\` to write one.`)
   if (manifestRead.kind === 'too_large') return fail(`${MANIFEST} is over 64 KB.`)
   const text = manifestRead.text
   let parsed: unknown

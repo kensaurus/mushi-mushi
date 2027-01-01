@@ -72,7 +72,8 @@ installSignalHandlers()
 // ─── CLI program ─────────────────────────────────────────────────────────────
 
 const program = new Command()
-  .name('mushi')
+  // The usage line of every --help: what works without an install (typed-commands.test.ts).
+  .name('npx mushi-mushi')
   .description('Mushi CLI — set up the SDK, triage a report, fix from your editor')
   .version(MUSHI_CLI_VERSION)
   // Global credential-profile selector. Setting the env var here (before any
@@ -99,7 +100,7 @@ Environment variables:
   MUSHI_PROJECT_ID     Project UUID   (from the Manage apps page in the console)
   MUSHI_API_ENDPOINT   Supabase edge function URL
                        e.g. https://<ref>.supabase.co/functions/v1/api
-  MUSHI_PROFILE        Credential profile to use (see \`mushi profile\`)
+  MUSHI_PROFILE        Credential profile to use (see \`npx mushi-mushi profile\`)
 
 Exit codes:
   0  success
@@ -108,7 +109,7 @@ Exit codes:
   3  not found; init, work and a few others also end with it when the server fails
 
 Console: https://mushi.kensaur.us
-Docs:    https://github.com/kensaurus/mushi-mushi`)
+Docs:    https://kensaur.us/mushi-mushi/docs`)
 
 // Register every command group, in the original declaration order so the
 // `--help` listing stays identical to the pre-refactor CLI.
