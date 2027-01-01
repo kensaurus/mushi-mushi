@@ -38,8 +38,8 @@ export async function checkFrontPage(url: string, deps: FrontPageDeps): Promise<
       const { status } = await (deps.get ?? plainGet)(url)
       return { state: status < 400 ? 'up' : REFUSED.has(status) ? 'refused' : 'down', status }
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      if (message.startsWith('outbound-blocked') && !message.includes('DNS_FAILED')) return null
+      const why = String(err)
+      if (why.includes('outbound-blocked') && !why.includes('DNS_FAILED')) return null
       return { state: 'down', status: null }
     }
   }
