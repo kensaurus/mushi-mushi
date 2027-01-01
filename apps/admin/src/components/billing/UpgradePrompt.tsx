@@ -54,13 +54,13 @@ export function upgradeCtaCopy(upgradeTo: UpgradeTarget | null | undefined): str
 const FEATURE_COPY: Record<FeatureFlag, { title: string; tagline: string; bullets: string[]; includedOn?: string }> = {
   sso: {
     title: 'Single Sign-On',
-    tagline: 'Wire your identity provider into Mushi Mushi.',
+    tagline: 'Your team signs in with your company’s own accounts. Enterprise, on request.',
     // pricing_plans.enterprise is the only plan with feature_flags.sso (20260806070334).
     includedOn: 'Enterprise',
     bullets: [
-      'SAML 2.0 + OIDC providers (Okta, Azure AD, Google Workspace).',
-      'JIT user provisioning with role mapping from group claims.',
-      'Domain capture so new sign-ups land on your tenant automatically.',
+      'SAML 2.0 providers such as Okta, Azure AD and Google Workspace.',
+      'Only for email domains your team has proved it owns.',
+      'We set it up with you when you ask.',
     ],
   },
   byok: {

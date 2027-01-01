@@ -193,7 +193,7 @@ surface shows different limits, it has drifted.
 | **Free** | $0 | 3 | 300 | **Hard stop** — no overage, no card; no cap with your own AI key |
 | **Builder** | $29 ($290/yr) | 3 | 1,000 | Overage $0.03/diagnosis, default **$50** spend cap |
 | **Studio** | $79 ($790/yr) | 10 | 3,000 | Overage $0.03/diagnosis, default **$200** spend cap |
-| **Enterprise** | from $499 | Unlimited | As agreed | SSO, self-host support |
+| **Enterprise** | from $499 | Unlimited | As agreed | SSO on request, self-host support |
 | **Self-host** | $0 | Unlimited | Unlimited | BYOK — your LLM costs only |
 
 Apps watched is the headline limit; diagnoses are the one meter (plan ids in the

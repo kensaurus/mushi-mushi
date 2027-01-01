@@ -20,6 +20,8 @@
  *   safety sweep (ADR 0092, _shared/safety-sweep.ts): evaluate safety stops
  *   for active apps, notify stops nobody was told about yet, and send daily
  *   behaviour drift alerts. Each step is caught on its own.
+ * - Starts the diagnosis of reports that waited for the plan limit, once their
+ *   team has room (_shared/diagnosis-limit-release.ts).
  * - Once a day, first of all: paid subscriptions that still have no plan
  *   (_shared/payment-exceptions.ts). Silent when there are none.
  *
@@ -42,6 +44,7 @@ import { errorForLog } from '../_shared/log-error.ts'
 import { countOrgUsage, resolveOrgBilling } from '../_shared/org-billing.ts'
 import { diagnosisOverageBillable, usageWindow } from '../_shared/billing-rules.ts'
 import { notifyOperator } from '../_shared/operator-notify.ts'
+import { releaseHeldReports } from '../_shared/diagnosis-limit-release.ts'
 import { reportOpenPaymentExceptions } from '../_shared/payment-exceptions.ts'
 import { sendTransactionalEmail } from '../_shared/email.ts'
 import { runLlmBudgetAlerts, runLlmSpendAlerts } from '../_shared/llm-budget-alerts.ts'
@@ -89,6 +92,15 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
   await reportOpenPaymentExceptions(db, new Date()).catch((err) => {
     aLog.error('open payment exceptions not reported', { err: errorForLog(err) })
   })
+
+  // Reports that waited for the plan limit or spend cap, started while their team has room. Before
+  // the early return below: on the first of a month no team has a diagnosis yet.
+  await releaseHeldReports(db).then(
+    (started) => {
+      if (started > 0) aLog.info('waiting reports sent to diagnosis', { started })
+    },
+    (err) => aLog.error('waiting reports were not started', { err: errorForLog(err) }),
+  )
 
   // Monthly AI budget alerts next: the diagnosis check below returns early in
   // a month with no diagnoses, and the budget can still be spent by chat.
@@ -320,7 +332,7 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
         { label: 'Team', value: teamName },
         { label: 'Plan', value: plan.display_name },
         { label: 'Usage', value: `${diagUsed} / ${diagLimit} (${pct}%)` },
-        { label: 'Spend cap', value: spendCap ? `$${spendCap}` : 'none set' },
+        { label: 'Spend cap', value: spendCap != null ? `$${spendCap}` : 'none set' },
       ],
       url: `${CONSOLE_URL}/billing?project=${projectId}`,
     })

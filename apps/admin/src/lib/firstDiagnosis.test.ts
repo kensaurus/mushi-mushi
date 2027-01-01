@@ -51,7 +51,10 @@ describe('readReport', () => {
   })
 
   it('maps quota and failure rows', () => {
-    expect(readReport({ id: 'r1', status: 'quota_exceeded' }).kind).toBe('quota_exhausted')
+    // As the server stores it: still New, with the first check's severity, which must not read as a diagnosis.
+    const held = { id: 'r1', status: 'new', severity: 'high', stage1_classification: {}, processing_error: 'quota_exceeded:NO_SUBSCRIPTION_OVER_FREE' }
+    expect(readReport(held)).toMatchObject({ kind: 'quota_exhausted', message: expect.stringMatching(/used up.*by itself after an upgrade/) })
+    expect(readReport({ ...held, processing_error: 'quota_exceeded:SPEND_CAP_REACHED' })).toMatchObject({ message: expect.stringContaining('spend cap') })
     expect(readReport({ id: 'r1', status: 'error', processing_error: 'boom' })).toEqual({
       kind: 'classifier_failed',
       message: 'boom',
@@ -128,7 +131,7 @@ describe('reduceFirstDiagnosis', () => {
 
     const fromPoll = reduceFirstDiagnosis(queued(), {
       type: 'poll_ok',
-      report: { id: 'r1', status: 'quota_exceeded' },
+      report: { id: 'r1', status: 'new', processing_error: 'quota_exceeded:OVER_INCLUDED_NO_OVERAGE' },
       at: T0 + 2_000,
     })
     expect(fromPoll.phase).toBe('quota_exhausted')

@@ -40,6 +40,12 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
 })
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: vi.fn(async () => {}) }))
 vi.mock('../../supabase/functions/api/helpers.ts', () => ({ triggerClassification: vi.fn() }))
+/** The plan limit as the quota gate reads it: true = reached. The release itself: diagnosis-limit.test.ts. */
+const limit = vi.hoisted(() => ({ reached: true as boolean | null, release: vi.fn(async (): Promise<string> => 'started') }))
+vi.mock('../../supabase/functions/_shared/diagnosis-limit-release.ts', () => ({
+  diagnosisLimitReached: async () => limit.reached,
+  releaseHeldReport: limit.release,
+}))
 vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return {
@@ -201,6 +207,29 @@ describe('POST /v1/admin/reports/:id/pipeline/retry', () => {
     const res = await call('POST', `/v1/admin/reports/${R}/pipeline/retry`, { stage: 'diagnosis' })
     expect(res.status).toBe(409)
     expect(res.json.error!.code).toBe('NOT_RETRYABLE')
+    expect(trigger).not.toHaveBeenCalled()
+  })
+
+  it('a report that waits for the plan limit: refused while it is reached or not known, only its diagnosis runs once there is room', async () => {
+    seed({
+      reports: [{ id: R, project_id: P, status: 'new', created_at: minsAgo(60), stage1_classification: {}, stage2_analysis: null, processing_attempts: 1001, processing_error: 'quota_exceeded:NO_SUBSCRIPTION_OVER_FREE' }],
+      queue: [{ id: 'q1', report_id: R, project_id: P, stage: 'stage1', status: 'completed', created_at: minsAgo(60), completed_at: minsAgo(59) }],
+    })
+    for (const reached of [true, null]) {
+      limit.reached = reached
+      const no = await call('POST', `/v1/admin/reports/${R}/pipeline/retry`, { stage: 'diagnosis' })
+      expect(no.status).toBe(409)
+      expect(no.json.error!.message).toContain('used up')
+    }
+    expect(limit.release).not.toHaveBeenCalled()
+
+    limit.reached = false
+    const trail = await call('GET', `/v1/admin/reports/${R}/pipeline`)
+    expect((trail.json.data!.stages as Array<{ id: string; retry: { allowed: boolean } | null }>).find((x) => x.id === 'diagnosis')!.retry).toMatchObject({ allowed: true })
+    expect((await call('POST', `/v1/admin/reports/${R}/pipeline/retry`, { stage: 'diagnosis' })).json.data!.outcome).toBe('queued')
+    limit.release.mockResolvedValueOnce('failed')
+    expect((await call('POST', `/v1/admin/reports/${R}/pipeline/retry`, { stage: 'diagnosis' })).status).toBe(500)
+    // Never the first check again: it ran and was paid for.
     expect(trigger).not.toHaveBeenCalled()
   })
 

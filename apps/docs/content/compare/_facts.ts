@@ -537,7 +537,7 @@ export const MUSHI_FOR_AGENCIES: Vendor = {
     { claim: 'A written cause and a fix prompt', value: 'On every plan: each bug gets a plain-English diagnosis and a prompt to paste into an AI editor. It is an AI\'s reading and can be wrong; check it before you ship.', sourceUrl: MUSHI_PRICING, reviewedAt: A },
     { claim: 'Mobile SDKs', value: 'React Native and Capacitor SDKs on every plan, Free included. Native iOS, Android and Flutter libraries are previews.', sourceUrl: 'https://kensaur.us/mushi-mushi/docs/quickstart/mobile', reviewedAt: A },
     { claim: 'Brand mark on the widget', value: 'None on Builder and Studio. On Free, a small "Bug reports by Mushi Mushi" link that you can turn off in Settings.', sourceUrl: MUSHI_AGENCY_PAGE, reviewedAt: A },
-    { claim: 'Security', value: 'No SOC 2 report. Mushi Mushi collects evidence toward one; that is not a certification. SAML single sign-on on Enterprise.', sourceUrl: 'https://kensaur.us/mushi-mushi/docs/security/soc2', reviewedAt: A },
+    { claim: 'Security', value: 'No SOC 2 report. Mushi Mushi collects evidence toward one; that is not a certification. SAML single sign-on on request, on Enterprise.', sourceUrl: 'https://kensaur.us/mushi-mushi/docs/security/soc2', reviewedAt: A },
     { claim: 'Self-host', value: 'Yes, free: MIT SDKs and an AGPLv3 server you can run yourself.', sourceUrl: 'https://kensaur.us/mushi-mushi/docs/self-hosting', reviewedAt: A },
   ],
 }

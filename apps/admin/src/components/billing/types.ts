@@ -4,6 +4,12 @@
 
 export type BillingTabId = 'overview' | 'plans' | 'support'
 
+/** Reports the nightly clean-up deletes after a move to a plan that keeps less; null = could not be counted. */
+export interface HistoryLoss {
+  keeps_days: number
+  reports: number | null
+}
+
 export interface BillingStats {
   projectId: string | null
   projectName: string | null
@@ -140,6 +146,8 @@ export interface BillingProject {
     email?: string | null
   } | null
   billing_mode?: 'stripe' | 'complimentary'
+  /** Paying teams only: what is deleted once the paid period ends, if they cancel. */
+  cancel_history_loss?: HistoryLoss | null
   period_start: string
   usage: {
     reports: number

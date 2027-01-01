@@ -497,6 +497,14 @@ export function triageRecommendedActions(report: Row | null, reportId: string): 
       tool: 'dispatch_fix',
       args: { reportId },
     })
+  } else if (status === 'new' && processingError?.startsWith('quota_exceeded:')) {
+    // No root cause yet, so a fix would only guess.
+    actions.push({
+      action: 'wait_for_diagnosis',
+      reason: "Not diagnosed yet: the team's plan limit or spend cap is reached. Mushi Mushi diagnoses it by itself once the included diagnoses have room: after an upgrade, or when the count starts again. If the spend cap stopped it, raising the cap in the same period starts it too.",
+      tool: 'get_usage',
+      args: {},
+    })
   } else if (status === 'new' || status === 'classified' || status === 'triaged' || status === 'reopened') {
     actions.push({
       action: 'dispatch_fix',

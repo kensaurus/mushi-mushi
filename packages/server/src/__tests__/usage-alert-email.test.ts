@@ -45,6 +45,13 @@ describe('usage alert email', () => {
     expect(buildQuotaAlertEmail({ ...base, spendCapUsd: null }).text).toContain('You have not set a cap')
   })
 
+  it('a cap of $0: stops at the included amount, and says it is the cap', () => {
+    const { text } = buildQuotaAlertEmail({ ...base, spendCapUsd: 0 })
+    expect(text).toContain('will not diagnose them until your next billing period starts or you change your cap')
+    expect(text).toContain('Your cap for the extra cost is $0')
+    expect(text).not.toMatch(/not set a cap|each extra diagnosis is charged/)
+  })
+
   it('the cron decides "stops at the limit" by the same two facts as the gate', () => {
     const src = (p: string) => readFileSync(new URL(`../../supabase/functions/${p}`, import.meta.url), 'utf8')
     expect(src('_shared/quota.ts')).toContain('if (!plan.overage_unit_amount_decimal_diagnoses || !overageBillable) {')

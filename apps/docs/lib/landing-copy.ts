@@ -276,7 +276,7 @@ export const LANDING_FAQ: readonly LandingFaqItem[] = [
   {
     group: 'no-code',
     q: 'What does it collect from my users?',
-    a: 'When someone sends a report: what they typed, a picture of the screen if they attach one (they see it first and can remove it; password and card-number boxes are blacked out), the page address, their browser and screen size, and the app\'s recent error messages. It also counts page visits with a random ID, and skips browsers that ask not to be tracked. No name or email is collected unless your app passes one. On the free plan, reports are deleted after 30 days.',
+    a: 'When someone sends a report: what they typed, a picture of the screen if they attach one (they see it first and can remove it; password and card-number boxes are blacked out), the page address, their browser and screen size, and the app\'s recent error messages. It also counts page visits with a random ID, and skips browsers that ask not to be tracked. No name or email is collected unless your app passes one. On the free plan, reports are deleted after 30 days; each app\'s first report stays up to 90.',
     more: { label: 'The full list, and one sentence for your own privacy note →', href: '/quickstart/lovable-bolt#what-it-collects-from-your-users' },
   },
   {

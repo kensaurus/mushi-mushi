@@ -73,7 +73,8 @@ interface ReportRow {
 
 /** What the stored report says so far; null while the server is still working on it. */
 function readDiagnosis(row: ReportRow): Diagnosis | null {
-  if (row.status === 'quota_exceeded') return { kind: 'limit' }
+  // The report waits: the server starts its diagnosis once there is room.
+  if (row.processing_error?.startsWith('quota_exceeded:')) return { kind: 'limit' }
   if (!row.status || WAITING.has(row.status)) return null
   if (row.processing_error?.startsWith('stage1_llm_unavailable')) return { kind: 'no-ai' }
   const summary = oneLine(row.summary)

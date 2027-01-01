@@ -263,7 +263,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     description: 'Register SAML IdPs for team login — ACS URL, domain routing, and GoTrue registration status.',
     help: {
       title: 'About single sign-on',
-      whatIsIt: 'Enterprise SSO via Supabase Auth. SAML 2.0 self-registers through GoTrue; OIDC configs are audit-only until Supabase support provisions the tenant.',
+      whatIsIt: 'Enterprise SSO via Supabase Auth, on Mushi Mushi Cloud on request. SAML 2.0 registers through GoTrue; OIDC configs are audit-only until Supabase support provisions the tenant.',
       useCases: [
         'Let Okta or Azure AD authenticate admins instead of email/password',
         'Map email domains so the right IdP handles each login',

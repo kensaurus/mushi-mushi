@@ -391,7 +391,7 @@ export function buildFixPrompt(stored: PromptReport, options: FixPromptOptions =
     diagnosis.push(
       '',
       '## Why it broke',
-      view.kind === 'pending'
+      view.kind === 'pending' || view.kind === 'waiting'
         ? 'Not diagnosed yet. Reproduce it first, then read the evidence below.'
         : view.kind === 'no_model'
           ? 'No AI diagnosis: this report was filed already sorted. The report text says what is wrong; check it in the code, then read the evidence below.'

@@ -56,7 +56,7 @@ Contact **kensaurus@gmail.com** with:
 - Expected diagnosis volume (helps us quote fairly)
 
 We typically respond within a few business days. Pricing is separate from Mushi
-Cloud Indie/Pro subscriptions — this path is for **license-only** needs.
+Cloud Builder/Studio subscriptions — this path is for **license-only** needs.
 
 ## Reference implementations
 

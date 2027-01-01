@@ -13,6 +13,8 @@
  *          owns timers and network; this file owns the decisions.
  */
 
+import { isHeldByLimit, limitLine } from './diagnosisLimit'
+
 export const FIRST_DIAGNOSIS_POLL_INTERVAL_MS = 2_000
 /** @internal Exported for unit tests only. */
 export const FIRST_DIAGNOSIS_POLL_TIMEOUT_MS = 90_000
@@ -63,7 +65,6 @@ export type ReportReading =
   | { kind: 'quota_exhausted'; message: string }
   | { kind: 'classifier_failed'; message: string }
 
-const QUOTA_MESSAGE = 'Diagnosis quota reached for this project — upgrade in Billing to keep classifying.'
 const FAILED_MESSAGE = 'The classifier hit an error on this report.'
 
 function nonEmpty(value: string | null | undefined): string | null {
@@ -110,8 +111,9 @@ export function hasDiagnosis(report: {
 
 /** Classify a polled row into what the screen should say. @internal */
 export function readReport(report: PolledReport): ReportReading {
-  if (report.status === 'quota_exceeded') {
-    return { kind: 'quota_exhausted', message: QUOTA_MESSAGE }
+  // First: the first check already wrote a severity, which reads as a diagnosis below.
+  if (isHeldByLimit(report)) {
+    return { kind: 'quota_exhausted', message: limitLine(report.processing_error)! }
   }
   if (hasDiagnosis(report)) {
     return { kind: 'diagnosed', diagnosis: toDiagnosis(report) }

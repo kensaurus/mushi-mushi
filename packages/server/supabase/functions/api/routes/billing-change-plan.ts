@@ -46,7 +46,9 @@ import {
   type SelfServeChangePlan,
 } from '../../_shared/billing-rules.ts';
 import { assertTargetProjectAccess, dbError, ownedProjectIds, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
-import { orgCustomer, organizationIdForProject } from '../../_shared/org-billing.ts';
+import { orgCustomer, organizationIdForProject, orgProjectIds } from '../../_shared/org-billing.ts';
+import { getPlan } from '../../_shared/plans.ts';
+import { historyLoss, type HistoryLoss } from '../../_shared/retention-policy.ts';
 
 const clog = log.child('billing-change-plan');
 
@@ -216,12 +218,28 @@ function stripeFailure(c: Ctx, err: unknown, step: string) {
   return c.json({ ok: false, error: { code: 'PLAN_CHANGE_UNAVAILABLE', message: `Stripe could not change the plan. Nothing was changed or charged. Try again in a minute, or ${askSupport()}.` } }, 502);
 }
 
+/** What the nightly clean-up deletes after this change; null when the new plan keeps reports as long or longer. */
+async function historyLossOf(change: Resolved): Promise<HistoryLoss | null> {
+  const [from, to] = await Promise.all([getPlan(change.fromPlanId), getPlan(change.toPlanId)]);
+  if (!change.organizationId || to.retention_days >= from.retention_days) return null;
+  const db = getServiceClient();
+  try {
+    return await historyLoss(db, await orgProjectIds(db, change.organizationId), from.retention_days, to.retention_days, new Date());
+  } catch (err) {
+    clog.error('history_count_failed', { err: err instanceof Error ? err.message : String(err) });
+    return { keeps_days: to.retention_days, reports: null };
+  }
+}
+
 export function registerBillingChangePlanRoutes(app: Hono<{ Variables: Variables }>): void {
   app.post('/v1/admin/billing/change-plan/preview', jwtAuth, async (c) => {
     const resolved = await resolveChange(c);
     if (resolved instanceof Response) return resolved;
     try {
-      const preview = await previewPlanChange(stripeFromEnv(), resolved.request, Math.floor(Date.now() / 1000));
+      const [preview, history] = await Promise.all([
+        previewPlanChange(stripeFromEnv(), resolved.request, Math.floor(Date.now() / 1000)),
+        historyLossOf(resolved),
+      ]);
       return c.json({
         ok: true,
         data: {
@@ -236,6 +254,7 @@ export function registerBillingChangePlanRoutes(app: Hono<{ Variables: Variables
           resets_billing_date: resolved.request.resetBillingAnchor,
           // Annual plans stop at the included diagnoses each month.
           overage_billed: resolved.toInterval === 'monthly',
+          history_loss: history,
           lines: (preview.lines?.data ?? []).map((l) => ({ description: l.description, amount: l.amount })),
         },
       });

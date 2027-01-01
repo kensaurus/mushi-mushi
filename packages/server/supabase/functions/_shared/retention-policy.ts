@@ -2,10 +2,12 @@
  * FILE: packages/server/supabase/functions/_shared/retention-policy.ts
  * PURPOSE: The one place that decides how long a project's reports are kept.
  *
- * Two callers must agree, or the console lies about what the sweep deletes:
+ * The callers must agree, or the console lies about what the sweep deletes:
  *   - retention-sweep/index.ts  — deletes reports older than the window.
  *   - api/routes/admin-ops.ts   — GET /v1/admin/retention-status, which shows
  *                                 the owner that window and what expires next.
+ *   - historyLoss below         — what the Billing page says would be deleted
+ *                                 after a move to a plan that keeps less.
  *
  * Precedence:
  *   1. project_retention_policies: legal_hold, then reports_retention_days.
@@ -75,4 +77,41 @@ export async function resolveProjectRetention(
     source: fromPlan ? 'plan' : 'fallback',
     legal_hold: false,
   }
+}
+
+export interface HistoryLoss {
+  /** How long the new plan keeps reports. */
+  keeps_days: number
+  /** Reports past that window when it starts; null when they could not be counted. */
+  reports: number | null
+}
+
+/**
+ * What the nightly sweep would delete because the team goes from a plan that keeps `fromDays` days to
+ * one that keeps `days`, on the day `at`. Reports the old plan would have deleted by then are not
+ * counted. When `at` is so far off (an annual plan) that reports still to come are among them, the
+ * number is not known: null.
+ * An app on legal hold or with its own saved window keeps that, so it is left out. On Free an app's
+ * first report can stay longer, so the number is "up to". Never throws: the warning matters more.
+ */
+export async function historyLoss(db: SupabaseClient, projectIds: string[], fromDays: number, days: number, at: Date): Promise<HistoryLoss> {
+  const unknown = { keeps_days: days, reports: null }
+  if (projectIds.length === 0) return { keeps_days: days, reports: 0 }
+  const { data: own, error: ownErr } = await db
+    .from('project_retention_policies')
+    .select('project_id, reports_retention_days, legal_hold')
+    .in('project_id', projectIds)
+  if (ownErr) return unknown
+  const exempt = new Set((own ?? []).filter((p) => p.legal_hold || p.reports_retention_days).map((p) => p.project_id))
+  const apps = projectIds.filter((id) => !exempt.has(id))
+  if (apps.length === 0) return { keeps_days: days, reports: 0 }
+  const daysBefore = (n: number) => new Date(at.getTime() - n * 86_400_000)
+  if (daysBefore(days).getTime() > Date.now()) return unknown
+  const { count, error } = await db
+    .from('reports')
+    .select('id', { count: 'exact', head: true })
+    .in('project_id', apps)
+    .gte('created_at', daysBefore(fromDays).toISOString())
+    .lt('created_at', daysBefore(days).toISOString())
+  return error || count === null ? unknown : { keeps_days: days, reports: count }
 }
