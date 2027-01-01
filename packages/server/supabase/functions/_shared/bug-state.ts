@@ -908,7 +908,9 @@ function failedState(
   if (latest.pr_state === 'closed') {
     const closedAt = Date.parse(latest.updated_at ?? '')
     const since = now - closedAt
-    if (latest.merged_via_pr_number == null && Number.isFinite(since) && since >= 0 && since < SHIP_CHECK_WINDOW_MS) {
+    // A later rewrite of the row is no new close.
+    const closedBefore = now - Date.parse(latest.auto_decide_checked_at ?? '') > 86_400_000
+    if (latest.merged_via_pr_number == null && !closedBefore && Number.isFinite(since) && since >= 0 && since < SHIP_CHECK_WINDOW_MS) {
       return {
         ...make(
           'drafting',

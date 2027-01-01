@@ -62,9 +62,9 @@ export async function readReportHistory(
       .order('created_at', { ascending: false })
       .limit(1000)
     if (error) throw new Error(error.message)
-    return (data ?? []) as Array<TruthAttempt & { completed_at: string | null }>
+    return (data ?? []) as Array<TruthAttempt>
   })
-  const attempts = new Map<string, Array<TruthAttempt & { completed_at: string | null }>>()
+  const attempts = new Map<string, Array<TruthAttempt>>()
   for (const a of parts.flat()) {
     const list = attempts.get(a.report_id)
     if (list) list.push(a)

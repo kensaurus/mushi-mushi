@@ -23,6 +23,7 @@ import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
 import { isEndUserReport, reporterInputOf } from './close-notice.ts'
 import { isAttemptCurrentFix, type TruthAttempt, type TruthReport } from './fix-report-truth.ts'
 import { hookCheckNames, isHookFailure } from './repo-hook-check.ts'
+import { countFixAttempts, fixBudgetSpent } from './report-auto-budget.ts'
 import { isFeatureRequest } from './report-category.ts'
 
 // The hook regex and its check-name parser live in repo-hook-check.ts (one copy, ADR 0131 N3/N4).
@@ -36,6 +37,10 @@ export interface ReportHistory {
   prs: number
   /** One of its fixes shipped and still stands (fix-report-truth.ts, the rule the Bugs page's status uses). */
   fixed?: boolean
+  /** Tries since the bug last came back, as the automatic limit counts them (report-auto-budget.ts). */
+  tries?: number
+  /** When the newest try's pull request was closed, where that is stored. */
+  closed_at?: string | null
   newest: {
     id: string
     status: string
@@ -55,7 +60,7 @@ export interface ReportHistory {
  * later try may be closed because it was no longer needed.
  */
 export function reportHistoryOf(
-  attempts: ReadonlyArray<TruthAttempt & { completed_at?: string | null }>,
+  attempts: readonly TruthAttempt[],
   report: Pick<TruthReport, 'status' | 'reopened_at'> | null | undefined,
 ): ReportHistory | undefined {
   const started = (a: TruthAttempt) => a.created_at ?? ''
@@ -65,6 +70,8 @@ export function reportHistoryOf(
   return {
     prs: attempts.filter((x) => x.pr_url).length,
     fixed: attempts.some((x) => isAttemptCurrentFix(x, report)),
+    tries: countFixAttempts(attempts, report?.reopened_at),
+    closed_at: a.auto_decide_checked_at ?? null,
     newest: {
       id: a.id,
       status: a.status ?? '',
@@ -130,15 +137,15 @@ const RETRY_WAIT_MS = 3 * 86_400_000
 
 /**
  * Mushi Mushi has stopped trying on this bug, so the next step is a person's ("Needs you", fix-queue.ts):
- * its automatic tries are used up, or its fix was closed and no new one started in RETRY_WAIT_MS. Not
- * while it waits in a worker's queue, and not when it came back after that try: nobody has tried it since.
+ * its newest fix was closed, and its automatic tries are used up or no new one started in RETRY_WAIT_MS.
+ * Not while it waits in a worker's queue, and not when it came back after that try: nobody has tried it since.
  */
 export function stoppedTrying(h: ReportHistory | null | undefined, opts: { now: Date; reopenedAt?: string | null; queued?: boolean }): boolean {
   const cause = waitingCause(h)
   if (!h || opts.queued || (cause !== 'parked' && cause !== 'pr_closed')) return false
-  const triedAt = Date.parse(lastProgressAt(h))
-  if (opts.reopenedAt && Date.parse(opts.reopenedAt) > triedAt) return false
-  return cause === 'parked' || opts.now.getTime() - triedAt >= RETRY_WAIT_MS
+  const closedAt = Math.max(Date.parse(lastProgressAt(h)), Date.parse(h.closed_at ?? '') || 0)
+  if (opts.reopenedAt && Date.parse(opts.reopenedAt) > closedAt) return false
+  return fixBudgetSpent(h.tries ?? 0) || opts.now.getTime() - closedAt >= RETRY_WAIT_MS
 }
 
 // ── Expiry ──────────────────────────────────────────────────────────────────

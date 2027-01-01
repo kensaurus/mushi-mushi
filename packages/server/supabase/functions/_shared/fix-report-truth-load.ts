@@ -26,7 +26,7 @@ import { isHookRefusal, repoCheckBlocks, REPO_CHECK_WINDOW_DAYS, type HookFailur
 
 /** Columns every truth derivation needs from fix_attempts. */
 export const TRUTH_ATTEMPT_COLUMNS =
-  'id, report_id, project_id, status, pr_url, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, check_run_conclusion, ci_infra, failure_category, error, created_at, started_at, live_at, updated_at, combined_into, regressed_at'
+  'id, report_id, project_id, status, pr_url, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, check_run_conclusion, ci_infra, failure_category, error, created_at, started_at, completed_at, live_at, updated_at, auto_decide_checked_at, combined_into, regressed_at'
 
 const ID_CHUNK = 100
 

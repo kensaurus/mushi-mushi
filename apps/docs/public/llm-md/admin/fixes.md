@@ -64,8 +64,8 @@ closes: the message says what to update, and the pull request stays open.
 The **Needs you** count is the same number Home and the sidebar badge show. Machine
 guesses wait on **Trouble nobody reported** (`/signals`) and are not in Needs you. A bug
 whose PR was closed without merging goes back to waiting for a fix. It joins Needs you, as
-**Fix closed**, when Mushi Mushi has stopped trying: both of its own tries were closed, or
-three days passed with no new one. A bug that waits in a worker's queue stays out.
+**Fix closed**, when Mushi Mushi has stopped trying: its two automatic tries are used up, or
+three days passed since the close with no new one. A bug that waits in a worker's queue stays out.
 **Serious bug** means: critical or high, a person reported it in the last
 30 days, Mushi Mushi knows the likely cause, and nobody has started a fix or closed it.
 Several reports of the same bug are one row.

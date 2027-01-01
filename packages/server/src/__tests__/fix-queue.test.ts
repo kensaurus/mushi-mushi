@@ -67,6 +67,14 @@ describe('buildFixQueue', () => {
     expect(q.counts.needs_you).toBe(3)
   })
 
+  it('bugs whose shared pull request was closed are separate decisions again', () => {
+    const at = '2026-12-20T00:00:00Z'
+    const one = (id: string, into: string | null) => ({ ...row(id, 'diagnosed', at), stopped_trying: true, attempt: { id: `a-${id}`, created_at: at, combined_into: into } })
+    const q = buildFixQueue([one('x', null), one('y', 'a-x')], { doneSince: SINCE })
+    expect(q.counts.needs_you).toBe(2)
+    expect(q.needs_you.every((r) => !r.combined)).toBe(true)
+  })
+
   it('reports of one bug are one row, also when Mushi stopped trying on one of them; a serious report leads', () => {
     const at = '2026-12-20T00:00:00Z'
     const serious = { ...row('serious', 'diagnosed', at), attempt: null, severity: 'high', from_person: true, cause_known: true, group_id: 'g1' }

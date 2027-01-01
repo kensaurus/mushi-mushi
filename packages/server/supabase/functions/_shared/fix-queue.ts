@@ -241,7 +241,8 @@ function oneRowPerPullRequest(rows: FixQueueRow[]): FixQueueRow[] {
   const groups = new Map<string, FixQueueRow[]>()
   const order: string[] = []
   for (const row of rows) {
-    const key = row.attempt?.combined_into ?? row.attempt?.id ?? `report:${row.report_id}`
+    // Once the shared PR is closed, each of its bugs is its own decision again.
+    const key = (row.stopped_trying ? null : (row.attempt?.combined_into ?? row.attempt?.id)) ?? `report:${row.report_id}`
     const list = groups.get(key)
     if (list) list.push(row)
     else {
