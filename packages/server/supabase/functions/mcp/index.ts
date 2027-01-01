@@ -1667,15 +1667,17 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       const pid = (args.projectId as string | undefined) ?? ctx.projectIdHint
       if (!pid) throw new McpError(ERR_INVALID_PARAMS, 'projectId is required')
       const headers = projectHeaders(ctx, pid)
-      const [dashboard, reports] = await Promise.allSettled([
+      const [dashboard, reports, worstOpen] = await Promise.allSettled([
         apiCall<Record<string, unknown>>('/v1/admin/dashboard', { headers }),
         apiCall<{ reports?: Array<Record<string, unknown>> }>('/v1/admin/reports?limit=100', { headers }),
+        apiCall<{ reports?: Array<Record<string, unknown>> }>(WORST_OPEN_REPORTS_PATH, { headers }),
       ])
       if (dashboard.status === 'rejected' && reports.status === 'rejected') throw reports.reason
       // Same shaping as stdio (report-shapes.ts appHealthOf).
       return appHealthOf({
         dashboard: dashboard.status === 'fulfilled' ? dashboard.value : null,
         reports: reports.status === 'fulfilled' ? (reports.value.reports ?? []) : [],
+        worstOpen: worstOpen.status === 'fulfilled' ? (worstOpen.value.reports ?? []) : [],
         projectId: pid,
       })
     },
