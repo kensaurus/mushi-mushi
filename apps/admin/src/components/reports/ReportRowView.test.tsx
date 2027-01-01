@@ -123,7 +123,7 @@ describe('what stands in a row', () => {
     expect(note()).toBe('New reply')
     await render({ row: { ...ROW, status: 'reopened' }, isVariant: true })
     expect(note()).toBe('Came back')
-    await render({ row: { ...ROW, bug_state: { state: 'diagnosed', label: 'Reopened', line: '', action: { kind: 'none', label: '' }, fix_offered: false, reopened: { pr_number: 7, shipped_at: null, reopened_at: null, line: '' } } as unknown as ReportRow['bug_state'] } })
+    await render({ row: { ...ROW, bug_state: { state: 'diagnosed', label: 'Came back', line: '', action: { kind: 'none', label: '' }, fix_offered: false, reopened: { pr_number: 7, shipped_at: null, reopened_at: null, line: '' } } as unknown as ReportRow['bug_state'] } })
     expect(note()).toBe('Came back')
     await render({ isVariant: true })
     expect(note()).toBe('same bug')
