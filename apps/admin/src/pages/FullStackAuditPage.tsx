@@ -18,7 +18,7 @@ import { useLocation, useSearchParams } from 'react-router-dom'
 import { holesWord, KnownHolesPane, type KnownHolesView } from '../components/code-health/KnownHolesPane'
 import { AuditResultPane, auditVerdict, type AuditResult } from '../components/fullstack-audit/AuditResultPane'
 import { CheckPane } from '../components/fullstack-audit/CheckPane'
-import { checkReason, checkWord, isQuiet } from '../components/fullstack-audit/checkWords'
+import { checkReason, checkWord, HOLES_GATE, isQuiet } from '../components/fullstack-audit/checkWords'
 import { DatabaseHealthPane, databaseState, type DbHealthPayload } from '../components/fullstack-audit/DatabaseHealthPane'
 import type { FullstackAuditStats } from '../components/fullstack-audit/FullstackAuditStatsTypes'
 import { CopyFixPromptButton } from '../components/gates/CopyFixPromptButton'
@@ -51,7 +51,6 @@ import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
 
 /** The dependency check: its own pane lists the upgrades, so its findings are never listed twice. */
-const HOLES_GATE = 'portfolio_radar_vulns'
 const HOLES = 'dependency-holes'
 const DATABASE = 'database-health'
 const AUDIT = 'audit'
@@ -325,7 +324,7 @@ function Audit({ projectId }: { projectId: string }) {
   const titles: ReadonlyArray<{ id: GroupId; title: string }> = [
     { id: 'look', title: 'Checks to look at' },
     { id: 'backend', title: 'Your backend' },
-    { id: 'quiet', title: quiet.every((r) => r.state === 'ok') ? 'Checks OK' : 'Checks with nothing open' },
+    { id: 'quiet', title: quiet.every((r) => r.state === 'ok') ? 'Checks OK' : 'Checks with nothing to fix' },
   ]
   const list = titles.map((g) => {
     const inGroup = all.filter((r) => r.group === g.id)

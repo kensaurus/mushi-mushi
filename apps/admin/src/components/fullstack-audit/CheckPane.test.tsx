@@ -25,7 +25,7 @@ vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
 
 import { groupFindingsByCheck, type GateFindingsPayload } from '../../lib/gateFindings'
 import { CheckPane } from './CheckPane'
-import { checkReason, checkWord } from './checkWords'
+import { checkReason, checkWord, HOLES_GATE, isQuiet } from './checkWords'
 import { comprehensionProblems } from '../../lib/comprehension'
 
 let container: HTMLDivElement
@@ -368,13 +368,24 @@ describe('the button to the page that owns a check', () => {
 
 // Consistency pass 2026-12-06: a check last run two months ago still read "Passing".
 describe('check words', () => {
+  const check = (status: string, stale: boolean, open: number, severity = 'warn', gate = 'crawl') =>
+    ({ gate, status, stale, open, findings: Array.from({ length: open }, () => ({ severity })) }) as unknown as Parameters<typeof checkWord>[0]
+
+  it('asks nobody to act on notes alone, except an upgrade to make', () => {
+    expect(checkWord(check('warn', false, 2, 'info'))).toBe('ok')
+    expect(isQuiet(check('warn', false, 2, 'info'))).toBe(true)
+    expect(isQuiet(check('warn', false, 2))).toBe(false)
+    expect(checkWord(check('warn', true, 2, 'info'))).toBe('not_checked')
+    expect(checkWord(check('warn', false, 2, 'info', HOLES_GATE))).toBe('needs_you')
+  })
+
   it('maps each check state to OK / Needs you / Not checked', () => {
-    expect(checkWord({ status: 'fail', stale: false, open: 3 })).toBe('blocks')
-    expect(checkWord({ status: 'warn', stale: false, open: 2 })).toBe('needs_you')
-    expect(checkWord({ status: 'pass', stale: false, open: 0 })).toBe('ok')
-    expect(checkWord({ status: 'pass', stale: true, open: 0 })).toBe('not_checked')
-    expect(checkWord({ status: 'fail', stale: true, open: 3 })).toBe('not_checked')
-    expect(checkWord({ status: 'error', stale: false, open: 0 })).toBe('not_checked')
+    expect(checkWord(check('fail', false, 3))).toBe('blocks')
+    expect(checkWord(check('warn', false, 2))).toBe('needs_you')
+    expect(checkWord(check('pass', false, 0))).toBe('ok')
+    expect(checkWord(check('pass', true, 0))).toBe('not_checked')
+    expect(checkWord(check('fail', true, 3))).toBe('not_checked')
+    expect(checkWord(check('error', false, 0))).toBe('not_checked')
   })
 
   it('says after the word what is open, or why there is no answer', () => {

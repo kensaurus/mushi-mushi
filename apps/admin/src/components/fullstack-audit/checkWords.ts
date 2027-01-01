@@ -8,6 +8,9 @@ import { pluralizeWithCount } from '../../lib/format'
 import type { CheckGroup } from '../../lib/gateFindings'
 import type { StatusWordState } from '../../lib/statusWords'
 
+/** The dependency check: every open finding is an upgrade to make. */
+export const HOLES_GATE = 'portfolio_radar_vulns'
+
 type Severity = 'error' | 'warn' | 'info'
 
 /**
@@ -44,18 +47,27 @@ export function checksLine(title: string, checks: string): string {
   return checks
 }
 
-/** A check's state. Old or unfinished is "Not checked": no proof either way. */
-export function checkWord(g: Pick<CheckGroup, 'status' | 'stale' | 'open'>): StatusWordState {
+/** Only notes are open: worth reading, nothing to fix. An upgrade to make counts, however small. */
+function onlyNotes(g: Pick<CheckGroup, 'gate' | 'open' | 'findings'>): boolean {
+  return g.open > 0 && g.gate !== HOLES_GATE && g.findings.every((f) => f.severity !== 'error' && f.severity !== 'warn')
+}
+
+/**
+ * A check's state. Old or unfinished is "Not checked": no proof either way. Notes alone are OK: "Needs
+ * you · 8 notes" stood under "1 warning is open", so nobody knew what to do (console walk, 2027-01-01).
+ */
+export function checkWord(g: Pick<CheckGroup, 'gate' | 'status' | 'stale' | 'open' | 'findings'>): StatusWordState {
   if (g.stale || g.status === 'error') return 'not_checked'
   if (g.status === 'fail') return 'blocks'
+  if (onlyNotes(g)) return 'ok'
   if (g.status === 'warn' || g.open > 0) return 'needs_you'
   if (g.status === 'pass') return 'ok'
   return 'not_checked'
 }
 
-/** Nothing open in a recent run that finished: no proof is missing and nobody has to look. */
+/** Nothing open but notes in a recent run that finished: no proof is missing and nobody has to look. */
 export function isQuiet(g: CheckGroup): boolean {
-  return g.open === 0 && g.status !== 'error' && g.status !== 'fail' && !g.stale
+  return (g.open === 0 || onlyNotes(g)) && g.status !== 'error' && g.status !== 'fail' && !g.stale
 }
 
 /** Whole days since the check's newest run; null when it never recorded a time. */
