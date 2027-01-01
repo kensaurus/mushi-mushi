@@ -15,8 +15,10 @@
  *   - CI failures today        15 each, counted up to 4      ≤ 60
  *   - serious risks            10 each, up to 5              ≤ 50
  *   - open bugs                8 × log2(1 + n)               1 → 8, 12 → 30, 40 → 43
+ *     of them critical or high 6 each, up to 5              ≤ 30
  *   - SDK silent over 7 days                                 10
  *   - a part to fix (CI, design, routes…)    6 each
+ *   - library updates to make                                4
  *   - risks to look at          2 each, up to 5              ≤ 10
  *   - SDK quiet (1 h to 7 days)                              2
  *   - SDK behind the latest release                          2
@@ -27,7 +29,7 @@
 import type { PortfolioCard } from './portfolioTypes'
 import type { SetupProject } from './useSetupStatus'
 import { sdkFreshness, type SdkFreshness } from './heartbeat'
-import { appProblems, appUrgency, urgencyRank } from '../components/portfolio/portfolioView'
+import { appProblems, appUrgency, openBugCount, updatesText, urgencyRank } from '../components/portfolio/portfolioView'
 import { deployAge } from './deployAge'
 import { appLink } from './openApp'
 import type { PageLead } from './pageContext'
@@ -37,7 +39,7 @@ const CI_BROKE_TODAY_PATH = '/ci?broke=today#ci-broke'
 
 const DAY_MS = 86_400_000
 
-type AppReasonId = 'broken' | 'ci' | 'risks' | 'bugs' | 'silent' | 'fix' | 'watch' | 'quiet' | 'sdk'
+type AppReasonId = 'broken' | 'ci' | 'risks' | 'bugs' | 'updates' | 'silent' | 'fix' | 'watch' | 'quiet' | 'sdk'
 
 interface AppReason {
   id: AppReasonId
@@ -54,7 +56,10 @@ export interface AppSignals {
   card: PortfolioCard
   /** 0 broken, 1 needs you, 2 chores, 3 clear. */
   tier: 0 | 1 | 2 | 3
+  /** Bugs only; `updates` are the library updates in the same list. */
   openBugs: { value: number; atLeast: boolean }
+  /** "8 library updates", or null. */
+  updates: string | null
   /** null: the risk checks never ran, failed, or could not be read. */
   risks: { error: number; warn: number } | null
   /** Why `risks` is null, for the cell's title. */
@@ -154,11 +159,20 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
     reasons.push({ id: 'risks', title: 'Serious risks open', short: plural(risks.error, 'serious risk'), to: '/recipe', weight: 10 * Math.min(risks.error, 5) })
   }
 
-  const openBugs = { value: card.openReports, atLeast: card.unreadable.includes('reports') }
+  const openBugs = { value: openBugCount(card), atLeast: card.unreadable.includes('reports') }
   if (openBugs.value > 0) {
     const n = `${openBugs.value}${openBugs.atLeast ? '+' : ''}`
-    reasons.push({ id: 'bugs', title: 'Open bug reports', short: `${n} open ${openBugs.value === 1 ? 'bug' : 'bugs'}`, to: '/reports', weight: 8 * Math.log2(1 + openBugs.value) })
+    const urgent = Math.min(card.urgentBugs ?? 0, openBugs.value)
+    reasons.push({
+      id: 'bugs',
+      title: 'Open bug reports',
+      short: `${n} open ${openBugs.value === 1 ? 'bug' : 'bugs'}${urgent > 0 && openBugs.value > 1 ? ` (${urgent} urgent)` : ''}`,
+      to: '/reports',
+      weight: 8 * Math.log2(1 + openBugs.value) + 6 * Math.min(urgent, 5),
+    })
   }
+  const updates = updatesText(card.libraryUpdates)
+  if (updates) reasons.push({ id: 'updates', title: 'Library updates to make', short: updates, to: '/reports', weight: 4 })
 
   const known = checkIns.has(card.projectId)
   const seenAt = checkIns.get(card.projectId) ?? null
@@ -214,7 +228,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
 
   reasons.sort((a, b) => b.weight - a.weight)
   const score = reasons.reduce((n, r) => n + r.weight, 0)
-  return { card, tier, openBugs, risks, risksNote, sdk, sdkNote, releaseAgeDays, ciFailsToday, checkIn: { freshness, at: seenAt }, score, reasons }
+  return { card, tier, openBugs, updates, risks, risksNote, sdk, sdkNote, releaseAgeDays, ciFailsToday, checkIn: { freshness, at: seenAt }, score, reasons }
 }
 
 /** Every app's signals, worst first (tier, then score, then name), or A to Z. */
@@ -257,6 +271,7 @@ export const ACTION_LABEL: Record<AppReasonId, string> = {
   ci: 'See what failed',
   risks: 'Open risks',
   bugs: 'Open bugs',
+  updates: 'See the updates',
   silent: 'Check the connection',
   fix: 'See what to fix',
   watch: 'Open risks',

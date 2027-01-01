@@ -46,6 +46,7 @@ import type {
 } from '../../_shared/portfolio-types.ts'
 import { readAllPages } from '../../_shared/paged-read.ts'
 import { repeatedFailureIds } from '../../_shared/ci-repeats.ts'
+import { defaultBranches, testsLiveCode } from '../../_shared/ci-live-code.ts'
 import { llmCostByProjectSince } from '../../_shared/billing-usage-counts.ts'
 import { iconsDue, isStoreIconUrl, refreshAppIcons } from '../../_shared/app-icon.ts'
 import { runInBackground } from '../../_shared/background.ts'
@@ -141,7 +142,7 @@ interface RunRow {
 // "no release" / "healthy". The project list, gate runs, findings and open
 // reports throw instead: without them the page has nothing true to show.
 
-/** Behind only by a release out under a week (console review 2026-12-18 G4): said, not flagged. */
+/** Behind only by releases out under a week (console review 2026-12-18 G4): said, not flagged. */
 function freshCheck(catalog: ReturnType<typeof latestStableSdk>): (pkg: string, version: string) => boolean {
   const now = Date.now()
   return (pkg, version) => {
@@ -378,10 +379,14 @@ async function loadSpend(db: Db, projectIds: string[], since: string, errs: Read
   return out
 }
 
-async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): Promise<Map<string, number>> {
-  const out = new Map<string, number>(projectIds.map((id) => [id, 0]))
+/** An open report that asks for a newer library: one upgrade closes several, and the risk checks count them too. */
+const LIBRARY_UPDATE_SOURCES: ReadonlySet<string> = new Set(['security_advisory', 'library_modernizer'])
+interface OpenReports { all: number; updates: number; urgent: number }
+
+async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): Promise<Map<string, OpenReports>> {
+  const out = new Map<string, OpenReports>(projectIds.map((id) => [id, { all: 0, updates: 0, urgent: 0 }]))
   if (projectIds.length === 0) return out
-  type ReportRow = { project_id: string }
+  type ReportRow = { project_id: string; source: string | null; severity: string | null }
   const read = await readAllPages<ReportRow>(
     // THE open bugs (open-bugs.ts), the rows Home and the Bugs badge count:
     // not machine guesses, test reports or the sample bug.
@@ -389,7 +394,7 @@ async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): 
       openBugsQuery<{ order: (c: string, o: { ascending: boolean }) => { range: (f: number, t: number) => PromiseLike<{ data: ReportRow[] | null; error: { message: string } | null; count?: number | null }> } }>(
         db as never,
         projectIds,
-        { columns: 'id, project_id', rowCount: count },
+        { columns: 'id, project_id, source, severity', rowCount: count },
       )
         .order('id', { ascending: true })
         .range(from, to),
@@ -398,7 +403,13 @@ async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): 
   if (read.truncated) {
     noteTruncated(errs, 'reports', `More than ${MAX_REPORT_ROWS.toLocaleString('en-US')} open reports: the counts shown are a lower bound.`)
   }
-  for (const r of read.rows) out.set(r.project_id, (out.get(r.project_id) ?? 0) + 1)
+  for (const r of read.rows) {
+    const n = out.get(r.project_id)
+    if (!n) continue
+    n.all++
+    if (LIBRARY_UPDATE_SOURCES.has(r.source ?? '')) n.updates++
+    else if (r.severity === 'critical' || r.severity === 'high') n.urgent++
+  }
   return out
 }
 
@@ -407,7 +418,7 @@ async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): 
  * list's calendar day) failed: a red run that passed on the next try is settled
  * (2026-12-29: 54 "failed today", 15 of them still failing). Code failures
  * only, so a lost runner or an expired queue is not the app's fault (ADR 0033), and
- * no gate that only sums up a failed job (BL-430). null when the read failed. Kept compact: `api` sits
+ * no gate that only sums up a failed job (BL-430), and only on the code people have (ci-live-code.ts). null when the read failed. Kept compact: `api` sits
  * just under its upload budget (scripts/deploy-edge-function.test.mjs).
  */
 async function loadCiFailsToday(db: Db, ids: string[], now: Date, errs: ReadErrors): Promise<Map<string, number> | null> {
@@ -416,13 +427,15 @@ async function loadCiFailsToday(db: Db, ids: string[], now: Date, errs: ReadErro
   const day = new Date(now)
   day.setUTCHours(0, 0, 0, 0)
   try {
-    const [repeats, read] = await Promise.all([repeatedFailureIds(db, ids, new Date(day.getTime() - 86_400_000).toISOString()), readAllPages<{ id: string; project_id: string; repo: string; workflow_name: string | null; job_name: string; head_branch: string | null; ci_kind: string }>(
-      (from, to, count) => db.from('ci_jobs').select('id, project_id, repo, workflow_name, job_name, head_branch, ci_kind', { count }).in('project_id', ids).in('ci_kind', ['code_failure', 'passed']).gte('completed_at', day.toISOString()).order('completed_at', { ascending: false }).order('id').range(from, to),
+    const [repos, repeats, read] = await Promise.all([db.from('project_repos').select('project_id, default_branch').in('project_id', ids), repeatedFailureIds(db, ids, new Date(day.getTime() - 86_400_000).toISOString()), readAllPages<{ id: string; project_id: string; repo: string; workflow_name: string | null; job_name: string; head_branch: string | null; event: string | null; ci_kind: string }>(
+      (from, to, count) => db.from('ci_jobs').select('id, project_id, repo, workflow_name, job_name, head_branch, event, ci_kind', { count }).in('project_id', ids).in('ci_kind', ['code_failure', 'passed']).gte('completed_at', day.toISOString()).order('completed_at', { ascending: false }).order('id').range(from, to),
       { what: 'ci_jobs', maxRows: 5000 },
     )])
     if (read.truncated) noteTruncated(errs, 'ci', 'Over 5,000 CI jobs today: the counts are a lower bound.')
+    const branches = defaultBranches(repos.data ?? [])
     const seen = new Set<string>()
     for (const r of read.rows) {
+      if (!testsLiveCode(r, branches.get(r.project_id))) continue
       const check = JSON.stringify([r.project_id, r.repo, r.workflow_name, r.job_name, r.head_branch ?? `run:${r.id}`])
       if (seen.has(check)) continue
       seen.add(check)
@@ -611,7 +624,9 @@ export async function buildPortfolio(
       iconUrl: isStoreIconUrl(iconUrl) ? iconUrl : null,
       kind: kind.kind,
       kindSource: kind.source,
-      openReports: openReports.get(p.id) ?? 0,
+      openReports: openReports.get(p.id)?.all ?? 0,
+      libraryUpdates: openReports.get(p.id)?.updates ?? 0,
+      urgentBugs: openReports.get(p.id)?.urgent ?? 0,
       sdk: sdkEntries,
       latestRelease: releases?.byProject.get(p.id) ?? null,
       lastDeploy: deploys?.has(p.id) ? deploys.get(p.id) : undefined,

@@ -18,10 +18,12 @@ import type { PipelineStage } from './pipeline-view.ts'
 import { reporterKindOf, type ReporterKindInput } from './reporter-kind.ts'
 import { revokedKeyInUse } from './revoked-key.ts'
 import { canonicalRoute } from './app-sessions.ts'
+import { testsLiveCode } from './ci-live-code.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
 import { JUDGE_AGREEMENT_BAR, JUDGE_AGREEMENT_DAYS, judgeAgreementNeedsYou } from './judge-agreement.ts'
 import type { EndingProviderKey } from './provider-key-end.ts'
 import { siteWatchRun } from './check-outcome.ts'
+import type { FrontPageCheck } from './site-front-page.ts'
 
 // ── Section envelope ────────────────────────────────────────────────────────
 
@@ -110,8 +112,11 @@ export interface SiteInput {
     status: string
     last_checked_at: string | null
     last_error: string | null
-    /** The last check's counts; `blocked`: pages whose crawl a bot wall stopped (site-watch processCheck). */
-    last_summary?: { blocked?: number | null } | null
+    /**
+     * The last check's counts; `blocked`: pages whose crawl a bot wall stopped (site-watch processCheck).
+     * `frontPage`: a plain request to the address, made when the watch could not run (site-front-page.ts).
+     */
+    last_summary?: { blocked?: number | null; frontPage?: FrontPageCheck | null } | null
   } | null
   /**
    * The edge canaries (ADR 0061), read only when there is no watch: an app with canaries and no
@@ -155,6 +160,8 @@ export function siteSignal(input: SiteInput): HealthSignal {
   // reads "Did not run" with its reason and a neutral light, never "Last check failed".
   const run = siteWatchRun(w.last_error, at)
   if (run.state === 'did_not_run') {
+    const front = w.last_summary?.frontPage
+    if (front && input.now.getTime() - Date.parse(front.at) <= SITE_STALE_MS) return frontPageSignal(base, hostOf(w.base_url), front, run.reason, input.now)
     return { ...base, status: 'ok', light: 'off', headline: 'Last check did not run', detail: run.reason, at, connect: null }
   }
   if (run.state === 'failed') {
@@ -184,6 +191,23 @@ export function siteSignal(input: SiteInput): HealthSignal {
     return { ...base, status: 'ok', light: 'warn', headline: 'Up, but slow', detail: speed, at, connect: null }
   }
   return upSignal(base, at, input.now, speed ?? `No broken pages on ${hostOf(w.base_url)}.`)
+}
+
+/**
+ * The watch could not run, but the address was asked with a plain request: say what that shows, and
+ * that it is the front page only. The headline says so too, because a green light hides its detail.
+ */
+function frontPageSignal(base: Pick<HealthSignal, 'id' | 'label' | 'href'>, host: string, front: FrontPageCheck, whyNotRun: string | null, now: Date): HealthSignal {
+  const rest = `Its other pages are not checked${whyNotRun ? `: ${whyNotRun}` : '.'}`
+  const row = { ...base, status: 'ok' as const, at: front.at, connect: null }
+  if (front.state === 'up') {
+    const fresh = now.getTime() - Date.parse(front.at) <= SITE_FRESH_MS
+    return { ...row, light: fresh ? 'good' : 'off', headline: fresh ? 'Front page is up' : 'Front page was up', detail: `${host} answers. ${rest}` }
+  }
+  if (front.state === 'refused') {
+    return { ...row, light: 'off', headline: 'Front page not checked', detail: `${host} answered, but refused the check (${front.status}). ${rest}` }
+  }
+  return { ...row, light: 'bad', headline: 'Front page is down', detail: `${host} ${front.status === null ? 'did not answer' : `answered ${front.status}`}, two times in a row. ${rest}` }
 }
 
 /**
@@ -323,6 +347,8 @@ export function sdkSignal(input: SdkInput): HealthSignal {
 
 export interface CiJobRow {
   run_id: number
+  workflow_name?: string | null
+  event?: string | null
   run_attempt: number
   job_name: string
   status: string
@@ -355,6 +381,18 @@ export function ciFailedDetail(names: readonly string[]): string {
   return `${plural(n, 'check')} failed: ${list}.`
 }
 
+/** The latest attempt of each job in the newest run (a re-run replaces it). */
+function newestRun(rows: readonly CiJobRow[]): CiJobRow[] {
+  const newest = Math.max(...rows.map((j) => j.run_id))
+  const latest = new Map<string, CiJobRow>()
+  for (const j of rows) {
+    if (j.run_id !== newest) continue
+    const prev = latest.get(j.job_name)
+    if (!prev || j.run_attempt > prev.run_attempt) latest.set(j.job_name, j)
+  }
+  return [...latest.values()]
+}
+
 export function ciSignal(input: CiInput): HealthSignal {
   const base = { id: 'ci' as const, label: `CI on ${input.branch ?? 'main'}`, href: '/ci' }
   if (!input.repo) {
@@ -363,16 +401,18 @@ export function ciSignal(input: CiInput): HealthSignal {
   if (input.jobs.length === 0) {
     return { ...base, status: 'not_connected', light: 'off', headline: 'No runs seen', detail: `No CI run on ${input.branch ?? 'main'} in the last 30 days.`, at: null, connect: { label: 'Open CI', to: '/ci' } }
   }
-  const newest = Math.max(...input.jobs.map((j) => j.run_id))
-  // The latest attempt of each job in the newest run (a re-run replaces it).
-  const latest = new Map<string, CiJobRow>()
-  for (const j of input.jobs.filter((x) => x.run_id === newest)) {
-    const prev = latest.get(j.job_name)
-    if (!prev || j.run_attempt > prev.run_attempt) latest.set(j.job_name, j)
-  }
-  const jobs = [...latest.values()]
+  // GitHub's update bot runs on the branch too, and tests nothing of the app.
+  const own = input.jobs.filter((j) => testsLiveCode(j))
+  const jobs = newestRun(own.length > 0 ? own : input.jobs)
   const at = jobs.map((j) => j.completed_at ?? j.gh_created_at).sort().at(-1) ?? null
   const red = jobs.filter((j) => j.conclusion && CI_FAIL.has(j.conclusion))
+  // A nightly scan that failed is not healed by the next push of another workflow: each one's newest run of the
+  // week counts. Home read "Passing" while All apps said "2 code checks failing" (2027-01-01).
+  const weekAgo = input.now ? input.now.getTime() - 7 * DAY : Infinity
+  const others = own.filter((j) => j.workflow_name && j.workflow_name !== jobs[0]?.workflow_name && Date.parse(j.gh_created_at) >= weekAgo)
+  for (const name of new Set(others.map((j) => j.workflow_name))) {
+    red.push(...newestRun(others.filter((j) => j.workflow_name === name)).filter((j) => j.conclusion && CI_FAIL.has(j.conclusion) && !j.infra))
+  }
   // ADR 0033: a lost runner or expired queue is not a code failure.
   const codeRed = red.filter((j) => !j.infra)
   if (codeRed.length > 0) {
@@ -560,7 +600,8 @@ export interface NeedsYouInput {
   health: HealthSignal[]
   criticalWaiting: number | null
   pipeline: PipelineStage[] | null
-  sdk: { status: string; version: string | null; latest: string | null } | null
+  /** `fresh`: behind only by releases of the last days (freshlyBehind), so nothing to chase yet. */
+  sdk: { status: string; version: string | null; latest: string | null; fresh?: boolean } | null
   /** Local worker flags for this app, worst first (work-flags.ts); null when the read failed. */
   workers?: ReadonlyArray<{ id: string; severity: 'danger' | 'warn'; title: string; hostname?: string | null; endsAt?: string }> | null
   /** Saved provider keys within 7 days of their end date or past it, the earliest first (provider-key-end.ts); null when the read failed. */
@@ -802,7 +843,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
       action: { label: 'Open Judge', to: `/judge?project=${encodeURIComponent(input.projectId)}` },
     })
   }
-  if (input.sdk && (input.sdk.status === 'outdated' || input.sdk.status === 'deprecated')) {
+  if (input.sdk && ((input.sdk.status === 'outdated' && !input.sdk.fresh) || input.sdk.status === 'deprecated')) {
     const range = input.sdk.version && input.sdk.latest ? ` from ${input.sdk.version} to ${input.sdk.latest}` : ''
     items.push({ id: 'sdk_upgrade', impact: input.sdk.status === 'deprecated' ? 45 : 30, text: `Update the Mushi Mushi SDK${range}.`, action: { label: 'Update', to: '/connect' } })
   }

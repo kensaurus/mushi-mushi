@@ -405,6 +405,17 @@ describe('CiPage', () => {
     expect(q('ci-broke-unlisted')!.textContent).toBe('1 more: a check that sums up the others.')
   })
 
+  it('opened from "code checks failing", it lists the live code and counts open work apart', async () => {
+    const base = ciOverviewFixture()
+    const failed = base.jobs.find((j) => j.ciKind === 'code_failure')!
+    const at = (n: number, jobName: string, over = {}) => ({ ...failed, id: `j${n}`, jobId: n, runId: n, headBranch: jobName, jobName, completedAt: '2026-10-21T00:30:00Z', createdAt: '2026-10-21T00:30:00Z', ...over })
+    state.overview = { ...base, jobs: [at(400, 'live-scan'), at(401, 'pr-check', { notLive: true })] }
+    await render('/ci?broke=today#ci-broke')
+    expect(q('ci-broke')!.textContent).toContain('live-scan')
+    expect(q('ci-broke')!.textContent).not.toContain('pr-check')
+    expect(q('ci-broke-in-work')!.textContent).toBe('1 more failed on pull requests still in work, not on your live code.')
+  })
+
   it('groups the Now view by app with All apps and two apps: worst app first, healthy ones collapsed', async () => {
     const base = ciOverviewFixture()
     const P2 = 'p2'

@@ -103,6 +103,29 @@ describe('siteSignal', () => {
     expect(s.detail).toMatch(/Firecrawl|Mushi/)
   })
 
+  // 2027-01-01: an app whose Firecrawl key was gone read "did not run" for three weeks, while the site answered.
+  describe('the watch could not run, and a plain request to the front page did', () => {
+    const noKey = (frontPage: { state: 'up' | 'down' | 'refused'; status: number | null; at: string }) =>
+      siteSignal({ watch: { ...watch, last_checked_at: ago(20 * 24 * H), last_error: SITE_WATCH_SENTENCE.noKey, last_summary: { frontPage } }, brokenPages: 0, medianLatencyMs: null, now: NOW })
+
+    it('says the front page is up, when, and that the other pages are not checked', () => {
+      expect(noKey({ state: 'up', status: 200, at: ago(H) })).toMatchObject({
+        light: 'good', headline: 'Front page is up', at: ago(H), detail: 'glot.it answers. Its other pages are not checked: No Firecrawl key for this app.',
+      })
+      expect(noKey({ state: 'up', status: 200, at: ago(5 * H) })).toMatchObject({ light: 'off', headline: 'Front page was up' })
+    })
+
+    it('is red only when it did not answer; a refused request is not "down"', () => {
+      expect(noKey({ state: 'down', status: 502, at: ago(H) })).toMatchObject({ light: 'bad', headline: 'Front page is down' })
+      expect(noKey({ state: 'down', status: null, at: ago(H) }).detail).toContain('glot.it did not answer, two times in a row.')
+      expect(noKey({ state: 'refused', status: 403, at: ago(H) })).toMatchObject({ light: 'off', headline: 'Front page not checked' })
+    })
+
+    it('an old answer says nothing about today', () => {
+      expect(noKey({ state: 'up', status: 200, at: ago(4 * 24 * H) }).headline).toBe('Last check did not run')
+    })
+  })
+
   it('reads slow over 3 s and green otherwise, naming the speed', () => {
     expect(siteSignal({ watch, brokenPages: 0, medianLatencyMs: 4200, now: NOW }).headline).toBe('Up, but slow')
     const ok = siteSignal({ watch, brokenPages: 0, medianLatencyMs: 820, now: NOW })
@@ -230,6 +253,18 @@ describe('ciSignal', () => {
     })
     expect(s.light).toBe('good')
     expect(s.label).toBe('CI on main')
+  })
+
+  // All apps said "2 code checks failing" while Home said "Passing": a red nightly scan is an older run than the last push.
+  it("another workflow's failed newest run is red too, an old one is not, and the update bot is not counted", () => {
+    const now = new Date(Date.parse(ago(0)))
+    const push = job({ run_id: 9, workflow_name: 'CI', event: 'push' })
+    const scan = (over: Record<string, unknown>) => job({ run_id: 5, workflow_name: 'Security scans', event: 'schedule', job_name: 'CVE scan', conclusion: 'failure', ...over })
+    const light = (jobs: unknown[]) => ciSignal({ repo: 'o/r', branch: 'main', jobs: jobs as never, now })
+    expect(light([push, scan({})])).toMatchObject({ light: 'bad', detail: '1 check failed: CVE scan.' })
+    expect(light([push, scan({}), scan({ run_id: 6, conclusion: 'success' })]).light).toBe('good')
+    expect(light([push, scan({ gh_created_at: ago(9 * 24 * H) })]).light).toBe('good')
+    expect(light([push, scan({ run_id: 10, workflow_name: 'npm updates', event: 'dynamic' })]).light).toBe('good')
   })
 
   it('a code failure is red; a test machine stop is amber (ADR 0033)', () => {

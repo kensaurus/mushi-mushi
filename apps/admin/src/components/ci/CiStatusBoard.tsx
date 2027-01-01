@@ -721,11 +721,14 @@ interface CiStatusBoardProps {
 export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts = [], onOpenApp, brokeToday = false }: CiStatusBoardProps) {
   const now = useNow(30_000)
   const status = useMemo(() => buildCiStatus(overview, now), [overview, now])
-  const grouped = useMemo(() => groupFailures(overview, now, brokeToday ? todayWindowMs(now) : undefined), [overview, now, brokeToday])
+  // All apps counts the code people have: its link lists the same checks, and says how many more failed in open work.
+  const listed = useMemo(() => (brokeToday ? { ...overview, jobs: overview.jobs.filter((j) => !j.notLive) } : overview), [overview, brokeToday])
+  const grouped = useMemo(() => groupFailures(listed, now, brokeToday ? todayWindowMs(now) : undefined), [listed, now, brokeToday])
   // Draft PRs skip CI on purpose: one line under the list, never a failure each.
   const drafts = grouped.filter((g) => g.draftOnly)
   const { causes, singles } = useMemo(() => groupFailureCauses(grouped), [grouped])
-  const today = brokeToday ? failedToday(overview.jobs, grouped, now) : null
+  const today = brokeToday ? failedToday(listed.jobs, grouped, now) : null
+  const inWork = brokeToday ? failedToday(overview.jobs.filter((j) => j.notLive), [], now).jobs : 0
   const broke = today ? (today.jobs > 0 ? `${today.jobs} ${today.jobs === 1 ? 'job' : 'jobs'} failed` : null) : brokeLabel(grouped)
   // The queue below holds 2 hours only, so today's list is never cut short.
   const shownSingles = brokeToday ? singles.length : 8
@@ -841,6 +844,11 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
           {today && today.unlisted > 0 && (
             <p className="mt-1.5 text-xs text-fg-secondary" data-testid="ci-broke-unlisted">
               {today.unlisted} more: {today.unlisted === 1 ? 'a check that sums up the others.' : 'checks that sum up the others.'}
+            </p>
+          )}
+          {inWork > 0 && (
+            <p className="mt-1.5 text-xs text-fg-secondary" data-testid="ci-broke-in-work">
+              {inWork} more failed on pull requests still in work, not on your live code.
             </p>
           )}
           {drafts.length > 0 && (

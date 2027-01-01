@@ -34,6 +34,8 @@ enable_confirmations = true
 max_frequency = "60s"
 # How long a link in these mails works, in seconds. The mails say "one hour": change both together.
 otp_expiry = 3600
+# No mail shows a code (sign-in is by link), so a longer one costs nobody anything: the security advisor asks for 8.
+otp_length = 8
 
 [auth.email.template.confirmation]
 subject = "Confirm your Mushi Mushi account"

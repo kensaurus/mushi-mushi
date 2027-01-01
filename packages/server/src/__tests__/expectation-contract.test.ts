@@ -102,6 +102,36 @@ describe('computeExpectation', () => {
     expect(computeExpectation(input([{ filename: 'src/util.ts', patch: patch(60) }])).bucket).toBe('le10')
   })
 
+  describe('a library update (2027-01-01: two version lines read "30 min read")', () => {
+    const bump = '@@ -1,3 +1,3 @@\n   "dependencies": {\n-    "left-pad": "^1.2.0",\n+    "left-pad": "^1.3.0",'
+    const lock = { filename: 'pnpm-lock.yaml', patch: patch(600, 200) }
+    const held = [{ id: 'facts' as const, status: 'fail' as const, label: 'Folded fixes: 1 of 1 not read by a person', detail: '' }]
+
+    it('asks for the version lines, not the lockfile, also when held; it stays high risk', () => {
+      const e = computeExpectation(input([{ filename: 'package.json', patch: bump }, lock], held, { outcome: 'hold' }))
+      expect(e).toMatchObject({ bucket: 'le10', risk: 'high', riskAreas: ['dependencies'], changeType: 'dependency', lines: 802 })
+      // A lockfile too large for GitHub to send is still not something to read.
+      expect(computeExpectation(input([{ filename: 'package.json', patch: bump }, { filename: 'pnpm-lock.yaml', patch: null }])).bucket).toBe('le10')
+      expect(computeExpectation(input([lock])).bucket).toBe('le10')
+      const workspace = '-  esbuild: 0.25.1\n+  esbuild: 0.25.2'
+      expect(computeExpectation(input([{ filename: 'pnpm-workspace.yaml', patch: workspace }, lock])).bucket).toBe('le10')
+    })
+
+    it.each([
+      ['a script', '-    "build": "tsc"\n+    "build": "node x.js"'],
+      ['a new package', '+    "new-thing": "1.0.0",'],
+      ['a version from an address', '-    "a": "1.0.0"\n+    "a": "github:someone/a"'],
+      ['no diff', null],
+    ])('keeps about 30 minutes for %s', (_what, p) => {
+      expect(computeExpectation(input([{ filename: 'package.json', patch: p }, lock])).bucket).toBe('le30')
+    })
+
+    it('a code change beside it is read as code, without the lockfile lines', () => {
+      const e = computeExpectation(input([{ filename: 'package.json', patch: bump }, lock, { filename: 'src/a.ts', patch: patch(30) }]))
+      expect(e.bucket).toBe('le30')
+    })
+  })
+
   it('"not checked" is never empty, in every fixture', () => {
     for (const files of [[{ filename: 'a.test.ts', patch: patch(1) }], [{ filename: 'docs/x.md', patch: patch(1) }], [{ filename: 'src/a.ts', patch: patch(3) }]]) {
       expect(computeExpectation(input(files)).notChecked.length).toBeGreaterThan(0)

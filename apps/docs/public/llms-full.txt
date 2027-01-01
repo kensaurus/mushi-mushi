@@ -28679,7 +28679,7 @@ Four lights, each with a word beside its colour:
 | **SDK sending** | Your app checked in today | Quiet for 1–7 days | Silent for over a week | Create a key and add the SDK |
 | **CI on main**, or your own default branch's name | The latest run on your default branch passed | The test machine stopped (not a code failure) | A check failed | Connect your repo |
 
-A site check that did not run is not a failed one. When Firecrawl is out of credits or refuses the key, the Site up light is grey and reads **Last check did not run**, with the reason.
+A site check that did not run is not a failed one. When Firecrawl is out of credits or refuses the key, or the app has no key, Mushi Mushi still asks your address with one plain request an hour. The light then reads **Front page is up** or **Front page is down** and says the other pages are not checked. Without an answer to go by it is grey and reads **Last check did not run**, with the reason.
 
 Click a light's value to open where its number came from (broken pages, the report list,
 [SDK health](/admin/sdk-health), [CI](/admin/ci)). A connect button that Needs you
@@ -35863,7 +35863,7 @@ and none of them trips on a normal day.
 | AI spend spike | AI spend in the window is this many times the usual (the 7 days before, scaled to the window), and past the floor | 3 times, and over $5 | Same as above |
 | AI spend ceiling | AI spend in the window reaches the ceiling, whatever the usual is | $25 in 24 hours | Same as above |
 | Cloud fixes failing | The last runs of cloud fixes all failed | 8 in a row | Cloud fixes only |
-| A local lane failing | The last runs of one local lane all failed (skipped and empty runs do not count) | 8 in a row | That lane only |
+| A local lane failing | The last runs of one local lane all failed (skipped and empty runs do not count). A run that fixes several bugs together counts once | 8 in a row | That lane only |
 
 The Fixes queue shows the same stops at the top, with **Reset** and **Pause** beside each
 ([Fixes](/admin/fixes#what-holds-fixes-and-how-they-were-supervised)).

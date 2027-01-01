@@ -43,15 +43,29 @@ export function flagPlaces(deploys: readonly DeployRow[], from: number, to: numb
   return out
 }
 
+/** @internal Exported for tests. The days that are written out: the newest first, each one clear of the next ("30 Dec" and "1 Jan" lay over each other). */
+export function dayLabels(places: ReadonlyArray<{ x: number; day: string | null }>): Array<{ x: number; day: string }> {
+  const out: Array<{ x: number; day: string }> = []
+  for (const { x, day: full } of [...places].reverse()) {
+    // From 1 January the days before it carry their year ("30 Dec 2026"): a picture of 30 days does not need it.
+    const day = full?.replace(/ \d{4}$/, '')
+    // About 7.5 px a letter in the scene's small bold type, and a gap.
+    if (day && (out.length === 0 || out[0]!.x - x >= day.length * 7.5 + 10)) out.unshift({ x, day })
+  }
+  return out
+}
+
 export function ReleasesGround({ data }: { data: DeployTimelineData }) {
   const { deploys, live, seenInApp } = data
   // The server names what it could not read: without the failed runs, no failure is not known to be none.
   const failuresUnread = data.unread?.includes('failed deploy runs') ?? false
   const failed = deploys.filter((d) => !d.ok).length
   const fixes = deploys.reduce((n, d) => n + (d.ok ? fixesIn(d) : 0), 0)
-  const liveIs = live ? (live.version ? appVersionLabel(live.version) : live.commit?.slice(0, 7)) : null
+  const liveIs = live ? (live.version ? appVersionLabel(live.version) : 'an earlier one') : null
+  // A commit code is no name: it stands in the small line, for whoever needs it.
+  const code = live && !live.version && live.commit ? ` (${live.commit.slice(0, 7)})` : ''
   const newestFailed = deploys[0]?.ok === false
-  const title: ReactNode = newestFailed ? 'The newest deploy failed' : liveIs ? `${liveIs} is live` : data.noLiveSite ? 'This app has no live site' : deploys.length > 0 ? 'What is live is not known' : 'No deploy seen yet'
+  const title: ReactNode = newestFailed ? 'The newest deploy failed' : liveIs ? `${live!.version ? liveIs : 'Your newest deploy'} is live` : data.noLiveSite ? 'This app has no live site' : deploys.length > 0 ? 'What is live is not known' : 'No deploy seen yet'
   const waiting = data.notLiveYet.length
   return (
     <PlaceGround
@@ -62,7 +76,7 @@ export function ReleasesGround({ data }: { data: DeployTimelineData }) {
       title={title}
       facts={
         <>
-          {live ? <>{newestFailed ? `People still have ${liveIs}, deployed ` : 'Deployed '}<DeployAgeText at={live.at} />. </> : null}
+          {live ? <>{newestFailed ? `People still have ${liveIs}, deployed ` : 'Deployed '}<DeployAgeText at={live.at} />{code}. </> : null}
           {deploys.length === 0 && !live ? 'Each deploy of your app plants a flag here.' : null}
           {!live && data.noLiveSite ? 'A merged fix is done. ' : null}
           {data.moreDeploys > 0 ? `Shown: the newest ${deploys.length} of ${deploys.length + data.moreDeploys} in ${data.windowDays} days.` : deploys.length > 0 ? `Shown: the last ${data.windowDays} days.` : null}
@@ -84,9 +98,9 @@ export function ReleasesGround({ data }: { data: DeployTimelineData }) {
               {live ? <DeployFlag x={flagX} y={y(flagX)} ok tall live i={26} /> : null}
             </>
           ),
-          over: at.filter((p) => p.day).map((p, i, all) => (all[i + 1] && all[i + 1]!.x - p.x < 52 ? null : (
+          over: dayLabels(at).map((p) => (
             <span key={p.day} className="ground-day" style={{ left: p.x - 6 }} aria-hidden="true">{p.day}</span>
-          ))),
+          )),
         }
       }}
       numbers={[

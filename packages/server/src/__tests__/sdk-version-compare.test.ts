@@ -127,8 +127,8 @@ describe('one "latest" for Home, All apps and the projects list (console review 
     const { latestStableSdk } = await import('../../supabase/functions/_shared/sdk-version-compare.ts')
     const m = latestStableSdk([row('1.48.0'), row('1.49.0'), row('1.50.0-beta.1'), row('1.51.0', { deprecated: true }), row('0.27.0', { package: '@mushi-mushi/react-native' })])
     expect(m.get('@mushi-mushi/web')!.latest.version).toBe('1.49.0')
-    expect(m.get('@mushi-mushi/web')!.previous!.version).toBe('1.48.0')
-    expect(m.get('@mushi-mushi/react-native')!.previous).toBeNull()
+    expect(m.get('@mushi-mushi/web')!.stable.map((r) => r.version)).toEqual(['1.49.0', '1.48.0'])
+    expect(m.get('@mushi-mushi/react-native')!.stable).toHaveLength(1)
   })
 
   it('deprecated is the app\'s own version, as the catalog marks versions', async () => {
@@ -139,12 +139,24 @@ describe('one "latest" for Home, All apps and the projects list (console review 
     expect(isSdkVersionDeprecated(rows, null, '0.9.0')).toBe(false)
   })
 
-  it('one release behind, out under a week, is fresh; older or further behind is not', async () => {
+  it('behind only by a release out under a week is fresh; older or further behind is not', async () => {
     const { freshlyBehind, latestStableSdk } = await import('../../supabase/functions/_shared/sdk-version-compare.ts')
     const now = Date.parse('2026-12-19T03:00:00Z')
     const entry = latestStableSdk([row('1.47.0'), row('1.48.0'), row('1.49.0', { created_at: '2026-12-18T10:12:56Z' })]).get('@mushi-mushi/web')!
     expect(freshlyBehind(entry, '1.48.0', now)).toBe(true)
     expect(freshlyBehind(entry, '1.47.0', now)).toBe(false)
     expect(freshlyBehind(entry, '1.48.0', Date.parse('2026-12-26T10:13:00Z'))).toBe(false)
+  })
+
+  it('two releases on one day do not make an app that was up to date yesterday "behind"', async () => {
+    const { freshlyBehind, latestStableSdk } = await import('../../supabase/functions/_shared/sdk-version-compare.ts')
+    const out = (v: string, at: string) => row(v, { created_at: at })
+    const entry = latestStableSdk([out('1.49.1', '2026-12-20T00:00:00Z'), out('1.50.0', '2026-12-30T03:26:00Z'), out('1.51.0', '2026-12-30T16:08:00Z'), out('1.52.0', '2027-01-01T02:30:00Z'), out('1.52.1', '2027-01-01T07:28:00Z')]).get('@mushi-mushi/web')!
+    const now = Date.parse('2027-01-01T09:00:00Z')
+    expect(freshlyBehind(entry, '1.51.0', now)).toBe(true)
+    expect(freshlyBehind(entry, '1.49.1', now)).toBe(true)
+    // 1.49.1 came out 12 days ago: an app below it is really behind.
+    expect(freshlyBehind(entry, '1.41.0', now)).toBe(false)
+    expect(freshlyBehind(entry, '1.52.1', now)).toBe(false)
   })
 })

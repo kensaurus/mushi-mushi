@@ -111,6 +111,8 @@ export interface CiOverview {
     failedStep: string | null
     /** It failed only because another job of its run did (a "CI Gate"): shown, not counted (BL-430). */
     repeats?: true
+    /** It tested a pull request or ran for the update bot, not the code people have: All apps leaves it out. */
+    notLive?: true
   }>
   stats: {
     jobs: number

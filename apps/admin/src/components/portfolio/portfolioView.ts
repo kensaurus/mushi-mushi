@@ -90,14 +90,24 @@ export function formatUsd(n: number): string {
   return `$${n.toFixed(n >= 100 ? 0 : 2)}`
 }
 
-type CardCells = Pick<PortfolioCard, 'openReports' | 'latestRelease' | 'spend' | 'unreadable'>
+type CardCells = Pick<PortfolioCard, 'openReports' | 'libraryUpdates' | 'latestRelease' | 'spend' | 'unreadable'>
+
+/** The open reports that are bugs: library updates stand apart (both are in the Bugs list). */
+export function openBugCount(card: Pick<PortfolioCard, 'openReports' | 'libraryUpdates'>): number {
+  return Math.max(0, card.openReports - (card.libraryUpdates ?? 0))
+}
 
 /**
- * Open reports; a count cut short is shown as "at least".
+ * Open bugs; a count cut short is shown as "at least".
  * @internal Exported for unit tests only; cards render it through cardStatusChips.
  */
 export function openReportsText(card: CardCells): string {
-  return card.unreadable.includes('reports') ? `${card.openReports}+` : String(card.openReports)
+  return card.unreadable.includes('reports') ? `${openBugCount(card)}+` : String(openBugCount(card))
+}
+
+/** "8 library updates", or null when there is none. */
+export function updatesText(n: number | undefined): string | null {
+  return n ? plural(n, 'library update', 'library updates') : null
 }
 
 /** @internal Exported for unit tests only; cards render it through cardStatusChips. */
@@ -186,15 +196,17 @@ export interface CardStatusChip {
 
 export function cardStatusChips(card: PortfolioCard): CardStatusChip[] {
   const bugs = openReportsText(card)
+  const open = openBugCount(card)
+  const updates = updatesText(card.libraryUpdates)
   const radar = radarLabel(card.radar, card.unreadable)
   const sdk = sdkLabel(card.sdk, card.unreadable)
   const release = releaseText(card)
   return [
     {
       key: 'bugs',
-      text: `${bugs} ${card.openReports === 1 ? 'bug' : 'bugs'}`,
-      tone: card.openReports > 0 ? 'warn' : 'ok',
-      hint: card.openReports > 0 ? `${bugs} open bug ${card.openReports === 1 ? 'report' : 'reports'}. Open Bugs to triage them.` : 'No open bug reports.',
+      text: `${bugs} ${open === 1 ? 'bug' : 'bugs'}`,
+      tone: open > 0 ? 'warn' : 'ok',
+      hint: `${open > 0 ? `${bugs} open bug ${open === 1 ? 'report' : 'reports'}. Open Bugs to triage them.` : 'No open bug reports.'}${updates ? ` Also ${updates} to make.` : ''}`,
       to: '/reports',
     },
     { key: 'checks', text: radar.text.replace(/^Risk checks: /, 'Checks: '), tone: radar.tone, hint: radar.hint, to: '/recipe' },
@@ -284,14 +296,15 @@ export function appUrgency(card: PortfolioCard): AppUrgency {
       next: { text: `${failing.label}: ${failing.reason}`, to: pageFor(failing), more: others(1) },
     }
   }
-  if (card.openReports > 0) {
+  const open = openBugCount(card)
+  if (open > 0) {
     const n = openReportsText(card)
-    const bugs = card.openReports === 1 ? 'bug' : 'bugs'
+    const bugs = open === 1 ? 'bug' : 'bugs'
     return {
       level: 'bugs',
       chip: { text: 'Bugs to fix', tone: 'warn' },
       short: `${n} open ${bugs}`,
-      next: { text: card.openReports === 1 ? 'Fix the open bug' : `Fix the worst of ${n} open bugs`, to: '/reports', more: problems.length },
+      next: { text: open === 1 ? 'Fix the open bug' : `Fix the worst of ${n} open bugs`, to: '/reports', more: problems.length },
     }
   }
   // An older server sends no problem list: fall back to the headline state.
@@ -306,6 +319,10 @@ export function appUrgency(card: PortfolioCard): AppUrgency {
       short: `${inSentence(drift.label)} to fix`,
       next: { text: `${drift.label}: ${drift.reason}`, to: pageFor(drift), more: others(1) },
     }
+  }
+  const updates = updatesText(card.libraryUpdates)
+  if (updates) {
+    return { level: 'behind', chip: { text: 'Library updates', tone: 'info' }, short: updates, next: { text: `Make the ${updates}`, to: '/reports', more: others(0) } }
   }
   const behind = card.unreadable.includes('sdk') ? undefined : card.sdk.find((e) => e.status === 'behind')
   if (behind) {
@@ -370,7 +387,7 @@ export function sortPortfolioCards(cards: readonly PortfolioCard[], by: Portfoli
   if (by === 'name') return [...cards].sort((a, b) => a.name.localeCompare(b.name))
   const rank = new Map(cards.map((c) => [c, URGENCY_RANK[appUrgency(c).level]]))
   return [...cards].sort(
-    (a, b) => (rank.get(a) ?? 5) - (rank.get(b) ?? 5) || b.openReports - a.openReports || a.name.localeCompare(b.name),
+    (a, b) => (rank.get(a) ?? 5) - (rank.get(b) ?? 5) || openBugCount(b) - openBugCount(a) || a.name.localeCompare(b.name),
   )
 }
 

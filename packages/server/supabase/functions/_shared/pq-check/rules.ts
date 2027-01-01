@@ -341,8 +341,9 @@ function mobile(repo: RepoInput): DetectorResult {
   const conscryptOk = m.conscrypt != null && versionAtLeast(m.conscrypt.version, CONSCRYPT_PQ_MIN)
   const androidVia = m.capacitorHttp ? { hit: m.capacitorHttp, why: 'CapacitorHttp is on' } : m.reactNativeAndroid ? { hit: m.reactNativeAndroid, why: 'React Native uses OkHttp on the platform TLS' } : m.okhttp ? { hit: m.okhttp, why: 'OkHttp on the platform TLS' } : null
   if (androidVia && !conscryptOk) {
-    return result(rule, 'finding', "Your Android app's own requests use the older key exchange. It needs an app update; not urgent.",
-      [finding(rule, 'warn', `${at(androidVia.hit)}: the Android app's requests use the platform TLS (${androidVia.why}), which does not offer the new key exchange.`, FIX_MOBILE(m.capacitor), { hit: androidVia.hit })])
+    // `info`: an optional step for a later store build, never a risk to act on now (the fix stays on the row).
+    return result(rule, 'finding', "Your Android app's own requests use the older key exchange for now. Not urgent: a later app update can add the new one.",
+      [finding(rule, 'info', `${at(androidVia.hit)}: the Android app's requests use the platform TLS (${androidVia.why}), which does not offer the new key exchange.`, FIX_MOBILE(m.capacitor), { hit: androidVia.hit })])
   }
   const parts: string[] = []
   if (m.hasAndroid || m.capacitor) parts.push(conscryptOk ? 'on Android through the Conscrypt it bundles' : m.capacitor ? 'on Android through the WebView' : 'on Android')

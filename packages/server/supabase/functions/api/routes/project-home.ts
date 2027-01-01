@@ -35,7 +35,7 @@ import { parseGithubRepoUrl } from '../../_shared/github.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
 import { latestRevokedSeen } from '../../_shared/revoked-key.ts'
 import { VERSION_REPORT_COLUMNS, type VersionReport } from '../../_shared/seen-version.ts'
-import { isSdkVersionDeprecated, latestStableSdk, resolveSdkFreshnessStatus, type SdkCatalogRow } from '../../_shared/sdk-version-compare.ts'
+import { freshlyBehind, isSdkVersionDeprecated, latestStableSdk, resolveSdkFreshnessStatus, type SdkCatalogRow } from '../../_shared/sdk-version-compare.ts'
 import { fetchLatestStampedSdkReports, fetchProjectSdkObservations, resolveProjectSdkIdentity } from '../../_shared/sdk-observation.ts'
 import {
   buildActivity,
@@ -54,6 +54,7 @@ import {
   ciSignal,
   setupSignal,
   type SetupInput,
+  type SiteInput,
   currentTrain,
   detectPlatforms,
   errorSection,
@@ -413,7 +414,7 @@ export async function readProjectHome(
     return keys.filter((k) => !k.is_active && k.revoked_seen_at != null).map((k) => ({ scopes: k.scopes, revoked_seen_at: k.revoked_seen_at ?? null }))
   }))
   const watchP = settle(
-    one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null; last_summary: { blocked?: number | null } | null }>(
+    one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null; last_summary: NonNullable<SiteInput['watch']>['last_summary'] }>(
       'site_watches',
       db.from('site_watches').select('base_url, status, last_checked_at, last_error, last_summary').eq('project_id', id).maybeSingle(),
     ),
@@ -622,12 +623,12 @@ export async function readProjectHome(
             'ci_jobs',
             db
               .from('ci_jobs')
-              .select('run_id, run_attempt, job_name, status, conclusion, infra, gh_created_at, completed_at')
+              .select('run_id, run_attempt, workflow_name, event, job_name, status, conclusion, infra, gh_created_at, completed_at')
               .eq('project_id', id)
               .eq('repo', slug)
               .eq('head_branch', branch)
               .order('gh_created_at', { ascending: false })
-              .limit(200),
+              .limit(500),
           )
         : []
       return ciSignal({ repo: slug, branch, jobs, now })
@@ -831,7 +832,8 @@ export async function readProjectHome(
         : []
       // "Latest" as All apps and the projects list read it: the newest stable release (console review
       // 2026-12-18). Deprecated is the app's own version, as the catalog marks versions.
-      const latest = identity.sdk_package ? (latestStableSdk(catalog).get(identity.sdk_package)?.latest ?? null) : null
+      const stable = identity.sdk_package ? latestStableSdk(catalog).get(identity.sdk_package) : undefined
+      const latest = stable?.latest ?? null
       const status = resolveSdkFreshnessStatus({ sdkPackage: identity.sdk_package, sdkVersion: identity.sdk_version, catalogVersion: latest?.version ?? null, catalogDeprecated: isSdkVersionDeprecated(catalog, identity.sdk_package, identity.sdk_version) })
       const keyList: Array<{ label: string; kind: KeyKind; lastUsedAt: string | null; createdAt: string }> = keys.ok
         ? keys.value
@@ -844,7 +846,7 @@ export async function readProjectHome(
         createdAt: project.created_at,
         repo: repo.ok && repo.value ? { url: repo.value.repo_url, branch: repo.value.default_branch ?? null } : null,
         members: { total: roles.size, people: shown },
-        sdk: { package: identity.sdk_package, version: identity.sdk_version, latest: latest?.version ?? null, status },
+        sdk: { package: identity.sdk_package, version: identity.sdk_version, latest: latest?.version ?? null, status, fresh: !!stable && !!identity.sdk_version && freshlyBehind(stable, identity.sdk_version, now.getTime()) },
         keys: keyList.slice(0, 6),
         keysTotal: keyList.length,
         keysReadable: keys.ok,

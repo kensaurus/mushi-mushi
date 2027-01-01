@@ -21,6 +21,12 @@ const MERGES_ONCE = readFileSync(
   'utf8',
 )
 
+// A lane's run counts once (2027-01-01): the newest body.
+const RUNS_ONCE = readFileSync(
+  resolve(__dirname, '../../supabase/migrations/20270101093000_lane_stop_counts_runs.sql'),
+  'utf8',
+)
+
 const P1 = '10000000-0000-4000-8000-000000000001'
 const P2 = '10000000-0000-4000-8000-000000000002'
 const LANE_A = '30000000-0000-4000-8000-00000000000a'
@@ -49,7 +55,7 @@ const STUB = `
     status text, created_at timestamptz not null default now());
   create table public.work_lanes (id uuid primary key, project_id uuid, name text);
   create table public.work_claims (id uuid primary key default gen_random_uuid(), lane_id uuid, project_id uuid, kind text,
-    status text default 'done', outcome text, claimed_at timestamptz not null default now(), finished_at timestamptz);
+    status text default 'done', outcome text, claimed_at timestamptz not null default now(), finished_at timestamptz, combined_into uuid);
   create table public.fix_reviews (id uuid primary key default gen_random_uuid(), project_id uuid, status text, verdict text,
     completed_at timestamptz);
 `
@@ -99,6 +105,7 @@ beforeAll(async () => {
                  insert into public.project_settings (project_id) values ('${P1}'), ('${P2}');`)
   await db.exec(MIGRATION)
   await db.exec(MERGES_ONCE)
+  await db.exec(RUNS_ONCE)
 })
 
 afterAll(async () => {
@@ -249,6 +256,23 @@ describe('failure streaks', () => {
     expect(v.reason).toContain('Local lane "claude main" failed 8 times in a row')
     expect((await gate(P1, 'lane', LANE_B)).allowed).toBe(true)
     expect((await gate(P1, 'dispatch')).allowed).toBe(true)
+  })
+
+  it('a run that fixes five bugs together counts once: two failed runs do not pause the lane, eight do', async () => {
+    await q(`insert into public.work_lanes values ($1, $2, 'together')`, [LANE_A, P1])
+    const failedRun = async (ago: string) => {
+      const [lead] = await q<{ id: string }>(`insert into public.work_claims (lane_id, project_id, kind, outcome, claimed_at, finished_at)
+        values ($1, $2, 'fix', 'failed', now() - $3::interval, now()) returning id`, [LANE_A, P1, ago])
+      await q(`insert into public.work_claims (lane_id, project_id, kind, outcome, claimed_at, finished_at, combined_into)
+        select $1, $2, 'fix', 'failed', now() - $3::interval, now(), $4 from generate_series(1, 4)`, [LANE_A, P1, ago, lead.id])
+    }
+    await failedRun('60 minutes')
+    await failedRun('55 minutes')
+    expect((await check(P1, 'lane', LANE_A)).allowed).toBe(true)
+    for (let i = 0; i < 6; i++) await failedRun(`${50 - i * 5} minutes`)
+    const v = await check(P1, 'lane', LANE_A)
+    expect(v.allowed).toBe(false)
+    expect(v.reason).toContain('failed 8 times in a row')
   })
 
   it('a failure streak older than 7 days never trips', async () => {
