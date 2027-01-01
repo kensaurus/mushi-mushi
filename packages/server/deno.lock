@@ -1,31 +1,30 @@
 {
   "version": "5",
   "specifiers": {
-    "jsr:@hono/hono@*": "4.13.27",
-    "jsr:@supabase/supabase-js@2": "2.108.1",
+    "jsr:@hono/hono@*": "5.0.6",
+    "jsr:@supabase/supabase-js@2": "2.121.0",
     "npm:@ai-sdk/anthropic@1": "1.2.12_zod@3.25.76",
     "npm:@ai-sdk/openai@1": "1.3.24_zod@3.25.76",
     "npm:@ai-sdk/ui-utils@1": "1.2.11_zod@3.25.76",
     "npm:@anthropic-ai/sdk@0.131.0": "0.131.0_zod@3.25.76",
-    "npm:@sentry/deno@9": "9.47.1",
-    "npm:@supabase/auth-js@2.108.1": "2.108.1",
-    "npm:@supabase/functions-js@2.108.1": "2.108.1",
-    "npm:@supabase/postgrest-js@2.108.1": "2.108.1",
-    "npm:@supabase/realtime-js@2.108.1": "2.108.1",
-    "npm:@supabase/storage-js@2.108.1": "2.108.1",
-    "npm:@supabase/supabase-js@2": "2.110.1",
-    "npm:@types/node@*": "24.2.0",
-    "npm:ai@4": "4.3.19_zod@3.25.76",
-    "npm:hono@4": "4.13.27",
-    "npm:yaml@2": "2.9.0",
+    "npm:@sentry/deno@9": "9.47.2",
+    "npm:@supabase/auth-js@2.121.0": "2.121.0",
+    "npm:@supabase/functions-js@2.121.0": "2.121.0",
+    "npm:@supabase/postgrest-js@2.121.0": "2.121.0",
+    "npm:@supabase/realtime-js@2.121.0": "2.121.0",
+    "npm:@supabase/storage-js@2.121.0": "2.121.0",
+    "npm:@supabase/supabase-js@2": "2.121.0",
+    "npm:ai@4": "4.3.19_react@19.3.1_zod@3.25.76",
+    "npm:hono@4": "4.13.28",
+    "npm:yaml@2": "2.9.1",
     "npm:zod@3": "3.25.76"
   },
   "jsr": {
-    "@hono/hono@4.13.27": {
-      "integrity": "adb354c50c7b81d3141b12be246853c2c38f0bfee7fbe517eb00a7951444940f"
+    "@hono/hono@5.0.6": {
+      "integrity": "a6fbb2db213c6ac21f5cd8e33fac268af412842bf7f157c1f0a837d5c6407391"
     },
-    "@supabase/supabase-js@2.108.1": {
-      "integrity": "c31883d00e36c759796683f2974e99201c3039fc2e539e0c3a1dd6dfb370332d",
+    "@supabase/supabase-js@2.121.0": {
+      "integrity": "185a263ba7dc65b78878c12578d8c53338007e8761ac19227d4b9a8c3dd077b9",
       "dependencies": [
         "npm:@supabase/auth-js",
         "npm:@supabase/functions-js",
@@ -67,7 +66,7 @@
         "json-schema"
       ]
     },
-    "@ai-sdk/react@1.2.12_react@19.2.7_zod@3.25.76": {
+    "@ai-sdk/react@1.2.12_react@19.3.1_zod@3.25.76": {
       "integrity": "sha512-jK1IZZ22evPZoQW3vlkZ7wvjYGYF+tRBKXtrcolduIkQ/m/sOAVcVeVDUDvh1T91xCnWCdUGCPZg2avZ90mv3g==",
       "dependencies": [
         "@ai-sdk/provider-utils",
@@ -102,111 +101,70 @@
       ],
       "bin": true
     },
-    "@babel/runtime@7.29.10": {
-      "integrity": "sha512-NpugTzbKgGrNe45Ui32cN8vCFFMxVtP/9rtfwv0nP5FRDAjvYBxJcLVpYA9mr1jxP6cnIT7x9LUzuDTbWYYNRA=="
+    "@babel/runtime@7.29.20": {
+      "integrity": "sha512-Q7uQeXR2XfuvErVZpkPQR71QDIuQ7jNCDgERD8JWLWyREcNj3MGHnt8DMstJPlCnwx5SwNcDsg7ZB/5GqcW+LQ=="
     },
     "@opentelemetry/api@1.9.0": {
       "integrity": "sha512-3giAOQvZiH5F9bMlMiv8+GSPMeqg0dbaeo58/0SlA9sxSqZhnUtxzX9/2FzyhS9sWQf5S0GJE0AKBrFqjpeYcg=="
     },
-    "@sentry/core@9.47.1": {
-      "integrity": "sha512-KX62+qIt4xgy8eHKHiikfhz2p5fOciXd0Cl+dNzhgPFq8klq4MGMNaf148GB3M/vBqP4nw/eFvRMAayFCgdRQw=="
+    "@sentry/core@9.47.2": {
+      "integrity": "sha512-WYEP2ZHkTQMP7Gg5frzrQy1475TnK5Qv8wgvHiTlNerYaEBCNpAeWjUltTgfCQ8Hbv1iq4inca7Kqmmyv9gLnQ=="
     },
-    "@sentry/deno@9.47.1": {
-      "integrity": "sha512-PR73ajdXCX6nCpXB3WrimYZ+VAGHXkmLLmAMCFG4pmEJ3lLt+gmdHPSCX0n+hiK67R/8GVpYsNErcFp+IDP91w==",
+    "@sentry/deno@9.47.2": {
+      "integrity": "sha512-BIS8Xu22YfSOHnHjbOh2GM/xTpqSxKeg8oIy9NPA8FqQEZVPIqUSyOuvuVInNtmGzZbhzlgJjiMF60v+4EHA/g==",
       "dependencies": [
         "@sentry/core"
       ]
     },
-    "@stablelib/base64@1.0.1": {
-      "integrity": "sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ=="
-    },
-    "@supabase/auth-js@2.108.1": {
-      "integrity": "sha512-Lle5rKU8f9LF3K5dDd8Or8mkkG+ptzRZZWKPVMm9B9UuovH65Ss2+iFnQqRsCqaGouvJEcTWyl0cj2riNrrDLQ==",
+    "@supabase/auth-js@2.121.0": {
+      "integrity": "sha512-NFOwPDrGJ+ojtTh2MAph3XRalBpwgCIg39owOxJL/MJGp0MN1SKO//J8N0XVmyA1rzc+xnKBM/NwW8RXdXG8Cw==",
       "dependencies": [
         "tslib"
       ]
     },
-    "@supabase/auth-js@2.110.1": {
-      "integrity": "sha512-8EJUoRoqzAYWkieHrLCrGrxs3cBbRB94xK8GzHe0aSLlSa4mt1enYLCiMgLiKJOF8GNYeX6PLTBNef0XAhILgw==",
+    "@supabase/functions-js@2.121.0": {
+      "integrity": "sha512-IS8YaVHLm1CnWgkhc4qKPL5u1/MFTwpWoLviwEHci3vIBcu0k4pTAnTtHcoMEN+AziBdV+TKpAPxOrkU9ByZxA==",
       "dependencies": [
         "tslib"
       ]
     },
-    "@supabase/functions-js@2.108.1": {
-      "integrity": "sha512-fxBRW/A4IG7ADQztVt0NaEy5ysiO1WJ2pbldsnBchrkHuyepX0Krek9qA9T4gUQBVVTCE9Ea4pdsM5hfn3nc4A==",
+    "@supabase/phoenix@0.4.5": {
+      "integrity": "sha512-aAn9H9ovVyeApKy11OWOrrOGq8DV68yWeH4ud2lN9fzn4aO8Zb5GLL9m1pUg9nLqIcT+ZDfAcsZe0E/nqdv2lw=="
+    },
+    "@supabase/postgrest-js@2.121.0": {
+      "integrity": "sha512-g710VW5TFaohikX4W/+ZAdIJ8CmUVgcfgWWwPUSaOjHIylU4suQ47maYmVK4REVfVce4Js/jYAula/MEzqqX4g==",
       "dependencies": [
         "tslib"
       ]
     },
-    "@supabase/functions-js@2.110.1": {
-      "integrity": "sha512-Pm9HD9Qth6zQO0aOGZ3DxYb6QlCzrkTkP6eUEOvhTlbvcvYRDSCZXIJ5dkDLpqxD+gdrXfWDFOpU9BpRKYjsIQ==",
-      "dependencies": [
-        "tslib"
-      ]
-    },
-    "@supabase/phoenix@0.4.4": {
-      "integrity": "sha512-Gt0pqoXuIqX/8dvG0OKp/wMCobXNH3klNbUPBNyOfN0YA1IswrM3HyWFMOPk1Jy+BRaIyDPcFx4jLBwHNmlyfQ=="
-    },
-    "@supabase/postgrest-js@2.108.1": {
-      "integrity": "sha512-9lj2MCPPMgSTaJ5y+amnhb3TWPtMFVlbDn2hmX/VV91xQU4j0AauwfMaBErHBJ+zzsSwjc0jLU+zLIZFLQzfig==",
-      "dependencies": [
-        "tslib"
-      ]
-    },
-    "@supabase/postgrest-js@2.110.1": {
-      "integrity": "sha512-BILNhS40oGlP2bn/VJjh/1hCyrWNMmpGZGcCrPvqd5R3s8gf8Bd5qyKoHZdMwTKynGCuJGjagRXa069abhibMw==",
-      "dependencies": [
-        "tslib"
-      ]
-    },
-    "@supabase/realtime-js@2.108.1": {
-      "integrity": "sha512-mHGGqOjwd1XTydcoffUqEMsbFQHUi6A3uhQ0EXr3iqzpLqItxKA9nbN6gIQxrZ7JRRnuUe/iOFPUkYV9Tdc5lg==",
+    "@supabase/realtime-js@2.121.0": {
+      "integrity": "sha512-gk1Aiil16xCysb78Ek7/jhHQgpHmjEFu0Hcjvox5r4AxP2OmceYIn4BxwiOre0MBjlpiu+A8ywFPSl4teFg58A==",
       "dependencies": [
         "@supabase/phoenix",
         "tslib"
       ]
     },
-    "@supabase/realtime-js@2.110.1": {
-      "integrity": "sha512-JmWCpMoe2iJPNrXIdHqIvf2Mie6NfSuWHS9Ve6YCmLkn1mNl3vrK3a67IukJ5lPjgmAzB+jFagyMz2oSIX+Xnw==",
-      "dependencies": [
-        "@supabase/phoenix",
-        "tslib"
-      ]
-    },
-    "@supabase/storage-js@2.108.1": {
-      "integrity": "sha512-Er0SGGt85iT6ye+SSh98Az6L2CesoZJuyzEZYH2oBOAnIxa9Nn4CtwUC3veGxYggoT56X+3tVuuQeDBP8kR8sg==",
+    "@supabase/storage-js@2.121.0": {
+      "integrity": "sha512-tMkwdlhazVsPlvvtFUmI9Xqa0nxAgaICGd0EvufpygNPZdU9JIVN4TL9VA5ZmABmrpOS7G7LZ2Xe9b0egT0mnw==",
       "dependencies": [
         "iceberg-js",
         "tslib"
       ]
     },
-    "@supabase/storage-js@2.110.1": {
-      "integrity": "sha512-UqJGzhFMiIRBe8vT7a6ZtrN2U5YufH4Tk9nyc9KKfa2TUtV11BkSg/v3lyy/c4A8SbekVH3UywTF0s42zpF4zw==",
+    "@supabase/supabase-js@2.121.0": {
+      "integrity": "sha512-SvsOszZwEBWk3UFlt8uaRcrKjPVnL56rj3qTEVk7FpoB4neJfZac4cc9yKSpvSeYamtJUAL23nkedcfzjAZavQ==",
       "dependencies": [
-        "iceberg-js",
-        "tslib"
-      ]
-    },
-    "@supabase/supabase-js@2.110.1": {
-      "integrity": "sha512-MiJh0THZgyAvTWm91FOLknjH5dYjXRKOdxpuUsyTVZVXIf7FxCShzevIm4KGCubHRU2n25Gyt8PhTXIFzcD9FA==",
-      "dependencies": [
-        "@supabase/auth-js@2.110.1",
-        "@supabase/functions-js@2.110.1",
-        "@supabase/postgrest-js@2.110.1",
-        "@supabase/realtime-js@2.110.1",
-        "@supabase/storage-js@2.110.1"
+        "@supabase/auth-js",
+        "@supabase/functions-js",
+        "@supabase/postgrest-js",
+        "@supabase/realtime-js",
+        "@supabase/storage-js"
       ]
     },
     "@types/diff-match-patch@1.0.36": {
       "integrity": "sha512-xFdR6tkm0MWvBfO8xXCSsinYxHcqkQUlcHeSpMC2ukzOb6lwQAfDmW+Qt0AvlGd8HpsS28qKsB+oPeJn9I39jg=="
     },
-    "@types/node@24.2.0": {
-      "integrity": "sha512-3xyG3pMCq3oYCNg7/ZP+E1ooTaGB4cG8JWRsqqOYQdbWNY4zbaV0Ennrd7stjiJEFZCaybcIgpTjJWHRfBSIDw==",
-      "dependencies": [
-        "undici-types"
-      ]
-    },
-    "ai@4.3.19_zod@3.25.76": {
+    "ai@4.3.19_react@19.3.1_zod@3.25.76": {
       "integrity": "sha512-dIE2bfNpqHN3r6IINp9znguYdhIOheKW2LDigAMrgt/upT3B8eBGPSCblENvaZGoq+hxaN9fSMzjWpbqloP+7Q==",
       "dependencies": [
         "@ai-sdk/provider",
@@ -215,7 +173,11 @@
         "@ai-sdk/ui-utils",
         "@opentelemetry/api",
         "jsondiffpatch",
+        "react",
         "zod"
+      ],
+      "optionalPeers": [
+        "react"
       ]
     },
     "chalk@5.6.2": {
@@ -227,11 +189,8 @@
     "diff-match-patch@1.0.5": {
       "integrity": "sha512-IayShXAgj/QMXgB0IWmKx+rOPuGMhqm5w6jvFxmVenXKIzRqTAAsbBPT3kWQeGANj3jGgvcvv4yK6SxqYmikgw=="
     },
-    "fast-sha256@1.3.0": {
-      "integrity": "sha512-n11RGP/lrWEFI/bWdygLxhI+pVeo1ZYIVwvvPkW7azl/rOy+F3HYRZ2K5zeE9mmkhQppyv9sQFx0JM9UabnpPQ=="
-    },
-    "hono@4.13.27": {
-      "integrity": "sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ=="
+    "hono@4.13.28": {
+      "integrity": "sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw=="
     },
     "iceberg-js@0.8.1": {
       "integrity": "sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA=="
@@ -255,25 +214,21 @@
       ],
       "bin": true
     },
-    "nanoid@3.3.15": {
-      "integrity": "sha512-y7Wygv/7mEOvxTuEQDB8StXdMRBWf1kR/tlhAzBRUFkB2jfcLOAxO/SHmOO2zgz1pVgK29/kyupn059/bCHdjA==",
+    "nanoid@3.3.20": {
+      "integrity": "sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==",
       "bin": true
     },
-    "react@19.2.7": {
-      "integrity": "sha512-HNe9WslTbXmFK8o8cmwgAeJFSBvt1bPdHCVKtaaV+WlAN36mpT4hcRpwbf3fY56ar2oIXzsBpOAiIRHAdY0OlQ=="
+    "react@19.3.1": {
+      "integrity": "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw=="
     },
     "secure-json-parse@2.7.0": {
       "integrity": "sha512-6aU+Rwsezw7VR8/nyvKTx8QpWH9FrcYiXXlqC4z5d5XQBDRqtbfsRjnwGyqbi3gddNtWHuEk9OANUotL26qKUw=="
     },
-    "standardwebhooks@1.1.1": {
-      "integrity": "sha512-bCbX9ZEyFkWPsRz7Bl3NuQUJohmwGSev/yhr7vhaGPlc4AfIrspIRa6cPTBuI1ItmrTDJ4d/S2hCsfe4+vQGnQ==",
-      "dependencies": [
-        "@stablelib/base64",
-        "fast-sha256"
-      ]
+    "standardwebhooks@1.4.2": {
+      "integrity": "sha512-o+vfJtMhDfyEYh9d8qdPcr4OWN7uhru7CARM+sGaGtvc4c8+Sc/tCCFIsixuZK+lGFexM1TRXY4rAKUe7QUHbA=="
     },
-    "swr@2.4.2_react@19.2.7": {
-      "integrity": "sha512-ej644Y2bvkIajfR32KGeSSdBXQW+ScjGjkybZgSE7kFpk9eGnV44XY9FJylXi+W75pavSX1PVNB57W5EbhGIYw==",
+    "swr@2.5.1_react@19.3.1": {
+      "integrity": "sha512-BRw55e8r0B7SpDN20CAzoQAHl7y1yP7/Zt7oqUjMv0vSt2u2Xnkm88Ws+VypbV9BXHQVuSuyVq7zMjO16wSExw==",
       "dependencies": [
         "dequal",
         "react",
@@ -289,17 +244,14 @@
     "tslib@2.8.1": {
       "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w=="
     },
-    "undici-types@7.10.0": {
-      "integrity": "sha512-t5Fy/nfn+14LuOc2KNYg75vZqClpAiqscVvMygNnlsHBFpSXdJaYtXMcdNLpl/Qvc3P2cB3s6lOV51nqsFq4ag=="
-    },
-    "use-sync-external-store@1.6.0_react@19.2.7": {
-      "integrity": "sha512-Pp6GSwGP/NrPIrxVFAIkOQeyw8lFenOHijQWkUTrDvrF4ALqylP2C/KCkeS9dpUM3KvYRQhna5vt7IL95+ZQ9w==",
+    "use-sync-external-store@1.7.0_react@19.3.1": {
+      "integrity": "sha512-6L+EeigHMQhdaIPNIFUKwfWJSwWFQ8gJbJ2DLOs5sDIegTwR9fRxvnM3uciHKjIZhFz+KAv2emhWMRvDmMcY8A==",
       "dependencies": [
         "react"
       ]
     },
-    "yaml@2.9.0": {
-      "integrity": "sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==",
+    "yaml@2.9.1": {
+      "integrity": "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==",
       "bin": true
     },
     "zod-to-json-schema@3.25.2_zod@3.25.76": {
@@ -364,7 +316,7 @@
     "https://deno.land/x/zod@v3.23.8/mod.ts": "ec6e2b1255c1a350b80188f97bd0a6bac45801bb46fc48f50b9763aa66046039",
     "https://deno.land/x/zod@v3.23.8/types.ts": "1b172c90782b1eaa837100ebb6abd726d79d6c1ec336350c8e851e0fd706bf5c",
     "https://esm.sh/libsodium-wrappers@0.7.13": "1ec8e4c6a27b928c956e801a77e3ee0d274251149efa029d1d650fb26b444c89",
-    "https://esm.sh/libsodium-wrappers@0.7.13/denonext/libsodium-wrappers.mjs": "a10cd6613ac1325f7ae494e45142395677d38dff495ad10abdbcbce7577e7ed9",
+    "https://esm.sh/libsodium-wrappers@0.7.13/denonext/libsodium-wrappers.mjs": "e07621f02584fce9fef21e7e8d4e7e655be4f05da731a991d51fe81336fca514",
     "https://esm.sh/libsodium@0.7.16/denonext/libsodium.mjs": "24b8825e67d9f37ef1136b465c1a5011081459e56aea74649a480cb00659b987",
     "https://esm.sh/libsodium@0.7.16?target=denonext": "eb41f100adc00b0aa0c12da8fa5be296db0be56135597e14b5851c546373d1fc"
   },

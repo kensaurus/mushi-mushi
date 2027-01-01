@@ -368,7 +368,7 @@ Framework columns use short names. Full titles are in the official lists:
 | T12 | Personal data reaches model providers | LLM02 | n/a | MCP10 Context injection and over-sharing | L2 | SDK and server PII scrub; air gap; fence scrubs secrets | `packages/core/src/pii-scrubber.ts`, `fn/_shared/pii-scrubber.ts` |
 | T13 | One tenant's data shows up in another tenant's results | LLM08 Vector and Embedding Weaknesses | n/a | MCP10 | L2 | Per-project scoping on every route and on similarity search; RLS as a second layer | `fn/api/shared.ts`, `fn/_shared/embeddings.ts` |
 | T14 | A tenant-supplied URL makes the server fetch an internal address | n/a | ASI02 Tool misuse | n/a | L4 | SSRF guard: https only, private and metadata IPs blocked, redirects re-checked | `fn/_shared/safe-fetch.ts`, `fn/_shared/public-url-guard.ts` |
-| T15 | A tampered dependency, action or package changes behaviour | LLM03 Supply Chain | ASI04 Agentic supply chain | MCP04 Software supply chain and dependency tampering | L4 | SHA-pinned actions, release cooldown, gitleaks, CodeQL, Scorecard, npm provenance | `.github/workflows/`, `.github/SECURITY.md` |
+| T15 | A tampered dependency, action or package changes behaviour | LLM03 Supply Chain | ASI04 Agentic supply chain | MCP04 Software supply chain and dependency tampering | L4 | SHA-pinned actions, release cooldown, gitleaks, CodeQL, Scorecard, npm provenance; server functions deploy with the package versions in `packages/server/deno.lock` | `.github/workflows/`, `.github/SECURITY.md`, `scripts/deploy-edge-function.mjs` |
 | T16 | A forged webhook triggers work | n/a | n/a | MCP07 | L4 | Signature checks with timestamps and replay windows | `fn/_shared/webhook-middleware.ts` |
 | T17 | The reviewer model is steered by text in the agent's own diff | LLM01 | ASI07 Insecure inter-agent communication | MCP06 | L3, L7 | Diff fenced for the reviewer; second model family; deterministic gates do not depend on the verdict | `fn/_shared/fix-review.ts`, `fn/fix-verifier/index.ts` |
 | T18 | People trust an agent's PR more than they should | LLM09 Misinformation | ASI09 | n/a | L7 | `ai-generated` label, PR body line and commit trailer; draft PRs; review before merge | `fn/_shared/ai-disclosure.ts`, `packages/cli/src/commands/work.ts` |
@@ -414,6 +414,10 @@ weigh them, not hidden behind the controls above.
   them. BYOK moves diagnosis, fix and review calls to the customer's own
   provider account. The console's built-in assistant can still run on Mushi's
   key.
+- **Server packages are pinned one level deep.** The deploy names exact
+  versions for the packages our code imports, and CI checks those and what they
+  bring in for known advisories (`scripts/audit-deno-lock.mjs`). What they bring
+  in is still resolved at deploy, so it can be newer than what CI read.
 - **Data residency.** All hosted data is in Tokyo (`ap-northeast-1`),
   and there is no region choice.
 - **No SCIM.** Users are invited and removed in the console.
