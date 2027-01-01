@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2027-01-01-home-counts-like-all-apps",
+      "date": "2027-01-01",
+      "title": "Home and the Fixes page say what is really going on",
+      "summary": "Home shows library updates beside your open bugs, as All apps does. A safety stop says what it really pauses, one worker or every fix, and its Reset button stands beside the heading. Security findings start with the package they are about."
+    },
+    {
       "id": "2027-01-01-stopped-trying-needs-you",
       "date": "2027-01-01",
       "title": "A bug Mushi Mushi stopped trying to fix needs you",
