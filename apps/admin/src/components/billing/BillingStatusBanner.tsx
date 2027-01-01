@@ -81,7 +81,7 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
             ? `Payment of ${formatBillingMoney(owedInvoice.amount_due, owedInvoice.currency)}, due ${consoleDate(owedInvoice.created * 1000)}, failed.${retry}`
             : 'A payment failed. Update your card.'
         }
-        subtitle="Stripe retries for 14 days and emails you. Then the team moves to Free limits, and reports older than Free keeps are deleted."
+        subtitle="Stripe retries for 14 days. Then Free limits apply, and reports older than Free keeps are deleted."
         action={
           onManage ? (
             <Btn external kind="open" size="sm" variant="primary" onClick={onManage}>

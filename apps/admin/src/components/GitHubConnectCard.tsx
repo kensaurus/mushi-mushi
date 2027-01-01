@@ -198,11 +198,11 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
         <div className="min-w-0">
           <h3 className="section-title">Your code on GitHub</h3>
           <p className="mt-0.5 text-xs text-fg-secondary">
-            Mushi Mushi reads your code to explain bugs, and opens each fix as a draft pull request that you review.
+            Mushi Mushi explains bugs from your code. Each fix is a draft pull request you review.
           </p>
           <HelpNote
             className="mt-1 text-xs text-fg-muted"
-            lead="Your tests run on that draft before you read it, so keep passwords and keys out of workflows that run on pull requests."
+            lead="Keep passwords and keys out of pull request workflows: they run before you read the draft."
           >
             The same goes for workflows that run on branches. A workflow that needs a password or key can wait behind a
             required approval. You choose which repositories Mushi Mushi can see.
