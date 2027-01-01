@@ -223,7 +223,16 @@ describe('MergeQueuePanel', () => {
     const save = host.querySelector('[data-testid="auto-decide-why-save"]') as HTMLButtonElement
     expect(save.textContent).toBe('Pause')
     expect(save.disabled).toBe(false)
+    // Refused: the form stays with the reason in it, for another try.
+    const why = () => host.querySelector<HTMLInputElement>('#auto-decide-why-input')
+    await act(async () => typeIn(why()!, 'away this week'))
+    mocks.refusals = [{ ok: false, error: { code: 'TEST', message: 'Not now.' } }]
     await act(async () => save.click())
+    expect(why()?.value).toBe('away this week')
+    mocks.saved = []
+    await act(async () => typeIn(why()!, ''))
+    await act(async () => save.click())
+    expect(why()).toBeNull()
     expect(mocks.saved).toEqual([{ autoDecide: false }])
 
     await render()

@@ -15,6 +15,7 @@ import { PDCA_ORDER, PDCA_STAGES, type PdcaStageId } from '../../lib/pdca'
 import { isFixMerged } from '../../lib/mergeFix'
 import { STAMP_VISUAL, type StageStamp } from '../../lib/pdcaStamp'
 import { ACT_BLOCKER_COPY, ACT_BLOCKER_LINK_LABEL, ACT_BLOCKER_STAMP, actBlocker, agentFlaggedFix } from '../../lib/pdcaAct'
+import { fixRunStatus } from './fixRunStatus'
 import type { FixAttempt } from './types'
 import type { FixTimelineEvent } from '../FixGitGraph'
 import { fixAgentInSentence } from '../../lib/fixAgentName'
@@ -120,6 +121,7 @@ function buildReceipts(
   const hasFiles = (fix.files_changed?.length ?? 0) > 0 || !!committed
   const ciConclusion = fix.check_run_conclusion?.toLowerCase() ?? null
   const isFailed = status === 'failed' || !!failedEvent
+  const isCancelled = fixRunStatus(status) === 'cancelled'
   const shippedOnGithub = isFixMerged(fix)
 
   // PLAN — the report was classified and Mushi decided to dispatch a fix.
@@ -135,8 +137,9 @@ function buildReceipts(
   // DO — agent ran, branch + commit landed, PR opened.
   let doStamp: StageStamp = 'idle'
   if (hasPr || hasFiles) doStamp = 'done'
-  else if (hasBranch) doStamp = 'pending'
+  // Before the branch: a run that ended keeps its branch, and nobody works on it any more.
   else if (isFailed) doStamp = 'failed'
+  else if (hasBranch && !isCancelled) doStamp = 'pending'
   const filesText = fix.files_changed?.length
     ? `${fix.files_changed.length} file${fix.files_changed.length === 1 ? '' : 's'}`
     : 'no files yet'
@@ -148,11 +151,13 @@ function buildReceipts(
       ? `PR opened on ${fix.branch ?? 'branch'} (${filesText}${linesText})`
       : hasFiles
         ? `Commit landed (${filesText}${linesText})`
-        : hasBranch
-          ? `Branch ${fix.branch ?? '(unnamed)'} created — agent working`
-          : isFailed
-            ? `Agent did not finish — ${fix.error ?? 'see error below'}`
-            : 'Agent has not started yet',
+        : isFailed
+          ? `Agent did not finish — ${fix.error ?? 'see error below'}`
+          : isCancelled
+            ? 'Cancelled before a pull request opened'
+            : hasBranch
+              ? `Branch ${fix.branch ?? '(unnamed)'} created — agent working`
+              : 'Agent has not started yet',
     link: fix.pr_url ? { href: fix.pr_url, label: `PR${fix.pr_number ? ` #${fix.pr_number}` : ''}` } : undefined,
   }
 

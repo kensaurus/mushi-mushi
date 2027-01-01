@@ -182,25 +182,27 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     setSaving(false)
     if (!res) {
       setRelease(before)
-      return
+      return false
     }
     if (!res.ok) {
       setRelease(before)
       toast.push({ tone: 'error', message: res.error?.message ?? 'Could not save how fixes are released.' })
-      return
+      return false
     }
     // Read back who changed Decide for me, when and why, for the panel line.
     if (patch.autoDecide !== undefined) void load()
     // Who set it now, and whether that was verified.
     marks.reload()
+    return true
   }
 
   const saveDecide = async () => {
     if (decidePending === null) return
     const reason = decideWhy.trim()
+    // Refused: the form stays with the reason in it.
+    if (!(await saveRelease({ autoDecide: decidePending, ...(reason ? { reason } : {}) }))) return
     setDecidePending(null)
     setDecideWhy('')
-    await saveRelease({ autoDecide: decidePending, ...(reason ? { reason } : {}) })
   }
 
   const undo = async (row: MergeQueueRow) => {
