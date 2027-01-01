@@ -281,7 +281,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     projectsQ,
     db
       .from('reports')
-      .select('id, project_id, status, title, summary, description, created_at, processing_error, user_category, user_intent, reporter_kind, source')
+      .select('id, project_id, status, title, summary, description, created_at, reopened_at, processing_error, user_category, user_intent, reporter_kind, source')
       .in('project_id', projectIds)
       // Every open bug (the Bugs page's Open chip): `classified` alone left
       // glot.it's 73 `triaged` bugs out, so Pipeline said 35 waiting while
@@ -349,7 +349,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   const since3 = new Date(now.getTime() - 3 * DAY).toISOString();
   // Why each waiting report waits (stuck-causes.ts): its newest attempt, any age. Optional: a
   // failed read leaves them all under "no fix started", as before.
-  const waiting = reports.filter((r) => WAITING_STATUSES.has(r.status)).map((r) => r.id);
+  const waiting = reports.filter((r) => WAITING_STATUSES.has(r.status));
   const historyP = readReportHistory(db as never, waiting).catch((err) => {
     plog.warn('report history read failed', { err: errorForLog(err) });
     return undefined;

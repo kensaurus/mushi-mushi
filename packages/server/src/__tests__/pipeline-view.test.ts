@@ -851,6 +851,27 @@ describe('waiting reports by cause', () => {
     expect(group(stages, 'no_fix_old')).toBeNull()
   })
 
+  // One group had two tones: the group took the tone of whichever list was read first, so the same
+  // bug counted as stuck in one app and as failed in another (console walk 2027-01-01).
+  it('an agent answer is failed, never stuck, whichever list it comes from, and every stage adds up', () => {
+    const answer = { status: 'failed', pr_url: null, pr_state: null, failure_category: 'needs_human' }
+    const recent = attempt({ ...answer, id: 'a1', report_id: 'recent', pr_number: null, commit_sha: null, created_at: '2026-10-25T00:00:00Z', completed_at: '2026-10-25T00:00:00Z' })
+    const history = new Map<string, ReportHistory>([
+      ['old', { prs: 0, newest: newest(answer) }],
+      ['recent', { prs: 0, newest: newest(answer) }],
+      ['closed', { prs: 1, newest: newest() }],
+    ])
+    const waiting = run({ reports: [rep('old'), rep('closed')], history, attempts: [], reviews: [] })
+    const both = run({ reports: [rep('old'), rep('recent'), rep('closed')], history, attempts: [recent], reviews: [] })
+    expect(group(waiting, 'agent_failed_person')!.group).toMatchObject({ tone: 'failed', count: 1 })
+    expect(group(both, 'agent_failed_person')!.group).toMatchObject({ tone: 'failed', count: 2 })
+    for (const s of [...waiting, ...both]) {
+      const sum = (tone?: string) => s.groups.filter((g) => !tone || g.tone === tone).reduce((n, g) => n + g.count, 0)
+      expect([s.count, s.stuck, s.failed]).toEqual([sum(), sum('stuck'), sum('failed')])
+    }
+    expect(both.find((s) => s.id === 'pr')).toMatchObject({ count: 2, stuck: 0, failed: 2 })
+  })
+
   it('a report already in an "agent could not fix" group is not counted again as waiting (glot.it: 15 twice)', () => {
     const failed = attempt({ id: 'a1', report_id: 'r1', status: 'failed', pr_url: null, pr_number: null, pr_state: null, commit_sha: null, created_at: '2026-10-25T00:00:00Z', completed_at: '2026-10-25T00:00:00Z', failure_category: 'needs_human' })
     const stages = run({ reports: [rep('r1', 'classified')], attempts: [failed], reviews: [] })

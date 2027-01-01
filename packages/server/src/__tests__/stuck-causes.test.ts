@@ -17,7 +17,10 @@ import {
   withTakenBack,
   waitingCause,
   type ReportHistory,
+  reportHistoryOf,
+  stoppedTrying,
 } from '../../supabase/functions/_shared/stuck-causes.ts'
+import type { TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
 import { CLOSED_REASONS, closedReasonAllowed, silentClosedReason } from '../../supabase/functions/_shared/report-close-reasons.ts'
 
 const NOW = new Date('2026-12-01T12:00:00Z')
@@ -57,6 +60,39 @@ describe('waitingCause', () => {
     expect(waitingCause(h({ status: 'pending' }))).toBe('none')
     expect(waitingCause(h({ status: 'completed', pr_url: 'u', pr_state: 'open' }))).toBe('none')
     expect(waitingCause(h({ status: 'completed', pr_url: 'u', pr_state: 'merged', merged_at: daysAgo(2) }))).toBe('none')
+  })
+})
+
+// Lead agent on the owner's behalf, 2027-01-01: when Mushi has stopped trying, the next step is a person's.
+describe('stoppedTrying', () => {
+  const closed = (n: number, days: number, over: Partial<TruthAttempt> = {}): TruthAttempt => ({ id: `a${n}`, report_id: 'r1', status: 'completed', pr_url: 'u', pr_state: 'closed', created_at: daysAgo(days), ...over })
+  const stopped = (attempts: TruthAttempt[], over: { queued?: boolean; reopenedAt?: string } = {}) =>
+    stoppedTrying(reportHistoryOf(attempts, { status: 'classified', reopened_at: over.reopenedAt }), { now: NOW, ...over })
+
+  it('once its tries are used up, or three days after a closed one with no new try', () => {
+    expect(stopped([closed(1, 3), closed(2, 0.5)])).toBe(true)
+    expect(stopped([closed(1, 4)])).toBe(true)
+    expect(stopped([closed(1, 2)])).toBe(false)
+  })
+
+  it('the three days start when the pull request was closed, not when it was written', () => {
+    expect(stopped([closed(1, 9, { completed_at: daysAgo(9), auto_decide_checked_at: daysAgo(1) })])).toBe(false)
+    expect(stopped([closed(1, 9, { completed_at: daysAgo(9), auto_decide_checked_at: daysAgo(4) })])).toBe(true)
+  })
+
+  it('a bug that came back gets new tries: the old ones do not count', () => {
+    const before = [closed(1, 30), closed(2, 25)]
+    expect(stopped(before, { reopenedAt: daysAgo(1) })).toBe(false)
+    expect(stopped([...before, closed(3, 0.5)], { reopenedAt: daysAgo(1) })).toBe(false)
+    expect(stopped([...before, closed(3, 0.8), closed(4, 0.5)], { reopenedAt: daysAgo(1) })).toBe(true)
+  })
+
+  it('not while another try is coming or running, when a fix shipped, or before anybody tried', () => {
+    const two = [closed(1, 9), closed(2, 8)]
+    expect(stopped(two, { queued: true })).toBe(false)
+    expect(stopped([...two, closed(3, 7, { shipped_at: daysAgo(6) })])).toBe(false)
+    expect(stopped([...two, closed(3, 0, { status: 'running', pr_url: null, pr_state: null })])).toBe(false)
+    expect(stopped([])).toBe(false)
   })
 })
 

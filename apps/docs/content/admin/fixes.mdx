@@ -15,7 +15,7 @@ Fixes is one queue for every fix. You read it top to bottom:
 
 | Section | What is in it |
 | ------- | ------------- |
-| **Needs you** | A pull request to review, a fix that failed, a bug that needs your decision (a PR the review held is a decision), or a serious bug nobody has decided about |
+| **Needs you** | A pull request to review, a fix that failed, a bug that needs your decision (a PR the review held is a decision), a bug Mushi Mushi has stopped trying to fix, or a serious bug nobody has decided about |
 | **Working on it** | A coding agent is writing the fix |
 | **Merged or live in 30 days** | Bugs whose Mushi fix merged or went live in the last 30 days, counted once per bug. A row that says **Merged** may not have reached your users yet. Home's "Fixes merged" and Billing count merged fix PRs instead. The page "What went live" and the Timeline count bugs closed as fixed however they were fixed ("Live, last 30 days"). None of these says a fix works: only a bug that reads **Confirmed** on Bugs is proved to work ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
 
@@ -62,9 +62,11 @@ too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.
 
 The **Needs you** count is the same number Home and the sidebar badge show. Machine
-guesses wait on **Trouble nobody reported** (`/signals`), and a bug whose PR was closed without
-merging goes back to waiting for a fix; neither is in Needs you, unless the bug is
-serious. **Serious bug** means: critical or high, a person reported it in the last
+guesses wait on **Trouble nobody reported** (`/signals`) and are not in Needs you. A bug
+whose PR was closed without merging goes back to waiting for a fix. It joins Needs you, as
+**Fix closed**, when Mushi Mushi has stopped trying: its two automatic tries are used up, or
+three days passed since the close with no new one. A bug that waits in a worker's queue stays out.
+**Serious bug** means: critical or high, a person reported it in the last
 30 days, Mushi Mushi knows the likely cause, and nobody has started a fix or closed it.
 Several reports of the same bug are one row.
 

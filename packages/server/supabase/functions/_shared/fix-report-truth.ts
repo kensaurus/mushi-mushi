@@ -61,12 +61,19 @@ export interface TruthAttempt {
   live_at?: string | null
   /** The files it changed, where the read asks for them (the bug page): what its line says of a server fix. */
   files_changed?: unknown
+  /** When the run ended, not when its PR was closed. */
+  completed_at?: string | null
   /**
-   * The row's last write. A closed PR stamps it when it closes, and nothing
-   * revisits a closed attempt, so the bug page can tell a PR that closed a
-   * moment ago (bug-state.ts, P-SBC5).
+   * The row's last write: a PR that closes stamps it, so the bug page can tell one that closed a
+   * moment ago (bug-state.ts, P-SBC5). Not proof alone: a job rewrites closed attempts about once a
+   * day (seen 2027-01-01).
    */
   updated_at?: string | null
+  /**
+   * "Decide for me" last looked at the PR while it was open, or closed it: every 20 minutes until it
+   * closes and never after, so on a closed PR it is the time it closed. Null where the switch is off.
+   */
+  auto_decide_checked_at?: string | null
   /** A combined fix (ADR 0111): the lead attempt that owns the pull request; null on the lead. */
   combined_into?: string | null
   /** The shipped fix regressed (fix-verify-db.ts): it is history, not the report's fix. */

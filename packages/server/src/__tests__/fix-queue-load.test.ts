@@ -260,6 +260,47 @@ describe('loadFixQueue: a serious bug from a person', () => {
   })
 })
 
+// Fixes said "Nothing needs you" beside two bugs whose fixes were closed and that nothing would try again (2027-01-01).
+describe('loadFixQueue: a bug Mushi stopped trying on', () => {
+  const BUG = '70000000-0000-4000-8000-000000000001'
+  const at = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString()
+  const closed = (n: number, days: number, over: Row = {}) => ({
+    ...tables().fix_attempts[0]!, id: `71000000-0000-4000-8000-00000000000${n}`, report_id: BUG, status: 'completed', failure_category: null, error: null,
+    pr_url: `https://example.test/pr/${n}`, pr_number: n, pr_state: 'closed', created_at: at(days), started_at: at(days), updated_at: at(days), ...over,
+  })
+  const load = async (attempts: Row[], over: Row = {}, queue: Row[] = []) => {
+    const t = tables()
+    const bug = { ...t.reports[0]!, id: BUG, status: 'classified', severity: 'medium', source: 'api', reporter_kind: 'agent', stage1_category: 'bug', stage2_category: 'bug', stage2_confidence: 0.9, created_at: at(20), ...over }
+    const asked: string[] = []
+    const db = fakeDb({ ...t, reports: [bug], fix_attempts: attempts, work_queue: queue }) as { from: (table: string) => unknown }
+    const read = { from: (table: string) => (asked.push(table), db.from(table)) } as never
+    const q = await loadFixQueue(read, P, { now: NOW })
+    const badge = await loadFixQueue(read, P, { now: NOW, countsOnly: true })
+    // The badge and Home count what the list shows.
+    expect(badge.counts).toEqual(q.counts)
+    return { row: q.needs_you[0], asked }
+  }
+
+  it('is in Needs you once its two tries are closed, or three days after one, whoever reported it', async () => {
+    expect((await load([closed(1, 9), closed(2, 1)])).row).toMatchObject({ report_id: BUG, stopped_trying: true, bug_state: { state: 'diagnosed', close_offered: true } })
+    expect((await load([closed(1, 4)])).row?.report_id).toBe(BUG)
+  })
+
+  it('stays out while a retry may still come, waits in a worker queue, or its fix shipped in another pull request', async () => {
+    expect((await load([closed(1, 1)])).row).toBeUndefined()
+    expect((await load([closed(1, 9), closed(2, 8)], {}, [{ report_id: BUG }])).row).toBeUndefined()
+    expect((await load([closed(1, 9, { shipped_at: at(8), merged_via_pr_number: 90 }), closed(2, 7)])).row).toBeUndefined()
+  })
+
+  it('a bug nobody has tried stays on Bugs, and so does a machine guess; neither asks for the queue', async () => {
+    const untried = await load([])
+    expect(untried.row).toBeUndefined()
+    const guess = await load([closed(1, 9), closed(2, 8)], { lane: 'signal' })
+    expect(guess.row).toBeUndefined()
+    expect([...untried.asked, ...guess.asked]).not.toContain('work_queue')
+  })
+})
+
 describe('loadFixQueue: one row per combined pull request', () => {
   const LEAD = '40000000-0000-4000-8000-000000000001'
   const M1 = '40000000-0000-4000-8000-000000000002'

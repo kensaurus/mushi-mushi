@@ -8,7 +8,7 @@
  *
  *            serious  a critical or high bug from a person, with a diagnosis
  *            ready    a pull request to review
- *            stuck    a fix that failed, or a decision only you can make
+ *            stuck    a fix that failed, a bug Mushi Mushi stopped trying to fix, or a decision only you can make
  *
  *          One notice per bug and kind, and everything new at one moment is one notice. Ordinary news waits
  *          two hours after the last notice, a critical bug ten minutes. In the person's quiet hours nothing
@@ -17,7 +17,7 @@
  *
  * Pure (no env, no db): vitest imports it directly.
  */
-import type { FixQueueRow } from './fix-queue.ts'
+import { isSeriousUndecided, type FixQueueRow } from './fix-queue.ts'
 
 export const NOTICE_KINDS = ['serious', 'ready', 'stuck'] as const
 export type NoticeKind = (typeof NOTICE_KINDS)[number]
@@ -65,14 +65,16 @@ const FORGET_AFTER_DAYS = 2
 /** The memory's upper limit; the keys longest outside Needs you go first. What finds no room is not told: it could not be remembered. */
 export const MAX_TOLD = 500
 
-function kindOf(state: string): NoticeKind {
+function kindOf(row: FixQueueRow): NoticeKind {
+  const { state } = row.bug_state
+  if (row.stopped_trying && !isSeriousUndecided(row)) return 'stuck'
   if (state === 'diagnosed') return 'serious'
   return state === 'ready_to_review' ? 'ready' : 'stuck'
 }
 
 export function noticeItems(projectId: string, app: string | null, needsYou: readonly FixQueueRow[]): NoticeItem[] {
   return needsYou.map((r) => {
-    const kind = kindOf(r.bug_state.state)
+    const kind = kindOf(r)
     // Repeats of one bug share its group, so another report of it is no news.
     const bug = kind === 'serious' ? (r.group_id ?? r.report_id) : (r.attempt?.id ?? r.report_id)
     return {

@@ -62,6 +62,9 @@ describe('queueRowLabel', () => {
   it('a bug that is here only because it is serious says so', () => {
     expect(queueRowLabel({ state: 'diagnosed', label: 'Diagnosed', line: '' })).toBe('Serious bug')
   })
+  it('a bug whose fix was closed says that, not that it is serious', () => {
+    expect(queueRowLabel({ state: 'diagnosed', label: 'Diagnosed', line: '', close_offered: true })).toBe('Fix closed')
+  })
   it('keeps the server label for other rows', () => {
     expect(queueRowLabel(needs())).toBe('Needs you')
     expect(queueRowLabel({ state: 'drafting', label: 'Writing the fix', line: '' })).toBe('Writing the fix')
