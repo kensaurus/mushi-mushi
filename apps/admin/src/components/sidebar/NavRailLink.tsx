@@ -30,7 +30,8 @@ export function railDescriptionId(key: string): string {
   return `rail-desc-${slug || 'root'}`
 }
 
-/** Counts are capped so a runaway number can never widen the 44px tile. */
+/** Counts are capped so a runaway number can never widen the 44px tile.
+ *  @internal exported for the tests */
 export function railBadgeText(count: number): string {
   return count > 99 ? '99+' : String(count)
 }

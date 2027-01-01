@@ -19,7 +19,7 @@ import { ADD_FIRST_APP_LABEL, ADD_FIRST_APP_TO } from './noAppCopy'
  */
 export type SetupBlocker = SetupStepId | 'project'
 
-export interface NextStepModel {
+interface NextStepModel {
   /** Verb-led headline. */
   title: string
   /** One sentence on why it matters now. */

@@ -151,7 +151,8 @@ export function ScoreBadge({
 }
 
 /** A number: sidebar counts, tab counts, "+3". Capped at 99+.
- *  Neutral is plain digits (inventory); a status tone is a solid pill ("needs you"). */
+ *  Neutral is plain digits (inventory); a status tone is a solid pill ("needs you").
+ *  @internal the part the lint rule names (ADR 0077); no page shows one since the menu lost its numbers (ADR 0176) */
 export function CountBadge({
   count,
   tone = 'neutral',
