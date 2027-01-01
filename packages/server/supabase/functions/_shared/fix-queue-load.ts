@@ -193,9 +193,11 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
     }
     // Its fix was closed (close_offered) and nothing tries again. A machine guess stays on Signals.
     if (bug_state.state === 'diagnosed' && bug_state.close_offered && r.lane !== 'signal') {
-      const reopenedAt = (r.reopened_at as string | null) ?? null
-      const history = reportHistoryOf(loaded.attemptsByReport.get(rid) ?? [], { status: r.status as string, reopened_at: reopenedAt })
-      if (stoppedTrying(history, { now, reopenedAt })) stopped.push(row)
+      const history = reportHistoryOf(loaded.attemptsByReport.get(rid) ?? [], {
+        status: r.status as string,
+        reopened_at: (r.reopened_at as string | null) ?? null,
+      })
+      if (stoppedTrying(history, { now })) stopped.push(row)
     }
     const pid = String(r.project_id ?? '')
     const list = rowsByProject.get(pid)

@@ -140,11 +140,11 @@ const RETRY_WAIT_MS = 3 * 86_400_000
  * its newest fix was closed, and its automatic tries are used up or no new one started in RETRY_WAIT_MS.
  * Not while it waits in a worker's queue, and not when it came back after that try: nobody has tried it since.
  */
-export function stoppedTrying(h: ReportHistory | null | undefined, opts: { now: Date; reopenedAt?: string | null; queued?: boolean }): boolean {
+export function stoppedTrying(h: ReportHistory | null | undefined, opts: { now: Date; queued?: boolean }): boolean {
   const cause = waitingCause(h)
   if (!h || opts.queued || (cause !== 'parked' && cause !== 'pr_closed')) return false
+  if (h.tries === 0) return false
   const closedAt = Math.max(Date.parse(lastProgressAt(h)), Date.parse(h.closed_at ?? '') || 0)
-  if (opts.reopenedAt && Date.parse(opts.reopenedAt) > closedAt) return false
   return fixBudgetSpent(h.tries ?? 0) || opts.now.getTime() - closedAt >= RETRY_WAIT_MS
 }
 

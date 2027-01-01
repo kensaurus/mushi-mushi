@@ -67,7 +67,7 @@ describe('waitingCause', () => {
 describe('stoppedTrying', () => {
   const closed = (n: number, days: number, over: Partial<TruthAttempt> = {}): TruthAttempt => ({ id: `a${n}`, report_id: 'r1', status: 'completed', pr_url: 'u', pr_state: 'closed', created_at: daysAgo(days), ...over })
   const stopped = (attempts: TruthAttempt[], over: { queued?: boolean; reopenedAt?: string } = {}) =>
-    stoppedTrying(reportHistoryOf(attempts, { status: 'classified', reopened_at: over.reopenedAt }), { now: NOW, ...over })
+    stoppedTrying(reportHistoryOf(attempts, { status: 'classified', reopened_at: over.reopenedAt }), { now: NOW, queued: over.queued })
 
   it('once its tries are used up, or three days after a closed one with no new try', () => {
     expect(stopped([closed(1, 3), closed(2, 0.5)])).toBe(true)
