@@ -4,7 +4,8 @@
  *          a fix attempt in the shared 30-day fix window (loadRecentFixTruths),
  *          the still-open bugs whose unmerged attempt is older (an undecided
  *          fix never ages out; lead 2026-12-05), the bugs whose diagnosis
- *          stopped, and the open critical and high bugs from people
+ *          stopped, the bugs Mushi Mushi stopped trying to fix (stoppedTrying),
+ *          and the open critical and high bugs from people
  *          (isSeriousUndecided), each with its one status
  *          from deriveBugState. GET /v1/admin/fixes/queue, the dashboard and
  *          the sidebar badge all call this, so "needs you" is one query.
@@ -17,6 +18,7 @@ import { fixTruthWindowStart, loadRecentFixTruths, reportTitle } from './fix-rep
 import { buildFixQueue, SERIOUS_SEVERITIES, answeredWithoutPr, withSentryQuiet, type FixQueue, type FixQueueAttempt, type FixQueueRow, type SentryLinkState } from './fix-queue.ts'
 import { reportedByPerson } from './reporter-kind.ts'
 import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
+import { reportHistoryOf, stoppedTrying } from './stuck-causes.ts'
 
 const ID_CHUNK = 100
 /** A bug in one of these is decided (bug-state.ts: Dismissed, or marked fixed/resolved/verified). */
@@ -145,6 +147,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
   ])
 
   const rowsByProject = new Map<string, FixQueueRow[]>()
+  const stopped: FixQueueRow[] = []
   // The Fix offer reads the kinds (ADR 0134); the counts read only state names, which never depend on
   // them (bug-state.ts offeredWithoutCounts), so the sidebar badge spends no extra read.
   const strata = opts.countsOnly ? null : await loadFixOutcomeStrata(db)
@@ -188,16 +191,32 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
         filed_via: typeof r.filed_via === 'string' ? r.filed_via : null,
       }),
     }
+    // Its fix was closed (close_offered) and nothing tries again. A machine guess stays on Signals.
+    if (bug_state.state === 'diagnosed' && bug_state.close_offered && r.lane !== 'signal') {
+      const history = reportHistoryOf(loaded.attemptsByReport.get(rid) ?? [], {
+        status: r.status as string,
+        reopened_at: (r.reopened_at as string | null) ?? null,
+      })
+      if (stoppedTrying(history, { now })) stopped.push(row)
+    }
     const pid = String(r.project_id ?? '')
     const list = rowsByProject.get(pid)
     if (list) list.push(row)
     else rowsByProject.set(pid, [row])
   }
+  await markStopped(db, stopped)
   if (!opts.countsOnly) await markSentryQuiet(db, [...rowsByProject.values()].flat())
   for (const pid of projectIds) {
     out.set(pid, buildFixQueue(rowsByProject.get(pid) ?? [], { doneSince: since, limit: opts.limit }))
   }
   return out
+}
+
+/** A bug in a worker's queue gets another try; the rest wait for a person. Asked only for the few bugs that stopped. */
+async function markStopped(db: SupabaseClient, rows: readonly FixQueueRow[]): Promise<void> {
+  const reads = await Promise.all(chunk(rows.map((r) => r.report_id), ID_CHUNK).map((part) => db.from('work_queue').select('report_id').in('report_id', part)))
+  const queued = new Set(reads.flatMap(({ data }) => (data ?? []) as Array<{ report_id: string }>).map((q) => q.report_id))
+  for (const r of rows) if (!queued.has(r.report_id)) r.stopped_trying = true
 }
 
 /**

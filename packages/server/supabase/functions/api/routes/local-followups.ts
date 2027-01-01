@@ -27,6 +27,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { followupNotice, followupReport } from '../../_shared/followup-report.ts';
 import { sanitizeForLLM } from '../../_shared/sanitize.ts';
 import { readFixCiInfra } from '../../_shared/ci-infra.ts';
@@ -234,7 +235,7 @@ async function listInputsInOneCall(
     p_limit: LIST_ATTEMPTS_MAX,
   });
   if (error || !data || typeof data !== 'object' || !Array.isArray((data as { attempts?: unknown }).attempts)) {
-    if (error) llog.warn('local_followup_inputs failed; reading table by table', { projectId, code: error.code, err: error.message });
+    if (error) llog.warn('local_followup_inputs failed; reading table by table', { projectId, code: error.code, err: errorForLog(error) });
     return null;
   }
   const d = data as { attempts: AttemptRow[]; reviews?: ReviewRow[]; events?: EventRow[]; cloud_rounds?: CloudRoundRow[] };
@@ -285,7 +286,7 @@ async function ciStates(db: ReturnType<typeof getServiceClient>, projectId: stri
     const jobs = await ciJobsForHeads(db, [projectId], heads);
     return new Map(heads.map((h) => [h, ciHeadState(jobs.get(h) ?? [])]));
   } catch (err) {
-    llog.warn('ci jobs read failed', { projectId, err: err instanceof Error ? err.message : String(err) });
+    llog.warn('ci jobs read failed', { projectId, err: errorForLog(err) });
     return null;
   }
 }
@@ -470,7 +471,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
           };
         }
       } catch (err) {
-        llog.warn('PR read failed', { fixId: attempt.id, err: err instanceof Error ? err.message : String(err) });
+        llog.warn('PR read failed', { fixId: attempt.id, err: errorForLog(err) });
       }
     }
 
@@ -504,7 +505,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
           fix_attempt_id: attempt.id, project_id: attempt.project_id, kind: 'followup', status: 'skipped', label: 'Local follow-up skipped',
           detail: gate.message, at: new Date().toISOString(), dedupe_key: localFollowupSkipDedupe(attempt.id, review.row.head_sha), payload: { local: true, headSha: review.row.head_sha, personDecides: true },
         });
-        if (skipErr && skipErr.code !== '23505') llog.warn('local-followup skip not recorded', { fixId: attempt.id, err: skipErr.message });
+        if (skipErr && skipErr.code !== '23505') llog.warn('local-followup skip not recorded', { fixId: attempt.id, err: errorForLog(skipErr) });
       }
       return c.json({ ok: false, error: { code: gate.code, message: gate.message } }, gate.status);
     }
@@ -543,7 +544,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
         dedupe_key: localFollowupSkipDedupe(attempt.id, gate.headSha),
         payload: { local: true, headSha: gate.headSha, dropped: droppedCount },
       });
-      if (skipErr && skipErr.code !== '23505') llog.warn('local-followup skip not recorded', { fixId: attempt.id, err: skipErr.message });
+      if (skipErr && skipErr.code !== '23505') llog.warn('local-followup skip not recorded', { fixId: attempt.id, err: errorForLog(skipErr) });
       return c.json(
         {
           ok: false,
@@ -669,7 +670,7 @@ async function claimCiRepair(
         const raw = await fetchJobLogTail(ciGithub(token, 1), job.repo, job.jobId);
         if (raw) excerpt = extractCiLogExcerpt(raw).text || null;
       } catch (err) {
-        llog.warn('CI job log read failed (sent without it)', { fixId: attempt.id, jobId: job.jobId, err: err instanceof Error ? err.message : String(err) });
+        llog.warn('CI job log read failed (sent without it)', { fixId: attempt.id, jobId: job.jobId, err: errorForLog(err) });
       }
     }
     checks.push({ name: job.name, workflow: job.workflow, failedSteps: job.failedSteps, excerpt });

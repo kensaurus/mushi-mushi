@@ -43,7 +43,7 @@ export function SignalsPage() {
   usePublishPageContext({
     route: '/signals',
     title: allApps ? 'Trouble nobody reported · All apps' : projectName ? `Trouble nobody reported · ${projectName}` : 'Trouble nobody reported',
-    summary: stats.loading || (listed == null && !stats.data) ? undefined : (openSignals ?? 0) > 0 ? `${openSignals} on the list now` : 'Nothing on the list now',
+    summary: stats.loading || (listed == null && !stats.data) ? undefined : (openSignals ?? 0) > 0 ? `${openSignals} on the list` : 'nothing on the list',
   })
   return (
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-signals">

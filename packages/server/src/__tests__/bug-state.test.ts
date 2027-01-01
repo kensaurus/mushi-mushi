@@ -258,6 +258,10 @@ describe('every state', () => {
     expect(soon.line).toMatch(/^PR #1363 closed without merging a moment ago\. Mushi Mushi is checking whether another PR, such as a batch, shipped this change/)
     expect(soon.line).not.toMatch(/Copy the fix prompt/)
     expect(soon.close_offered).toBeFalsy()
+    // A job rewrites closed fixes about once a day: that is no new close (2027-01-01).
+    const old = { ...closed, auto_decide_checked_at: '2026-11-25T10:00:00Z' }
+    expect(at(closedAt + 5 * 60_000, old)).toMatchObject({ state: 'diagnosed', close_offered: true })
+    expect(at(closedAt + 5 * 60_000, { ...closed, auto_decide_checked_at: '2026-12-04T10:40:00Z' }).label).toBe('Checking')
     // After the window, nothing linked it: the plain closed-PR answer.
     expect(at(closedAt + SHIP_CHECK_WINDOW_MS)).toMatchObject({ state: 'diagnosed', action: { label: 'Copy the fix prompt' }, close_offered: true })
     // Already linked to the PR that shipped it: never "checking".

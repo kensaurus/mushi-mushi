@@ -5,6 +5,7 @@ import { AI_PRIVACY_NO_PROVIDER, isPrivacyNoProviderError, LlmPrivacyUnavailable
 import { createTrace } from './observability.ts'
 import { EMBEDDING_KIND, tracesCallKind } from './langfuse-host.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { isForeignKeyViolation, rowIsGone } from './error-codes.ts'
 import { markKeyStatus, markKeyUsed, projectOpenRouterPrivacy, resolveLlmKey } from './byok.ts'
 import { extractLlmUsage, recordLlmUsage } from './llm-usage.ts'
@@ -131,7 +132,7 @@ async function resolveOpenAiUncached(projectId?: string): Promise<ResolvedOpenAi
       }
     } catch (err) {
       if (err instanceof LlmPrivacyUnavailableError) throw err
-      embLog.warn('BYOK OpenAI resolve failed; falling back to env', { projectId, err: String(err).slice(0, 120) })
+      embLog.warn('BYOK OpenAI resolve failed; falling back to env', { projectId, err: errorForLog(err) })
     }
     // Zero data retention: Mushi's own key can't promise it (ADR 0096).
     if ((await projectOpenRouterPrivacy(db, projectId)) === 'zero_retention') {
@@ -179,7 +180,7 @@ async function failOverRejectedKey(
       .from('project_settings')
       .update({ byok_openai_test_status: 'error_auth' })
       .eq('project_id', projectId)
-    if (error) embLog.warn('Failed to retire legacy BYOK OpenAI key', { projectId, error: error.message })
+    if (error) embLog.warn('Failed to retire legacy BYOK OpenAI key', { projectId, error: errorForLog(error) })
   }
   resolvedByProject.delete(projectId)
   const fallback = await resolveOpenAi(projectId)
@@ -305,7 +306,7 @@ function recordEmbeddingCall(
       void markKeyUsed(getServiceClient(), opts.projectId, 'openai', state.resolved.keyId).catch(() => {})
     }
   } catch (err) {
-    embLog.warn('Embedding usage row not written', { err: String(err).slice(0, 120) })
+    embLog.warn('Embedding usage row not written', { err: errorForLog(err) })
   }
 }
 
@@ -759,13 +760,13 @@ export async function generateAndStoreEmbedding(
       if (isForeignKeyViolation(error, 'report_embeddings_report_id_fkey') && (await rowIsGone(db, 'reports', reportId))) {
         embLog.warn('Embedding not stored: the report was deleted', { reportId })
       } else {
-        embLog.error('Failed to store embedding', { reportId, error: error.message })
+        embLog.error('Failed to store embedding', { reportId, error: errorForLog(error) })
       }
     }
   } catch (err) {
     if (!state.body) recordEmbeddingCall(usageOpts, embeddingModel, state, startedAt, err)
     span?.end({ model: embeddingModel, error: String(err) })
-    embLog.error('Embedding generation error', { reportId, err: String(err) })
+    embLog.error('Embedding generation error', { reportId, err: errorForLog(err) })
   }
   await trace?.end()
 }
@@ -806,7 +807,7 @@ export async function findSimilarReports(
   })
 
   if (error) {
-    embLog.error('Similarity search failed', { reportId, error: error.message })
+    embLog.error('Similarity search failed', { reportId, error: errorForLog(error) })
     return []
   }
 

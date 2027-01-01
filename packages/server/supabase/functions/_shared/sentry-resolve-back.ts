@@ -22,6 +22,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import {
   archiveSentryIssue,
   commentOnSentryIssue,
@@ -89,7 +90,7 @@ export async function ownSentryLinks<T extends SentryLinkRow>(
   try {
     allowed = await loadAllowedSentrySlugs(db, projectId);
   } catch (err) {
-    log.error('Sentry write-back refused: the project Sentry settings could not be read', { projectId, err: String(err).slice(0, 200) });
+    log.error('Sentry write-back refused: the project Sentry settings could not be read', { projectId, err: errorForLog(err) });
     return [];
   }
   const lookupSlug = creds
@@ -223,7 +224,7 @@ export async function sentryShortIdsForReport(
   } catch (err) {
     log.warn('Sentry short-id lookup failed; opening PR without Fixes trailer', {
       reportId,
-      err: String(err).slice(0, 200),
+      err: errorForLog(err),
     });
     return [];
   }
@@ -290,7 +291,7 @@ async function closeSettledLink(
 ): Promise<boolean> {
   const { error } = await db.from('report_external_issues').update(stamp).eq('id', link.id);
   if (!error) return true;
-  (quiet ? log.warn : log.error)('Sentry has settled the issue but the link could not be saved', { linkId: link.id, issueId: link.external_id, err: error.message });
+  (quiet ? log.warn : log.error)('Sentry has settled the issue but the link could not be saved', { linkId: link.id, issueId: link.external_id, err: errorForLog(error) });
   failed.push({ issueId: link.external_id, error: `link not saved: ${error.message}`.slice(0, 300) });
   return false;
 }
@@ -323,7 +324,7 @@ async function recordFixEvent(
   if (error && error.code !== '23505') {
     log.error('fix_events insert failed for Sentry resolve-back', {
       fixAttemptId: row.fixAttemptId,
-      err: error.message,
+      err: errorForLog(error),
     });
   }
 }
@@ -389,7 +390,7 @@ export async function resolveLinkedSentryIssues(
         .update({ resolved_at: new Date().toISOString(), archived_at: null })
         .eq('id', link.id);
       if (stampErr) {
-        log.error('Sentry issue resolved but resolved_at stamp failed', { linkId: link.id, err: stampErr.message });
+        log.error('Sentry issue resolved but resolved_at stamp failed', { linkId: link.id, err: errorForLog(stampErr) });
       }
       try {
         await commentOnSentryIssue(
@@ -400,7 +401,7 @@ export async function resolveLinkedSentryIssues(
           deps.fetchImpl,
         );
       } catch (err) {
-        log.warn('Sentry comment failed (issue is resolved)', { issueId: link.external_id, err: String(err).slice(0, 200) });
+        log.warn('Sentry comment failed (issue is resolved)', { issueId: link.external_id, err: errorForLog(err) });
       }
       await recordFixEvent(db, {
         fixAttemptId,
@@ -491,7 +492,7 @@ export async function reopenSentryLinks(
       await unresolveSentryIssue(creds.token, creds.orgSlug, id, opts.fetchImpl);
     } catch (err) {
       if (isGoneInSentry(err)) continue;
-      log.warn('Reopening the Sentry issue failed', { reportId, issueId: id, err: String(err).slice(0, 200) });
+      log.warn('Reopening the Sentry issue failed', { reportId, issueId: id, err: errorForLog(err) });
     }
   }
 }
@@ -567,7 +568,7 @@ export async function archiveLinkedSentryIssues(
         .from('report_external_issues')
         .update({ archived_at: new Date().toISOString() })
         .eq('id', link.id);
-      if (stampErr) log.error('Sentry issue archived but archived_at stamp failed', { linkId: link.id, err: stampErr.message });
+      if (stampErr) log.error('Sentry issue archived but archived_at stamp failed', { linkId: link.id, err: errorForLog(stampErr) });
     } catch (err) {
       if (isGoneInSentry(err)) {
         if (!(await closeSettledLink(db, link, { archived_at: new Date().toISOString() }, result.failed, deps.quiet))) continue;
@@ -604,7 +605,7 @@ export async function archiveLinkedSentryIssues(
         deps.fetchImpl,
       );
     } catch (err) {
-      log.warn('Sentry comment failed (issue is archived)', { issueId: link.external_id, err: String(err).slice(0, 200) });
+      log.warn('Sentry comment failed (issue is archived)', { issueId: link.external_id, err: errorForLog(err) });
     }
   }
   return result;

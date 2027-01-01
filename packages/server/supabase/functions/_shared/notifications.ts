@@ -2,6 +2,7 @@ import { AI_PART } from './ai-text-mark.ts'
 import { emailProviderConfigured, sendTransactionalEmail } from './email.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { isForeignKeyViolation, rowIsGone } from './error-codes.ts'
 import { reporterIsAddressable } from './reporter-token.ts'
 import { getVapidConfig, sendWebPushToSubscription } from './web-push.ts'
@@ -232,7 +233,7 @@ export async function loadReporterPrefs(
     .maybeSingle()
   // A read error falls back to in-app only: email / push are opt-in, so the
   // safe default is to not send them.
-  if (error) notifLog.error('reporter_prefs_read_failed', { projectId, error: error.message })
+  if (error) notifLog.error('reporter_prefs_read_failed', { projectId, error: errorForLog(error) })
   const row = (error ? null : data) as Record<string, unknown> | null
 
   const channels = {
@@ -276,7 +277,7 @@ export async function loadProjectReporterSettings(db: SupabaseClient, projectId:
   ])
   const appName = typeof (project as { name?: unknown } | null)?.name === 'string' ? (project as { name: string }).name : null
   if (error) {
-    notifLog.error('reporter_settings_read_failed', { projectId, error: error.message })
+    notifLog.error('reporter_settings_read_failed', { projectId, error: errorForLog(error) })
     return { mode: 'review', emailEnabled: false, pushEnabled: false, templates: {}, appName, readFailed: true }
   }
   const row = data as Record<string, unknown> | null
@@ -348,7 +349,7 @@ async function claimDeliverySlot(
     if (parent && (await rowIsGone(db, parent.table, parent.id))) {
       notifLog.warn('delivery skipped: the project or report was deleted', { type, channel, gone: parent.table })
     } else {
-      notifLog.error('delivery_claim_failed', { type, channel, error: error?.message ?? 'no row returned' })
+      notifLog.error('delivery_claim_failed', { type, channel, error: error ? errorForLog(error) : 'no row returned' })
     }
     return { state: 'error' }
   }
@@ -363,7 +364,7 @@ async function claimDeliverySlot(
   const { data: existing, error: selErr } = await lookup.maybeSingle()
 
   if (selErr || !existing) {
-    notifLog.error('delivery_conflict_lookup_failed', { type, channel, error: selErr?.message ?? 'row vanished' })
+    notifLog.error('delivery_conflict_lookup_failed', { type, channel, error: selErr ? errorForLog(selErr) : 'row vanished' })
     return { state: 'error' }
   }
 
@@ -386,7 +387,7 @@ async function claimDeliverySlot(
     .eq('id', existing.id)
 
   if (updErr) {
-    notifLog.error('delivery_retry_arm_failed', { type, channel, error: updErr.message })
+    notifLog.error('delivery_retry_arm_failed', { type, channel, error: errorForLog(updErr) })
     return { state: 'error' }
   }
   return { state: 'claimed', id: existing.id as string }
@@ -408,9 +409,9 @@ async function markDelivery(
         sent_at: status === 'sent' ? new Date().toISOString() : null,
       })
       .eq('id', deliveryId)
-    if (error) notifLog.error('delivery_stamp_failed', { deliveryId, status, error: error.message })
+    if (error) notifLog.error('delivery_stamp_failed', { deliveryId, status, error: errorForLog(error) })
   } catch (err) {
-    notifLog.error('delivery_stamp_failed', { deliveryId, status, error: String(err) })
+    notifLog.error('delivery_stamp_failed', { deliveryId, status, error: errorForLog(err) })
   }
 }
 
@@ -460,7 +461,7 @@ async function inAppRowExists(
   q = dedupeKey === null ? q.is('dedupe_key', null) : q.eq('dedupe_key', dedupeKey)
   const { data, error } = await q.limit(1)
   if (error) {
-    notifLog.error('in_app_row_lookup_failed', { type, error: error.message })
+    notifLog.error('in_app_row_lookup_failed', { type, error: errorForLog(error) })
     return false
   }
   return (data ?? []).length > 0
@@ -506,7 +507,7 @@ async function ensureUnsubscribeToken(
     .eq('reporter_token_hash', reporterTokenHash)
     .is('unsubscribe_token', null)
   if (error) {
-    notifLog.error('unsubscribe_token_store_failed', { projectId, error: error.message })
+    notifLog.error('unsubscribe_token_store_failed', { projectId, error: errorForLog(error) })
     return null
   }
   prefs.unsubscribeToken = token
@@ -864,7 +865,7 @@ export async function createNotification(
       return result
     }
     if (error) {
-      notifLog.error('held_insert_failed', { type, error: error.message })
+      notifLog.error('held_insert_failed', { type, error: errorForLog(error) })
       result.failed.push('in_app')
       return result
     }
@@ -946,7 +947,7 @@ export async function notifyFollowers(
     .eq('report_id', reportId)
     .eq('project_id', projectId)
   if (error) {
-    notifLog.error('followers_load_failed', { reportId, type, error: error.message })
+    notifLog.error('followers_load_failed', { reportId, type, error: errorForLog(error) })
     return []
   }
   const results: NotificationResult[] = []
@@ -974,7 +975,7 @@ export async function withdrawClosedNotices(db: SupabaseClient, reportId: string
     db.from('reporter_notifications').update({ status: 'discarded' }).eq('report_id', reportId).eq('status', 'held').in('notification_type', CLOSED_NOTICES),
     db.from('notification_deliveries').update({ status: 'skipped', error_message: 'reopened' }).eq('report_id', reportId).eq('status', 'deferred').in('notification_type', CLOSED_NOTICES),
   ])
-  if (held.error ?? email.error) notifLog.error('withdraw_failed', { reportId, error: (held.error ?? email.error)!.message })
+  if (held.error ?? email.error) notifLog.error('withdraw_failed', { reportId, error: errorForLog(held.error ?? email.error) })
 }
 
 /** A held message about a close or a reopening that no longer holds (any way the report was reopened). */

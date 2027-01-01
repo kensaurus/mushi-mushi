@@ -6,6 +6,7 @@ import { toSseEvent, sanitizeSseString, sseHeartbeat } from '../../_shared/sse.t
 import { AguiEmitter } from '../../_shared/agui.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { reportError } from '../../_shared/sentry.ts';
 import { apiKeyAuth, jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import {
@@ -439,7 +440,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       db.from('project_settings').select('project_id, crawler_base_url').in('project_id', projectIds),
     ]);
     // Without the app's own address a page keeps its whole path, so this read never fails the page.
-    if (settings.error) log.warn('groups_app_address_failed', { error: settings.error.message });
+    if (settings.error) log.warn('groups_app_address_failed', { error: errorForLog(settings.error) });
     const addresses = new Map(((settings.data ?? []) as Array<{ project_id: string; crawler_base_url: string | null }>).map((s) => [s.project_id, s.crawler_base_url]));
     const view = groupsView(groups.rows, reports.rows, addresses);
     return c.json({
@@ -492,7 +493,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
 
     const result = await mergeReportGroups(db, groupId, targetGroupId, sourceGroup.project_id as string);
     if (!result.ok) {
-      log.error('report group merge failed', { groupId, targetGroupId, step: result.step, error: result.message });
+      log.error('report group merge failed', { groupId, targetGroupId, step: result.step, error: errorForLog(result.message) });
       return c.json(
         { ok: false, error: { code: 'MERGE_FAILED', message: 'The merge stopped part way. No group was deleted; retry the merge.' } },
         500,
@@ -2111,10 +2112,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
               commitSha: updates.commit_sha ?? fix.commit_sha,
             },
           }).catch((e) =>
-            log.warn('Plugin dispatch failed', { event: 'fix.applied', err: String(e) }),
+            log.warn('Plugin dispatch failed', { event: 'fix.applied', err: errorForLog(e) }),
           );
         } catch (e) {
-          log.warn('Plugin dispatch failed (sync)', { event: 'fix.applied', err: String(e) });
+          log.warn('Plugin dispatch failed (sync)', { event: 'fix.applied', err: errorForLog(e) });
         }
       }
     } else if (updates.status === 'failed') {
@@ -2130,10 +2131,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
             report: { id: fix.report_id },
             fix: { id: fixId, agent: fix.agent, error: updates.error ?? fix.error },
           }).catch((e) =>
-            log.warn('Plugin dispatch failed', { event: 'fix.failed', err: String(e) }),
+            log.warn('Plugin dispatch failed', { event: 'fix.failed', err: errorForLog(e) }),
           );
         } catch (e) {
-          log.warn('Plugin dispatch failed (sync)', { event: 'fix.failed', err: String(e) });
+          log.warn('Plugin dispatch failed (sync)', { event: 'fix.failed', err: errorForLog(e) });
         }
         // `mushi work` and MCP runs (agent `mcp`) reach the same verdict
         // handling as cloud agents (ADR 0076): resolve on already_fixed,
@@ -2167,10 +2168,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
               prUrl: updates.pr_url ?? fix.pr_url,
             },
           }).catch((e) =>
-            log.warn('Plugin dispatch failed', { event: 'fix.proposed', err: String(e) }),
+            log.warn('Plugin dispatch failed', { event: 'fix.proposed', err: errorForLog(e) }),
           );
         } catch (e) {
-          log.warn('Plugin dispatch failed (sync)', { event: 'fix.proposed', err: String(e) });
+          log.warn('Plugin dispatch failed (sync)', { event: 'fix.proposed', err: errorForLog(e) });
         }
       }
     }

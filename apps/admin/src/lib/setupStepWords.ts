@@ -62,7 +62,7 @@ const WORDS: Record<string, Partial<Pick<SetupStep, 'label' | 'description' | 'c
   },
   byok_anthropic: {
     label: 'Use your own AI key (optional)',
-    description: 'Mushi Mushi pays for the AI on the free plan. Add your own Anthropic or OpenAI key to go past its limits; you pay the AI company directly.',
+    description: 'Mushi Mushi pays for the AI within your plan. Add your own Anthropic or OpenAI key to go past its limits; you pay the AI company directly.',
     cta_label: 'Add a key',
   },
   first_fix_dispatched: {

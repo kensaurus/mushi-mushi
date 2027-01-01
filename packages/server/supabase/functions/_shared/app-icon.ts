@@ -24,6 +24,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { parseItunesLookup, parsePlayListing, type ProbeFetcher } from './radar/public-probes.ts'
 import { STORE_NAME_ACTOR, updateProjectNaming } from './project-naming.ts'
 import { followedStoreName, mergeStoreNames, readStoreNames, type StoreNames } from './store-name.ts'
@@ -112,7 +113,7 @@ export async function resolveStoreListings(ids: StoreIds, fetcher: ProbeFetcher)
         }
       } catch (err) {
         complete = false
-        log.warn('App Store lookup failed', { appleId: id, storefront, err: String(err).slice(0, 160) })
+        log.warn('App Store lookup failed', { appleId: id, storefront, err: errorForLog(err) })
       }
     }
   }
@@ -129,7 +130,7 @@ export async function resolveStoreListings(ids: StoreIds, fetcher: ProbeFetcher)
       }
     } catch (err) {
       complete = false
-      log.warn('Google Play listing read failed', { package: pkg, err: String(err).slice(0, 160) })
+      log.warn('Google Play listing read failed', { package: pkg, err: errorForLog(err) })
     }
   }
   const icon = appStoreIcon ?? playIcon
@@ -173,11 +174,11 @@ export async function refreshAppIcons(db: SupabaseClient, projectIds: readonly s
     db.from('projects').select('id, name, store_names, name_follows_store').in('id', projectIds as string[]),
   ])
   if (snapshots.error) {
-    log.warn('connector snapshots unreadable; icons not refreshed', { err: snapshots.error.message })
+    log.warn('connector snapshots unreadable; icons not refreshed', { err: errorForLog(snapshots.error) })
     return saved
   }
   // Without the stored titles a change cannot be told from a first sighting: icons only.
-  if (projects.error) log.warn('project names unreadable; store names not refreshed', { err: projects.error.message })
+  if (projects.error) log.warn('project names unreadable; store names not refreshed', { err: errorForLog(projects.error) })
   const byProject = new Map<string, Array<{ kind: string; snapshot: unknown }>>()
   for (const row of (snapshots.data ?? []) as Array<{ project_id: string; kind: string; snapshot: unknown }>) {
     const list = byProject.get(row.project_id) ?? []
@@ -215,7 +216,7 @@ export async function refreshAppIcons(db: SupabaseClient, projectIds: readonly s
         })
         if (error) {
           renamed = false
-          log.warn('store name not followed', { projectId, err: error.message })
+          log.warn('store name not followed', { projectId, err: errorForLog(error) })
         } else {
           log.info('project renamed to follow its store', { projectId, store: follow.source })
         }
@@ -225,7 +226,7 @@ export async function refreshAppIcons(db: SupabaseClient, projectIds: readonly s
     }
     if (Object.keys(patch).length === 0) continue
     const { error: upErr } = await db.from('projects').update(patch).eq('id', projectId)
-    if (upErr) log.warn('icon not saved', { projectId, err: upErr.message })
+    if (upErr) log.warn('icon not saved', { projectId, err: errorForLog(upErr) })
     else if ('icon_url' in patch) saved.set(projectId, patch.icon_url as string | null)
   }
   return saved

@@ -178,7 +178,7 @@ export function SecurityPage() {
   // One Scan now runs every check that can run, and says what it skipped and why.
   const scanSteps = scanPlan(data ?? null, ai.data ?? null)
   // One status for the page: the Supabase check and, when it is set up, the AI and agents scan.
-  const aiStatus = ai.data?.available ? aiStatusLine(ai.data) : null
+  const aiStatus = ai.data?.available ? aiStatusLine(ai.data, { withProbes: false }) : null
   const scan = async () => {
     if (!path || !aiPath) return
     setBusy('scan')

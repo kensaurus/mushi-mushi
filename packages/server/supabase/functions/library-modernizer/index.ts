@@ -38,6 +38,7 @@ import { moveUpgrade, readKnownUpgrades, upgradeStep } from '../_shared/moderniz
 import { z } from 'npm:zod@3'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { stampCheckFindingBreakdown } from '../_shared/experience-writeback.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { LlmFailoverError, withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
@@ -164,7 +165,7 @@ function parseManifest(kind: ManifestKind, contents: string): ParsedDep[] {
       return deps
     }
   } catch (err) {
-    log.warn('parseManifest failed', { kind, error: String(err).slice(0, 120) })
+    log.warn('parseManifest failed', { kind, error: errorForLog(err) })
   }
   return []
 }
@@ -298,7 +299,7 @@ async function processRepo(
     if (step.do === 'propose') unseen.push(c)
     if (step.do !== 'move') continue
     const failed = await moveUpgrade(db, step.finding, c)
-    if (failed) log.warn('known upgrade not moved to its new version', { dep: c.name, error: failed })
+    if (failed) log.warn('known upgrade not moved to its new version', { dep: c.name, error: errorForLog(failed) })
   }
   const candidates = unseen.slice(0, 10)
   if (candidates.length === 0) return { scanned: allDeps.length, created: 0, skipped: null }
@@ -378,7 +379,7 @@ async function processRepo(
     if (err instanceof LlmFailoverError && err.code === 'NO_KEYS_CONFIGURED') {
       return { scanned: deps.length, created: 0, skipped: 'no_llm_key' }
     }
-    log.warn('LLM call failed for modernizer', { repo: row.repo_url, error: String(err).slice(0, 200) })
+    log.warn('LLM call failed for modernizer', { repo: row.repo_url, error: errorForLog(err) })
     return { scanned: deps.length, created: 0, skipped: 'llm_failed' }
   }
 
@@ -402,7 +403,7 @@ async function processRepo(
       .maybeSingle()
 
     if (insErr) {
-      log.warn('finding insert failed', { dep: f.name, error: insErr.message })
+      log.warn('finding insert failed', { dep: f.name, error: errorForLog(insErr) })
       continue
     }
     if (!insData) continue
@@ -431,7 +432,7 @@ async function processRepo(
 
       // Never silent: a refused insert (e.g. the source CHECK) would otherwise
       // look like "no report needed".
-      if (reportErr) log.warn('modernization report insert failed', { dep: f.name, error: reportErr.message })
+      if (reportErr) log.warn('modernization report insert failed', { dep: f.name, error: errorForLog(reportErr) })
 
       if (report) {
         // ADR 0131 (ebt_v1): a library update names no broken flow: `none` by fixed rule. Best effort.
@@ -529,7 +530,7 @@ app.post('/library-modernizer', async (c) => {
   // Findings whose report was fixed are done (idempotent; also runs on the
   // console's read). A failure is logged, never fatal.
   const reconciled = await reconcileFixedFindings(db, [...new Set(repos.map((r) => r.project_id))])
-  if (reconciled.error) log.warn('modernization reconcile failed (non-fatal)', { error: reconciled.error })
+  if (reconciled.error) log.warn('modernization reconcile failed (non-fatal)', { error: errorForLog(reconciled.error) })
 
   const sweep = await runSweep(
     reposThisWeek(repos.map((r) => r.id), Date.now()),

@@ -901,13 +901,16 @@ function failedState(
     }
   }
   // A closed PR is a decision someone already made (closed by hand, or by
-  // the PR clean-up), not one waiting on them: the bug is back to Diagnosed,
-  // waiting for a fix. It counted as "Needs you" until 2026-12-01 (48 of
-  // glot.it's 230).
+  // the PR clean-up): the bug is back to Diagnosed, waiting for a fix. Every
+  // one counted as "Needs you" until 2026-12-01 (48 of one app's 230). Since
+  // 2027-01-01 the queue counts those nothing will try again (stuck-causes.ts
+  // stoppedTrying); the state stays Diagnosed.
   if (latest.pr_state === 'closed') {
     const closedAt = Date.parse(latest.updated_at ?? '')
     const since = now - closedAt
-    if (latest.merged_via_pr_number == null && Number.isFinite(since) && since >= 0 && since < SHIP_CHECK_WINDOW_MS) {
+    // A later rewrite of the row is no new close.
+    const closedBefore = now - Date.parse(latest.auto_decide_checked_at ?? '') > 86_400_000
+    if (latest.merged_via_pr_number == null && !closedBefore && Number.isFinite(since) && since >= 0 && since < SHIP_CHECK_WINDOW_MS) {
       return {
         ...make(
           'drafting',

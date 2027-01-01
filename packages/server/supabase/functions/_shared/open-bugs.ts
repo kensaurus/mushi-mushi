@@ -52,6 +52,13 @@ export const REAL_REPORT_OR_FILTER = `custom_metadata->>source.is.null,custom_me
  */
 export const FIXED_REPORT_STATUSES = ['fixed', 'resolved', 'completed'] as const
 
+/**
+ * An open report that asks for a newer library. All apps and Home show these beside the bugs, not among
+ * them: one upgrade closes several, and "11 open bugs" on Home stood beside "3 open bugs" there (2027-01-01).
+ */
+export const LIBRARY_UPDATE_SOURCES = ['security_advisory', 'library_modernizer'] as const
+export const isLibraryUpdate = (source: string | null | undefined): boolean => (LIBRARY_UPDATE_SOURCES as readonly string[]).includes(source ?? '')
+
 export const OPEN_BUG_SEVERITIES = ['critical', 'high', 'medium', 'low'] as const
 type OpenBugSeverity = (typeof OPEN_BUG_SEVERITIES)[number]
 

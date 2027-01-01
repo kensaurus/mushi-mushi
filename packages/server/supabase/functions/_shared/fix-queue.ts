@@ -4,13 +4,15 @@
  *          with a fix under way or waiting on a person, sorted into three
  *          sections a solo builder reads top to bottom:
  *
- *            Needs you      Ready to review, Fix failed, Needs you, and a serious bug
- *                           with a diagnosis that nobody has decided about
+ *            Needs you      Ready to review, Fix failed, Needs you, a serious bug
+ *                           with a diagnosis that nobody has decided about, and a
+ *                           bug Mushi Mushi has stopped trying to fix
  *            Working on it  Drafting
  *            Done           Merged, Live (merged in the last 30 days)
  *
  *          The section comes from the bug's one server status (bug-state.ts);
- *          only a Diagnosed bug is also asked how serious it is (isSeriousUndecided). `needs_you` here is THE count of
+ *          only a Diagnosed bug is also asked how serious it is (isSeriousUndecided) and
+ *          whether anything will try it again (stopped_trying). `needs_you` here is THE count of
  *          "things that need you": Home, the Fixes queue and the sidebar
  *          badge all read it from GET /v1/admin/fixes/queue.
  *
@@ -34,7 +36,8 @@ export type FixQueueSection = 'needs_you' | 'working' | 'done'
 /**
  * The section of each state; null means the bug is not in the queue.
  * New and Diagnosed bugs are on Bugs (a machine guess stays Diagnosed and
- * never needs you; a serious one from a person does, isSeriousUndecided);
+ * never needs you; a serious one from a person does, isSeriousUndecided, and so does one
+ * whose tries were closed, stopped_trying);
  * Closed is finished without a Mushi PR.
  */
 const SECTION_OF: Readonly<Record<BugStateName, FixQueueSection | null>> = {
@@ -83,6 +86,17 @@ export function isSeriousUndecided(row: Pick<FixQueueRow, 'severity' | 'from_per
     row.cause_known === true &&
     (SERIOUS_SEVERITIES as readonly string[]).includes((row.severity ?? '').toLowerCase())
   )
+}
+
+/** A Diagnosed bug whose next step is a person's. */
+function waitsForYou(row: FixQueueRow): boolean {
+  return isSeriousUndecided(row) || row.stopped_trying === true
+}
+
+/** Where a row stands in Needs you: a bug Mushi Mushi stopped trying on is a decision. */
+function needsYouRank(row: FixQueueRow): number {
+  const state = row.stopped_trying && !isSeriousUndecided(row) ? 'needs_you' : row.bug_state.state
+  return NEEDS_YOU_ORDER[state] ?? 9
 }
 
 export interface FixQueueAttempt {
@@ -171,9 +185,11 @@ export interface FixQueueRow {
   from_person?: boolean
   /** The diagnosis found a cause, not only the first check's sorting (bug-state.ts stage1_only). */
   cause_known?: boolean
+  /** Its fix was closed and nothing will try again (stuck-causes.ts stoppedTrying). */
+  stopped_trying?: boolean
   /** Reports of one bug share a group (report_groups). */
   group_id?: string | null
-  /** On a serious bug that several reports describe: how many (this one included). */
+  /** On a Diagnosed bug that several reports describe: how many (this one included). */
   repeats?: number
   /**
    * Set on the one row that stands for a combined pull request (ADR 0111),
@@ -195,22 +211,22 @@ function time(v: string | null | undefined): number {
 }
 
 /**
- * Several reports of one serious bug are one row, the newest most severe report, and none at all while a
+ * Several reports of one Diagnosed bug are one row, the one that leads Needs you, and none at all while a
  * fix of that bug is being written or waits for you: 30 reports of one bug are one decision.
  */
-function oneRowPerSeriousBug(needsYou: FixQueueRow[], working: readonly FixQueueRow[]): FixQueueRow[] {
-  const busy = new Set([...needsYou.filter((r) => !isSeriousUndecided(r)), ...working].map((r) => r.group_id).filter(Boolean))
+function oneRowPerDiagnosedBug(needsYou: FixQueueRow[], working: readonly FixQueueRow[]): FixQueueRow[] {
+  const busy = new Set([...needsYou.filter((r) => !waitsForYou(r)), ...working].map((r) => r.group_id).filter(Boolean))
   const best = new Map<string, FixQueueRow>()
   const count = new Map<string, number>()
   for (const r of needsYou) {
-    if (!r.group_id || !isSeriousUndecided(r)) continue
+    if (!r.group_id || !waitsForYou(r)) continue
     count.set(r.group_id, (count.get(r.group_id) ?? 0) + 1)
     const b = best.get(r.group_id)
-    if (!b || severityRank(r.severity) < severityRank(b.severity) || (severityRank(r.severity) === severityRank(b.severity) && time(r.at) > time(b.at))) best.set(r.group_id, r)
+    if (!b || compareNeedsYou(r, b) < 0) best.set(r.group_id, r)
   }
   return needsYou
-    .filter((r) => !r.group_id || !isSeriousUndecided(r) || (!busy.has(r.group_id) && best.get(r.group_id) === r))
-    .map((r) => (r.group_id && isSeriousUndecided(r) && count.get(r.group_id)! > 1 ? { ...r, repeats: count.get(r.group_id)! } : r))
+    .filter((r) => !r.group_id || !waitsForYou(r) || (!busy.has(r.group_id) && best.get(r.group_id) === r))
+    .map((r) => (r.group_id && waitsForYou(r) && count.get(r.group_id)! > 1 ? { ...r, repeats: count.get(r.group_id)! } : r))
 }
 
 /**
@@ -225,7 +241,8 @@ function oneRowPerPullRequest(rows: FixQueueRow[]): FixQueueRow[] {
   const groups = new Map<string, FixQueueRow[]>()
   const order: string[] = []
   for (const row of rows) {
-    const key = row.attempt?.combined_into ?? row.attempt?.id ?? `report:${row.report_id}`
+    // Once the shared PR is closed, each of its bugs is its own decision again.
+    const key = (row.stopped_trying ? null : (row.attempt?.combined_into ?? row.attempt?.id)) ?? `report:${row.report_id}`
     const list = groups.get(key)
     if (list) list.push(row)
     else {
@@ -260,7 +277,7 @@ function oneRowPerPullRequest(rows: FixQueueRow[]): FixQueueRow[] {
 /** The order of Needs you, in one app and over all of them. */
 export function compareNeedsYou(a: FixQueueRow, b: FixQueueRow): number {
   return (
-    (NEEDS_YOU_ORDER[a.bug_state.state] ?? 9) - (NEEDS_YOU_ORDER[b.bug_state.state] ?? 9) ||
+    needsYouRank(a) - needsYouRank(b) ||
     severityRank(a.severity) - severityRank(b.severity) ||
     Number(b.from_person === true) - Number(a.from_person === true) ||
     time(b.at) - time(a.at)
@@ -280,12 +297,12 @@ export function buildFixQueue(rows: FixQueueRow[], opts: { doneSince: string; li
   for (const row of rows) {
     if (seen.has(row.report_id)) continue
     seen.add(row.report_id)
-    const section = isSeriousUndecided(row) ? 'needs_you' : fixQueueSectionOf(row.bug_state.state)
+    const section = waitsForYou(row) ? 'needs_you' : fixQueueSectionOf(row.bug_state.state)
     if (section === 'needs_you') needsYou.push(row)
     else if (section === 'working') working.push(row)
     else if (section === 'done' && time((row.attempt?.shipped_at ?? row.attempt?.merged_at) ?? row.at) >= since) done.push(row)
   }
-  const needs = oneRowPerPullRequest(oneRowPerSeriousBug(needsYou, working))
+  const needs = oneRowPerPullRequest(oneRowPerDiagnosedBug(needsYou, working))
   needs.sort(compareNeedsYou)
   working.sort(compareNewest)
   done.sort((a, b) => time((b.attempt?.shipped_at ?? b.attempt?.merged_at) ?? b.at) - time((a.attempt?.shipped_at ?? a.attempt?.merged_at) ?? a.at))

@@ -14,6 +14,7 @@ import type { Variables } from '../types.ts';
 import { isOrgAdminRole, requireOrgRole } from '../../_shared/org-role.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { requireAudit, auditableSettingChanges } from '../../_shared/audit-required.ts';
@@ -111,7 +112,7 @@ async function recordChannelTest(
     message: ok ? 'Test message delivered' : (message ?? 'Test message failed').slice(0, 300),
     source: 'manual',
   });
-  if (error) log.error('channel test result not stored', { projectId, kind, err: error.message });
+  if (error) log.error('channel test result not stored', { projectId, kind, err: errorForLog(error) });
 }
 
 // ── Slack OAuth state signing ────────────────────────────────────────────────
@@ -777,7 +778,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
           log.error('vault_store_secret failed for settings secret', {
             scope: 'settings',
             field: key,
-            err: err instanceof Error ? err.message : String(err),
+            err: errorForLog(err),
           });
           return c.json(
             { ok: false, error: { code: 'DB_ERROR', message: `Could not store the ${settingLabel(key)} safely. Nothing was saved; retry in a moment.` } },
@@ -1068,7 +1069,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     try {
       if (!isOrgAdminRole((await userCanAccessProject(db, opened.userId, projectId)).role)) return c.redirect(`${failRedirect}not_allowed`, 302);
     } catch (err) {
-      log.error('slack oauth: could not read the role', { projectId, err: String(err) });
+      log.error('slack oauth: could not read the role', { projectId, err: errorForLog(err) });
       return c.redirect(`${failRedirect}role_not_read`, 302);
     }
 
@@ -1113,7 +1114,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     });
     const vaultId = typeof secretRow === 'string' && secretRow ? secretRow : null;
     if (vaultErr || !vaultId) {
-      log.error('slack oauth: vault_store_secret failed', { projectId, err: vaultErr?.message ?? 'no id returned' });
+      log.error('slack oauth: vault_store_secret failed', { projectId, err: vaultErr ? errorForLog(vaultErr) : 'no id returned' });
       return c.redirect(`${failRedirect}token_not_saved`, 302);
     }
 
@@ -1127,7 +1128,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       { onConflict: 'project_id' },
     );
     if (upsertErr) {
-      log.error('slack oauth: project_settings upsert failed', { projectId, err: upsertErr.message });
+      log.error('slack oauth: project_settings upsert failed', { projectId, err: errorForLog(upsertErr) });
       return c.redirect(`${failRedirect}token_not_saved`, 302);
     }
 
@@ -1266,7 +1267,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         );
         return c.json({ ok: true, data: { status: result.status, detail: result.detail ?? null } });
       } catch (err) {
-        log.error('probe unhandled error', { scope: 'settings-research', err: String(err) });
+        log.error('probe unhandled error', { scope: 'settings-research', err: errorForLog(err) });
         return c.json({ ok: false, error: { code: 'PROBE_ERROR', message: 'The connection check could not run. Try again in a moment.' } }, 500);
       }
     },

@@ -70,6 +70,15 @@ describe('HomeGround', () => {
     expect(text('ground-confirmed')).toBe('3 confirmedIn the last 30 daysSomeone saw it work')
   })
 
+  // REGRESSION (live walk, 2027-01-01): Home said "11 open bugs" while All apps said "3 open bugs, 8 library updates".
+  it('counts library updates beside the bugs, as All apps does', () => {
+    const none = { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }
+    home(release({ waiting: { counts: { ...none, high: 2, medium: 9 }, total: 11, updates: { ...none, medium: 8 } } }))
+    expect(text('ground-open')).toBe('3 open bugs2 high1 medium8 library updates')
+    home(release({ waiting: { counts: { ...none, medium: 1 }, total: 1, updates: { ...none, medium: 1 } } }), SHIPPED, { watched: false })
+    expect(text('ground-open')).toBe('0 open bugs1 library update')
+  })
+
   it('counts bugs like the tabs of the Bugs page, one drawn thing for each', () => {
     home(release())
     const to = (id: string) => host.querySelector(`[data-testid="${id}"] a`)?.getAttribute('href')

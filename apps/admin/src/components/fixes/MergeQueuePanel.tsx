@@ -329,42 +329,51 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             </label>
           )}
           {setsRules && (<>
-          <SettingMarkChip marks={marks.marks} keys={['decide_for_me']} />
-          <Toggle
-            label="Decide for me"
-            ariaLabel="Let Mushi Mushi merge approved fixes and close held ones"
-            checked={decidePending ?? release.autoDecide === true}
-            disabled={saving || decidePending !== null}
-            onChange={(autoDecide) => {
-              // Ask why first: required to turn it on, optional to turn it off.
-              setDecidePending(autoDecide)
-              setDecideWhy('')
-            }}
-          />
-          <Toggle
-            label="Merge without CI"
-            ariaLabel="Let Mushi Mushi merge a fix that no CI check tested"
-            checked={release.mergeWithoutCi === true}
-            disabled={saving}
-            onChange={(mergeWithoutCi) => void saveRelease({ mergeWithoutCi })}
-          />
-          <SettingMarkChip marks={marks.marks} keys={['merge_without_ci']} />
-          <Toggle
-            label="Ready worker drafts"
-            ariaLabel="Let Mushi Mushi mark local worker drafts ready after a merge review"
-            checked={release.readyLocalDrafts === true}
-            disabled={saving}
-            onChange={(readyLocalDrafts) => void saveRelease({ readyLocalDrafts })}
-          />
-          <SettingMarkChip marks={marks.marks} keys={['ready_local_drafts']} />
-          <Toggle
-            label="Only the owner merges"
-            ariaLabel="Let nothing merge in this app except an owner, who is asked to verify it is them"
-            checked={release.ownerMergesOnly === true}
-            disabled={saving}
-            onChange={(ownerMergesOnly) => void saveRelease({ ownerMergesOnly })}
-          />
-          <SettingMarkChip marks={marks.marks} keys={['owner_merges_only']} />
+          {/* A switch and its mark stay together: on a phone a mark wrapped beside the next switch (2027-01-01). */}
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Toggle
+              label="Decide for me"
+              ariaLabel="Let Mushi Mushi merge approved fixes and close held ones"
+              checked={decidePending ?? release.autoDecide === true}
+              disabled={saving || decidePending !== null}
+              onChange={(autoDecide) => {
+                // Ask why first: required to turn it on, optional to turn it off.
+                setDecidePending(autoDecide)
+                setDecideWhy('')
+              }}
+            />
+            <SettingMarkChip marks={marks.marks} keys={['decide_for_me']} />
+          </span>
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Toggle
+              label="Merge without CI"
+              ariaLabel="Let Mushi Mushi merge a fix that no CI check tested"
+              checked={release.mergeWithoutCi === true}
+              disabled={saving}
+              onChange={(mergeWithoutCi) => void saveRelease({ mergeWithoutCi })}
+            />
+            <SettingMarkChip marks={marks.marks} keys={['merge_without_ci']} />
+          </span>
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Toggle
+              label="Ready worker drafts"
+              ariaLabel="Let Mushi Mushi mark local worker drafts ready after a merge review"
+              checked={release.readyLocalDrafts === true}
+              disabled={saving}
+              onChange={(readyLocalDrafts) => void saveRelease({ readyLocalDrafts })}
+            />
+            <SettingMarkChip marks={marks.marks} keys={['ready_local_drafts']} />
+          </span>
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Toggle
+              label="Only the owner merges"
+              ariaLabel="Let nothing merge in this app except an owner, who is asked to verify it is them"
+              checked={release.ownerMergesOnly === true}
+              disabled={saving}
+              onChange={(ownerMergesOnly) => void saveRelease({ ownerMergesOnly })}
+            />
+            <SettingMarkChip marks={marks.marks} keys={['owner_merges_only']} />
+          </span>
           </>)}
         </div>
       )}

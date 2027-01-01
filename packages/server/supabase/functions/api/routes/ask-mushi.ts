@@ -13,6 +13,7 @@ import { toSseEvent } from '../../_shared/sse.ts';
 import { CLAUDE_THINKING_SILENCE_MS, pipeTextStream } from '../../_shared/text-stream.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { priceLlmCall } from '../../_shared/llm-cost.ts';
 import {
@@ -306,7 +307,7 @@ export async function resolveMentions(
       log.warn('ask-mushi mention resolution failed', {
         kind,
         id,
-        error: err instanceof Error ? err.message : String(err),
+        error: errorForLog(err),
       });
     }
   }
@@ -471,7 +472,7 @@ async function loadAskMushiContextData(
   const orNone = (ids: Promise<string[]>) =>
     ids.catch((err: unknown) => {
       readFailed = true;
-      log.warn('ask-mushi could not read the apps', { error: err instanceof Error ? err.message : String(err) });
+      log.warn('ask-mushi could not read the apps', { error: errorForLog(err) });
       return [] as string[];
     });
   const accessibleIds = await orNone(ownedProjectIds(db, userId, { strict: true }));
@@ -505,7 +506,7 @@ async function loadAskMushiContextData(
   const onScreen = requestedProjectId && (requestedProjectId === activeProject?.id || requestedProjectId === openAppId) ? requestedProjectId : null;
   const setupState = onScreen && withSetupState
     ? setupStateBlock(db, onScreen, userId).catch((err: unknown) => {
-        log.warn('ask-mushi answers without the setup', { error: err instanceof Error ? err.message : String(err) });
+        log.warn('ask-mushi answers without the setup', { error: errorForLog(err) });
         return '';
       })
     : Promise.resolve('');
@@ -879,7 +880,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
             meta: { intent, mentions: resolvedMentions.map((m) => ({ kind: m.kind, id: m.id })) },
           })
           .then(({ error }) => {
-            if (error) log.warn('ask_mushi user insert failed', { error: error.message });
+            if (error) log.warn('ask_mushi user insert failed', { error: errorForLog(error) });
           })
       : Promise.resolve();
     void userInsert;
@@ -978,7 +979,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
           meta,
         })
         .then(({ error }) => {
-          if (error) log.warn('ask_mushi assistant insert failed', { error: error.message });
+          if (error) log.warn('ask_mushi assistant insert failed', { error: errorForLog(error) });
         });
 
       const data = {
@@ -1139,7 +1140,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
           meta: { intent, mentions: resolvedMentions.map((m) => ({ kind: m.kind, id: m.id })) },
         })
         .then(({ error }) => {
-          if (error) log.warn('ask_mushi user insert failed', { error: error.message });
+          if (error) log.warn('ask_mushi user insert failed', { error: errorForLog(error) });
         });
     }
 
@@ -1310,7 +1311,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
           })
           .then(({ error }) => {
             if (error)
-              log.warn('ask_mushi stream assistant insert failed', { error: error.message });
+              log.warn('ask_mushi stream assistant insert failed', { error: errorForLog(error) });
           });
 
         await stream.write(toSseEvent({ done: true }, { event: 'done' }));
@@ -1522,7 +1523,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       }
     } catch (err) {
       log.warn('ask-mushi mentions: projects search failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorForLog(err),
       });
     }
 
@@ -1547,7 +1548,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       }
     } catch (err) {
       log.warn('ask-mushi mentions: reports search failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorForLog(err),
       });
     }
 
@@ -1569,7 +1570,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       }
     } catch (err) {
       log.warn('ask-mushi mentions: fixes search failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorForLog(err),
       });
     }
 

@@ -18,6 +18,7 @@ import { disconnectLinear } from '../../_shared/linear-disconnect.ts';
 import { removePlatformKeys, type PlatformKeyStore } from '../../_shared/platform-key-removal.ts';
 import { extractInboundTraceparent } from '../../_shared/trace.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { releaseFlagOn } from '../../_shared/rollout.ts';
 import { vaultRoutingSecrets } from '../../_shared/routing-secrets.ts';
 import {
@@ -136,7 +137,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     try {
       stored = await vaultRoutingSecrets(db, project.id as string, body.type, merged);
     } catch (err) {
-      log.error('routing secret vault write failed', { type: body.type, err: err instanceof Error ? err.message : String(err) });
+      log.error('routing secret vault write failed', { type: body.type, err: errorForLog(err) });
       return c.json(
         { ok: false, error: { code: 'VAULT_WRITE_FAILED', message: 'Mushi Mushi could not store the token safely. Nothing was saved; try again in a moment.' } },
         500,
@@ -536,7 +537,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     // select('*') does not fail on a column a pending migration adds, so an
     // error here is a real read failure: say so instead of serving nulls.
     if (rawRowRes.error) {
-      log.error('platform GET: project_settings row unreadable', { projectId: project.id, err: rawRowRes.error.message });
+      log.error('platform GET: project_settings row unreadable', { projectId: project.id, err: errorForLog(rawRowRes.error) });
       return c.json(
         { ok: false, error: { code: 'SETTINGS_UNREADABLE', message: "Could not read this project's integration settings. Try again." } },
         500,
@@ -670,7 +671,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
             scope: 'integrations',
             kind,
             field: k,
-            err: vaultErr.message,
+            err: errorForLog(vaultErr),
           });
           return c.json(
             { ok: false, error: { code: 'VAULT_WRITE_FAILED', message: `Could not store ${k} securely. Retry in a moment.` } },
@@ -978,7 +979,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
             scope: 'org-integrations',
             kind,
             field: k,
-            err: vaultErr.message,
+            err: errorForLog(vaultErr),
           });
           return c.json(
             { ok: false, error: { code: 'VAULT_WRITE_FAILED', message: `Could not store ${k} securely. Retry in a moment.` } },
@@ -1145,7 +1146,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
           .upsert(updates, { onConflict: 'project_id' });
 
         if (upsertErr) {
-          log.warn('bulk-apply upsert failed', { targetProjectId, err: upsertErr.message });
+          log.warn('bulk-apply upsert failed', { targetProjectId, err: errorForLog(upsertErr) });
           failed++;
         } else {
           applied++;
@@ -1155,7 +1156,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
           appliedNames.push(nm && nm.trim() ? nm : targetProjectId);
         }
       } catch (err) {
-        log.warn('bulk-apply error for project', { targetProjectId, err: String(err) });
+        log.warn('bulk-apply error for project', { targetProjectId, err: errorForLog(err) });
         failed++;
       }
     }
@@ -1315,7 +1316,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
       .insert({ project_id: project.id, user_id: userId, nonce });
 
     if (insertError) {
-      log.error('Failed to insert linear_oauth_states', { err: insertError.message });
+      log.error('Failed to insert linear_oauth_states', { err: errorForLog(insertError) });
       return c.json({ ok: false, error: { code: 'INTERNAL', message: 'Failed to create auth state' } }, 500);
     }
 
@@ -1353,7 +1354,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
 
     const { error, notDeleted } = await disconnectLinear(db, project.id);
     if (error) {
-      log.error('linear_disconnect_failed', { projectId: project.id, err: error });
+      log.error('linear_disconnect_failed', { projectId: project.id, err: errorForLog(error) });
       return c.json({ ok: false, error: { code: 'INTERNAL', message: 'Disconnect failed' } }, 500);
     }
 

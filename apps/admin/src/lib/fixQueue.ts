@@ -130,8 +130,9 @@ export function agentSaysFixed(state: Pick<BugState, 'agent_verdict' | 'close_of
  * @internal `queueLook` is what the screens use; exported for its test.
  */
 export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'line' | 'agent_verdict' | 'agent_reason' | 'agent_repeated' | 'close_offered' | 'sentry_quiet'>): string {
-  // The server puts a Diagnosed bug here only when it is critical or high and nobody has decided.
-  if (state.state === 'diagnosed') return 'Serious bug'
+  // The server puts a Diagnosed bug here when its fix was closed and nothing will try again, or when it
+  // is critical or high and nobody has decided.
+  if (state.state === 'diagnosed') return state.close_offered ? 'Fix closed' : 'Serious bug'
   if (state.state !== 'needs_you' || !state.agent_verdict) return state.label
   // Sentry settled it and has not seen it since (F8): a close to confirm.
   if (state.sentry_quiet) return state.sentry_quiet.state === 'resolved' ? 'Resolved in Sentry' : 'Archived in Sentry'

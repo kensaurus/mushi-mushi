@@ -34,6 +34,14 @@ describe('trackerIdLast', () => {
 })
 
 // Re-check 2026-12-01 (N7): "2026-11-09" and "4/18/2026" sat beside Screens' "1 Dec 22:07".
+describe('reportHeadline of a known security hole', () => {
+  it('puts the package and the upgrade first, so a cut row still says which one', () => {
+    expect(reportHeadline('Known security hole in ws 7.5.14: upgrade to 7.5.16')).toBe('ws 7.5.14 → 7.5.16: known security hole')
+    expect(reportHeadline('Known security holes in @scope/pkg 10.2.5, 10.2.6: upgrade to 10.2.7 — Two advisories')).toBe('@scope/pkg 10.2.5, 10.2.6 → 10.2.7: known security holes')
+    expect(reportHeadline('Known security hole in our login page')).toBe('Known security hole in our login page')
+  })
+})
+
 describe('consoleDate', () => {
   const now = new Date('2026-12-02T10:00:00Z')
   it('reads "1 Dec", with the time "1 Dec 22:07", and adds the year only when it is not this one', () => {

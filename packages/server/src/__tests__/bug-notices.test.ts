@@ -124,6 +124,14 @@ function rounds(start: NoticeSettings, from: Date, ticks: number, at: (tick: num
   return sent
 }
 
+describe('a bug Mushi stopped trying on', () => {
+  it('is told as a decision, never as a serious or a critical bug nobody looked at', () => {
+    const [item] = items(row('1', 'diagnosed', { ...CRITICAL, stopped_trying: true, attempt: { id: 'a-1' } }))
+    expect(item).toMatchObject({ key: 'stuck:a-1', kind: 'stuck', urgent: false })
+    expect(noticeText([item!]).title).toBe('A bug needs your decision in Shop')
+  })
+})
+
 describe('isQuietHour', () => {
   it("reads the person's own clock, over midnight or not", () => {
     const at = new Date('2026-12-24T14:00:00Z')

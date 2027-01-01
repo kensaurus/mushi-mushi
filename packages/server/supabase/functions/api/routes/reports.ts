@@ -2,6 +2,7 @@ import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { normalizeAdminStatus, toStoredStatus } from '../../_shared/report-status.ts';
 import { logAudit } from '../../_shared/audit.ts';
@@ -285,7 +286,7 @@ async function loadListFacets(
     if (rows.length < total) return null;
     return listFacets(rows, statusFilter, includeNonReal);
   } catch (err) {
-    log.warn('reports list: facets failed', { err: String(err) });
+    log.warn('reports list: facets failed', { err: errorForLog(err) });
     return null;
   }
 }
@@ -929,7 +930,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         .from('reports')
         .select(`${BREAKDOWN_COLUMNS}, reporter_kind, ${PROVENANCE_COLUMNS}`)
         .in('id', (reports ?? []).map((r) => (r as { id: string }).id));
-      if (ebErr && !isMissingColumnError(ebErr)) log.warn('reports list: breakdown read failed', { err: ebErr.message });
+      if (ebErr && !isMissingColumnError(ebErr)) log.warn('reports list: breakdown read failed', { err: errorForLog(ebErr) });
       for (const b of (ebRows ?? []) as unknown as Array<Record<string, unknown> & { id: string }>) breakdowns.set(b.id, b);
     }
 
@@ -1004,7 +1005,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       : null;
     const fixTruths = await loadReportFixTruths(db as never, (reports ?? []).map((r) => (r as { id: string }).id), { reviews: true, asks: true })
       .catch((err) => {
-        log.warn('reports list: fix truths failed', { err: String(err) });
+        log.warn('reports list: fix truths failed', { err: errorForLog(err) });
         return null;
       });
 
@@ -1124,7 +1125,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     });
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded');
-      if (!limited) log.error('rate limit RPC failed; refusing the call', { scope: 'reports-similarity', err: rateErr.message });
+      if (!limited) log.error('rate limit RPC failed; refusing the call', { scope: 'reports-similarity', err: errorForLog(rateErr) });
       c.header('Retry-After', limited ? '3600' : '30');
       return limited
         ? c.json({ ok: false, error: { code: 'RATE_LIMITED', message: `You can search for similar reports ${SIMILARITY_MAX_PER_HOUR} times an hour. Try again next hour.` } }, 429)
@@ -1211,7 +1212,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
             .from('reports')
             .update({ admin_seen_at: new Date().toISOString() })
             .eq('id', reportId);
-          if (seenErr) log.warn('admin_seen_at stamp failed', { reportId, err: seenErr.message });
+          if (seenErr) log.warn('admin_seen_at stamp failed', { reportId, err: errorForLog(seenErr) });
         })(),
         'admin_seen_at',
       );
@@ -1396,7 +1397,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       // Every attempt and the key health, the same truth the list and every
       // fix count read. Not `fixesRes`: that stops at 5 rows.
       loadReportFixTruths(db as never, [reportId], { reviews: true, asks: true }).catch((err) => {
-        log.warn('report detail: fix truths failed', { reportId, err: String(err) });
+        log.warn('report detail: fix truths failed', { reportId, err: errorForLog(err) });
         return null;
       }),
       // How it was repaired (docs/experience/repair.md), derived by the view report_repair
@@ -1568,7 +1569,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       const check = await checkVerdictCommit(db, report as { id: string; project_id: string; created_at: string | null });
       return c.json({ ok: true, data: check });
     } catch (err) {
-      log.warn('check-commit failed', { reportId, err: String(err) });
+      log.warn('check-commit failed', { reportId, err: errorForLog(err) });
       return c.json({ ok: false, error: { code: 'CHECK_FAILED', message: 'The check could not run. Try again in a minute.' } }, 503);
     }
   });
@@ -1606,7 +1607,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     });
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded');
-      if (!limited) log.warn('known-issues rate limit check failed', { err: rateErr.message });
+      if (!limited) log.warn('known-issues rate limit check failed', { err: errorForLog(rateErr) });
       return c.json(
         {
           ok: false,
@@ -1712,7 +1713,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No stored replay for this report' } }, 404);
     }
     if (link.url === null) {
-      log.error('Replay signed URL failed', { reportId, error: link.error });
+      log.error('Replay signed URL failed', { reportId, error: errorForLog(link.error) });
       return c.json(
         { ok: false, error: { code: 'STORAGE_ERROR', message: 'Could not sign replay URL' } },
         502,
@@ -2530,7 +2531,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           .update({ custom_metadata: withCloseNotice((prev as { custom_metadata?: unknown }).custom_metadata, record) })
           .eq('id', id)
           .eq('project_id', appId);
-        if (metaErr) log.warn('close_notice_record_failed', { reportId: id, error: metaErr.message });
+        if (metaErr) log.warn('close_notice_record_failed', { reportId: id, error: errorForLog(metaErr) });
       }
     }
     // Closed reports taken back, as in PATCH: the 30-day expiry starts again.
@@ -2539,7 +2540,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       const takenBack = withTakenBack(prev?.custom_metadata, toStoredStatus(prev?.status), updates.status, new Date());
       if (!takenBack) continue;
       const { error: metaErr } = await db.from('reports').update({ custom_metadata: takenBack }).eq('id', id).eq('project_id', appId as string);
-      if (metaErr) log.warn('taken_back_record_failed', { reportId: id, error: metaErr.message });
+      if (metaErr) log.warn('taken_back_record_failed', { reportId: id, error: errorForLog(metaErr) });
     }
 
     // Side effects mirror PATCH: reputation, notifications, plugin dispatch on
@@ -2620,7 +2621,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .select('id')
       .single();
     if (mutationErr) {
-      log.warn('Bulk mutation log insert failed', { err: String(mutationErr) });
+      log.warn('Bulk mutation log insert failed', { err: errorForLog(mutationErr) });
     } else if (mutationRow) {
       mutationId = mutationRow.id as string;
     }
@@ -2797,7 +2798,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         .in('project_id', projectIds)
         .select('id');
       if (restoreErr) {
-        log.warn('Bulk undo restore failed for row', { id: prev.id, err: String(restoreErr) });
+        log.warn('Bulk undo restore failed for row', { id: prev.id, err: errorForLog(restoreErr) });
         continue;
       }
       if ((restoredRows?.length ?? 0) > 0) restored += 1;

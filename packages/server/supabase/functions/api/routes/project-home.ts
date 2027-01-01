@@ -119,7 +119,7 @@ import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { dbError, memberTeams, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { viewerOnly } from '../viewer-gate.ts'
-import { fixingBugsQuery, openAndFixingBugsQuery, openBugsQuery, splitFixing } from '../../_shared/open-bugs.ts'
+import { fixingBugsQuery, isLibraryUpdate, LIBRARY_UPDATE_SOURCES, openAndFixingBugsQuery, openBugsQuery, splitFixing } from '../../_shared/open-bugs.ts'
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from '../../_shared/judge-agreement.ts'
@@ -648,9 +648,9 @@ export async function readProjectHome(
   // THE open bugs (_shared/open-bugs.ts), read once: the severity bar tallies them and Pages places
   // them, so the two cannot disagree (Pages said "5 bugs", all fixed, beside "0 open bugs").
   // The ones being fixed come in the same read (the /home read budget), for the Fixing tab's number.
-  const bugRowsP = settle(rows<{ status: string | null; severity: string | null; url: string | null }>(
+  const bugRowsP = settle(rows<{ status: string | null; severity: string | null; source: string | null; url: string | null }>(
     'open bugs',
-    openAndFixingBugsQuery<ReturnType<typeof reportCount>>(db, [id], 'severity, url:environment->>url').limit(WEEK_SERIES_ROW_CAP),
+    openAndFixingBugsQuery<ReturnType<typeof reportCount>>(db, [id], 'severity, source, url:environment->>url').limit(WEEK_SERIES_ROW_CAP),
   ))
   const openBugsP = bugRowsP.then((r) => (r.ok ? { ok: true as const, value: splitFixing(r.value).open } : r))
   /** Bugs with a fix under way, as the Bugs page's Fixing tab counts them; null when it could not be counted, never 0. */
@@ -669,19 +669,28 @@ export async function readProjectHome(
       const read = await bugRowsP
       if (read.ok && read.value.length < rowCap) {
         const openRows = splitFixing(read.value).open
-        const n = (s: string | null) => openRows.filter((r) => r.severity === s).length
-        return waitingBySeverity({ critical: n('critical'), high: n('high'), medium: n('medium'), low: n('low'), unrated: n(null) } satisfies Record<SeverityKey, number>)
+        const tally = (list: typeof openRows) => {
+          const n = (s: string | null) => list.filter((r) => r.severity === s).length
+          return { critical: n('critical'), high: n('high'), medium: n('medium'), low: n('low'), unrated: n(null) } satisfies Record<SeverityKey, number>
+        }
+        return waitingBySeverity(tally(openRows), tally(openRows.filter((r) => isLibraryUpdate(r.source))))
       }
       const open = () => openBugsQuery<ReturnType<typeof reportCount>>(db, [id], { count: true })
-      const sev = (s: string) => count(`open ${s}`, open().eq('severity', s))
-      const [critical, high, medium, low, unrated] = await Promise.all([
-        sev('critical'),
-        sev('high'),
-        sev('medium'),
-        sev('low'),
-        count('open unrated', open().is('severity', null)),
-      ])
-      return waitingBySeverity({ critical, high, medium, low, unrated } satisfies Record<SeverityKey, number>)
+      const headCounts = async (what: string, of: typeof open) => {
+        const sev = (s: string) => count(`${what} ${s}`, of().eq('severity', s))
+        const [critical, high, medium, low, unrated] = await Promise.all([
+          sev('critical'),
+          sev('high'),
+          sev('medium'),
+          sev('low'),
+          count(`${what} unrated`, of().is('severity', null)),
+        ])
+        return { critical, high, medium, low, unrated } satisfies Record<SeverityKey, number>
+      }
+      return waitingBySeverity(...await Promise.all([
+        headCounts('open', open),
+        headCounts('open library updates', () => open().in('source', LIBRARY_UPDATE_SOURCES)),
+      ]))
     })(),
   ))
 

@@ -1153,6 +1153,33 @@
     "idleKeys": []
    }
   },
+  "GET /v1/admin/projects/:project/safety": {
+   "ok": true,
+   "data": {
+    "projectId": "00000000-0000-4000-8000-000000000011",
+    "canManage": true,
+    "canManagePlatform": false,
+    "stops": [],
+    "switches": {
+     "platform": {
+      "fix": false,
+      "dispatch": false,
+      "merge": false,
+      "llm": false,
+      "reason": null,
+      "updatedAt": null
+     },
+     "project": {
+      "fix": false,
+      "dispatch": false,
+      "merge": false,
+      "llm": false,
+      "reason": null,
+      "updatedAt": null
+     }
+    }
+   }
+  },
   "GET /v1/admin/work/stats": {
    "ok": true,
    "data": {

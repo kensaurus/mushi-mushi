@@ -173,6 +173,12 @@ describe('readyToShip', () => {
     expect(row(readyToShip(all({ probes: { data: probes([result('not_reproduced'), result('not_run', 'x')]) } })), 'probes')).toMatchObject({ state: 'partial', detail: '1 probe gave no result: The endpoint answered HTTP 401, so this probe proves nothing.' })
   })
 
+  it('probes: a finding whose fix merged waits for the next probes and never says it is open', () => {
+    const f = (state: string) => ({ reportId: state, key: `ai_probe:${state}`, title: 't', severity: 'high', scanner: 'endpoint_probes', state }) as never
+    expect(row(readyToShip(all({ ai: { data: ai({ findings: [f('merged_rescan_pending')] }) } })), 'probes')).toMatchObject({ state: 'not_checked', detail: '1 fix merged. Run the probes again to see if it worked.' })
+    expect(row(readyToShip(all({ ai: { data: ai({ findings: [f('merged_rescan_pending'), f('open')] }) } })), 'probes')).toMatchObject({ state: 'blocks', detail: '1 probe finding open: your model followed a message it should not.' })
+  })
+
   it('probes: a round split by the endpoint’s daily limit is partly checked until the rest has gone', () => {
     const split = probes([result('not_reproduced'), result('not_run', 'print_keys')])
     split.target = { ...split.target!, waiting: ['print_keys'], resumeAfter: '2026-12-05T00:00:00.000Z' }

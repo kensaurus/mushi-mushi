@@ -37,12 +37,13 @@ describe('checkFrontPage', () => {
   it('down only when two requests fail', async () => {
     expect(await ask(503, 200).run()).toMatchObject({ state: 'up' })
     expect(await ask(503, 502).run()).toMatchObject({ state: 'down', status: 502 })
+    expect(await ask(404).run()).toMatchObject({ state: 'down', status: 404 })
     expect(await ask('connection reset').run()).toMatchObject({ state: 'down', status: null })
     expect(await ask('outbound-blocked: DNS_FAILED shop.example').run()).toMatchObject({ state: 'down', status: null })
   })
 
   it('a refused request is not down, and an address Mushi may not ask gives no answer at all', async () => {
-    for (const status of [401, 403, 429]) expect(await ask(status).run()).toMatchObject({ state: 'refused', status })
+    for (const status of [400, 401, 403, 405, 429, 451]) expect(await ask(status).run()).toMatchObject({ state: 'refused', status })
     expect(await ask('outbound-blocked: PRIVATE_HOST shop.example').run()).toBeNull()
   })
 })

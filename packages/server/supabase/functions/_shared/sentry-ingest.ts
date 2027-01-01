@@ -26,6 +26,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { withdrawClosedNotices } from './notifications.ts';
 import { claimReopening } from './report-reopen.ts';
 import { applyReportStatusTransition, runStatusTransitionSideEffects } from './report-transition.ts';
@@ -157,9 +158,9 @@ export async function recordSentryLastSeen(db: SupabaseClient, projectId: string
       .eq('system', 'sentry')
       .eq('external_id', sentryIssueId)
       .or(`last_seen_at.is.null,last_seen_at.lt.${at}`);
-    if (error) log.warn('Sentry last seen not stored', { sentryIssueId, code: error.code ?? null, err: error.message });
+    if (error) log.warn('Sentry last seen not stored', { sentryIssueId, code: error.code ?? null, err: errorForLog(error) });
   } catch (err) {
-    log.warn('Sentry last seen not stored', { sentryIssueId, err: String(err).slice(0, 200) });
+    log.warn('Sentry last seen not stored', { sentryIssueId, err: errorForLog(err) });
   }
 }
 
@@ -321,12 +322,12 @@ export async function fillSentryEvidence(
       .select('id')
       .maybeSingle();
     if (upErr) {
-      log.warn('Sentry evidence not filled', { reportId, err: upErr.message });
+      log.warn('Sentry evidence not filled', { reportId, err: errorForLog(upErr) });
       return 'error';
     }
     return done ? 'filled' : 'unchanged';
   } catch (err) {
-    log.warn('Sentry evidence not filled', { reportId, err: String(err).slice(0, 200) });
+    log.warn('Sentry evidence not filled', { reportId, err: errorForLog(err) });
     return 'error';
   }
 }
@@ -698,7 +699,7 @@ export async function ingestSentryError(
     ({ error: insertError } = await db.from('reports').insert(reportRow));
   }
   if (insertError) {
-    log.error('Sentry ingest insert failed', { err: insertError.message, sentryIssueId });
+    log.error('Sentry ingest insert failed', { err: errorForLog(insertError), sentryIssueId });
     throw new Error(`Sentry ingest insert failed: ${insertError.message}`);
   }
 
@@ -730,7 +731,7 @@ export async function ingestSentryError(
       // anyway (the old behaviour) left an orphan report per lost race.
       const { error: dropError } = await db.from('reports').delete().eq('id', reportId);
       if (dropError) {
-        log.error('Sentry duplicate report could not be dropped', { reportId, sentryIssueId, err: dropError.message });
+        log.error('Sentry duplicate report could not be dropped', { reportId, sentryIssueId, err: errorForLog(dropError) });
       }
       const winner = await findLinkedReport(db, projectId, sentryIssueId);
       log.info('Sentry delivery lost the link race — deduped', { sentryIssueId, winner: winner?.reportId ?? null });
@@ -742,7 +743,7 @@ export async function ingestSentryError(
       log.error('Sentry link insert failed — report kept without its dedup link', {
         reportId,
         sentryIssueId,
-        err: linkError.message,
+        err: errorForLog(linkError),
       });
     } else {
       // A separate update, not a column on the insert: the dedup link must
@@ -791,7 +792,7 @@ export async function resolveReportFromSentry(
     actor: { kind: 'system', id: actorId },
   });
   if (!result.ok) {
-    log.warn('Sentry-side resolve failed', { reportId: linked.reportId, err: result.message });
+    log.warn('Sentry-side resolve failed', { reportId: linked.reportId, err: errorForLog(result.message) });
     return { outcome: 'ignored', reportId: linked.reportId };
   }
   if (!result.changed) return { outcome: 'deduped', reportId: linked.reportId };

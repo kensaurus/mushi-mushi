@@ -80,6 +80,10 @@ describe('the reads carry merged_via_pr_* (F1)', () => {
     expect(TRUTH_ATTEMPT_COLUMNS.split(',').map((c) => c.trim())).toContain('merged_via_pr_number')
   })
 
+  it('and when a pull request was closed: the three days before a bug needs you start there', () => {
+    expect(TRUTH_ATTEMPT_COLUMNS.split(',').map((c) => c.trim())).toEqual(expect.arrayContaining(['completed_at', 'auto_decide_checked_at']))
+  })
+
   it("the bug page's fix attempts read it, so the page can link it", () => {
     const src = fnSrc('api/routes/reports.ts')
     const detail = /\.from\('fix_attempts'\)\s*\.select\(\s*\/\/[^\n]*\n\s*'([^']+)'/.exec(src)

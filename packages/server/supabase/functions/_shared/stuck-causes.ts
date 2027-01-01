@@ -21,7 +21,9 @@
 import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
 import { isEndUserReport, reporterInputOf } from './close-notice.ts'
+import { isAttemptCurrentFix, type TruthAttempt, type TruthReport } from './fix-report-truth.ts'
 import { hookCheckNames, isHookFailure } from './repo-hook-check.ts'
+import { countFixAttempts, fixBudgetSpent } from './report-auto-budget.ts'
 import { isFeatureRequest } from './report-category.ts'
 
 // The hook regex and its check-name parser live in repo-hook-check.ts (one copy, ADR 0131 N3/N4).
@@ -33,6 +35,12 @@ const VERDICTS: ReadonlySet<string> = new Set(['needs_human', 'already_fixed', '
 /** A report's newest fix attempt, any age, and how many fix PRs it has had. */
 export interface ReportHistory {
   prs: number
+  /** One of its fixes shipped and still stands (fix-report-truth.ts, the rule the Bugs page's status uses). */
+  fixed?: boolean
+  /** Tries since the bug last came back, as the automatic limit counts them (report-auto-budget.ts). */
+  tries?: number
+  /** When the newest try's pull request was closed, where that is stored. */
+  closed_at?: string | null
   newest: {
     id: string
     status: string
@@ -43,6 +51,38 @@ export interface ReportHistory {
     error: string | null
     created_at: string
     completed_at: string | null
+  }
+}
+
+/**
+ * One report's history from all its fix attempts; undefined when it had none. `fixed` reads every
+ * attempt, not only the newest: a fix may ship in another pull request while its own is closed, and a
+ * later try may be closed because it was no longer needed.
+ */
+export function reportHistoryOf(
+  attempts: readonly TruthAttempt[],
+  report: Pick<TruthReport, 'status' | 'reopened_at'> | null | undefined,
+): ReportHistory | undefined {
+  const started = (a: TruthAttempt) => a.created_at ?? ''
+  let a = attempts[0]
+  if (!a) return undefined
+  for (const x of attempts) if (started(x) > started(a)) a = x
+  return {
+    prs: attempts.filter((x) => x.pr_url).length,
+    fixed: attempts.some((x) => isAttemptCurrentFix(x, report)),
+    tries: countFixAttempts(attempts, report?.reopened_at),
+    closed_at: a.auto_decide_checked_at ?? null,
+    newest: {
+      id: a.id,
+      status: a.status ?? '',
+      pr_url: a.pr_url ?? null,
+      pr_state: a.pr_state ?? null,
+      merged_at: a.merged_at ?? null,
+      failure_category: a.failure_category ?? null,
+      error: a.error ? a.error.slice(0, 600) : null,
+      created_at: started(a),
+      completed_at: a.completed_at ?? null,
+    },
   }
 }
 
@@ -63,7 +103,7 @@ export type WaitingCause =
   | 'verdict'
   /** Any other failed run, nothing retried it. */
   | 'run_failed'
-  /** Merged, or still running: not waiting at all (the caller skips it). */
+  /** Merged, shipped in another pull request, or still running: not waiting at all (the caller skips it). */
   | 'none'
 
 const REAPED_RE = /^Reaped:/i
@@ -72,6 +112,7 @@ const STOPPED_RE = /timed out|SIGTERM|SIGKILL|stopped by|index file open failed|
 /** Why a report with no fix in flight is waiting, from its newest attempt. */
 export function waitingCause(h: ReportHistory | null | undefined): WaitingCause {
   if (!h) return 'never_tried'
+  if (h.fixed) return 'none'
   const a = h.newest
   if (a.merged_at || a.pr_state === 'merged') return 'none'
   if (a.pr_state === 'open' || a.pr_state === 'draft') return 'none'
@@ -89,6 +130,22 @@ export function waitingCause(h: ReportHistory | null | undefined): WaitingCause 
 /** When the report last moved: its newest attempt's end (or start). */
 function lastProgressAt(h: ReportHistory): string {
   return h.newest.completed_at ?? h.newest.created_at
+}
+
+/** A closed fix gets this long for a new try: nine of ten new tries started within five days, half within eight hours (60 days to 2027-01-01). */
+const RETRY_WAIT_MS = 3 * 86_400_000
+
+/**
+ * Mushi Mushi has stopped trying on this bug, so the next step is a person's ("Needs you", fix-queue.ts):
+ * its newest fix was closed, and its automatic tries are used up or no new one started in RETRY_WAIT_MS.
+ * Not while it waits in a worker's queue, and not when it came back after that try: nobody has tried it since.
+ */
+export function stoppedTrying(h: ReportHistory | null | undefined, opts: { now: Date; queued?: boolean }): boolean {
+  const cause = waitingCause(h)
+  if (!h || opts.queued || (cause !== 'parked' && cause !== 'pr_closed')) return false
+  if (h.tries === 0) return false
+  const closedAt = Math.max(Date.parse(lastProgressAt(h)), Date.parse(h.closed_at ?? '') || 0)
+  return fixBudgetSpent(h.tries ?? 0) || opts.now.getTime() - closedAt >= RETRY_WAIT_MS
 }
 
 // ── Expiry ──────────────────────────────────────────────────────────────────

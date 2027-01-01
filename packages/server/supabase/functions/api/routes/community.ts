@@ -18,6 +18,7 @@ import { z } from 'npm:zod@3'
 import { getServiceClient, getUserClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { retryAfter } from '../../_shared/retry-after.ts'
 
 const rlog = log.child('community-routes')
@@ -68,7 +69,7 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
     })
 
     if (error) {
-      rlog.error('mushi_link_reporter_token failed', { error: error.message, sub: userId })
+      rlog.error('mushi_link_reporter_token failed', { error: errorForLog(error), sub: userId })
       return c.json({ error: 'rpc_error' }, 500)
     }
 
@@ -99,7 +100,7 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
     })
 
     if (error) {
-      rlog.error('mushi_get_my_cross_app_reports failed', { error: error.message })
+      rlog.error('mushi_get_my_cross_app_reports failed', { error: errorForLog(error) })
       return c.json({ error: 'rpc_error' }, 500)
     }
 
@@ -122,7 +123,7 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
     const { data, error } = await supabase.rpc('mushi_get_my_reputation')
 
     if (error) {
-      rlog.error('mushi_get_my_reputation failed', { error: error.message })
+      rlog.error('mushi_get_my_reputation failed', { error: errorForLog(error) })
       return c.json({ error: 'rpc_error' }, 500)
     }
 

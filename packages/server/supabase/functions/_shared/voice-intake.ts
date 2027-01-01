@@ -43,6 +43,7 @@ import {
 import { dispatchFixForReport } from './dispatch.ts'
 import { AI_PART, withAiInteractionLine, withPlainAiNotice } from './ai-text-mark.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { removeStoredFiles } from './storage-remove.ts'
 
 const log = rootLog.child('voice-intake')
@@ -194,7 +195,7 @@ function duplicateResult(row: SessionRow): VoiceIngestResult {
 
 async function updateSession(db: SupabaseClient, id: string, patch: Record<string, unknown>): Promise<void> {
   const { error } = await db.from('voice_intake_sessions').update(patch).eq('id', id)
-  if (error) log.warn('voice_intake_sessions update failed', { sessionId: id, err: error.message })
+  if (error) log.warn('voice_intake_sessions update failed', { sessionId: id, err: errorForLog(error) })
 }
 
 async function findSession(
@@ -261,7 +262,7 @@ function mimeFromPath(path: string): string {
 
 async function removeFromBucket(db: SupabaseClient, path: string): Promise<void> {
   const { error } = await removeStoredFiles(db as never, VOICE_INTAKE_BUCKET, [path])
-  if (error) log.warn('voice audio delete failed', { path, err: error.message })
+  if (error) log.warn('voice audio delete failed', { path, err: errorForLog(error) })
 }
 
 /**
@@ -313,7 +314,7 @@ async function createVoiceReport(
     created_at: now,
   })
   if (error) {
-    log.error('voice report insert failed', { sessionId: input.sessionId, errMsg: error.message, errCode: error.code })
+    log.error('voice report insert failed', { sessionId: input.sessionId, errMsg: errorForLog(error), errCode: error.code })
     return null
   }
 
@@ -324,7 +325,7 @@ async function createVoiceReport(
       { onConflict: 'report_id,stage', ignoreDuplicates: true },
     )
   if (queueError && queueError.code !== '23505') {
-    log.error('voice report queued for classification failed', { reportId, errMsg: queueError.message })
+    log.error('voice report queued for classification failed', { reportId, errMsg: errorForLog(queueError) })
   }
 
   triggerVoiceClassification(db, reportId, input.projectId)
@@ -390,7 +391,7 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
     .eq('project_id', projectId)
     .maybeSingle()
   if (settingsErr) {
-    log.error('voice settings could not be read', { projectId, source, error: settingsErr.message })
+    log.error('voice settings could not be read', { projectId, source, error: errorForLog(settingsErr) })
     void trace.end()
     return failed('', VOICE_FAILURE.internal, 'The voice settings of this project could not be read, so nothing was saved. Send it again in a minute.')
   }
@@ -443,7 +444,7 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
       void trace.end()
       if (raced) return duplicateResult(raced)
     }
-    log.error('voice_intake_sessions insert failed', { projectId, source, err: insertErr?.message })
+    log.error('voice_intake_sessions insert failed', { projectId, source, err: insertErr ? errorForLog(insertErr) : undefined })
     void trace.end()
     return failed('', VOICE_FAILURE.internal, 'Could not record the request. Try again.')
   }
@@ -521,7 +522,7 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
                 : code === VOICE_FAILURE.emptyTranscript
                   ? "I couldn't hear anything in that clip."
                   : 'Transcription failed. Check the OpenAI key in Settings → AI keys and try again.'
-        log.warn('voice transcription failed', { sessionId, code, err: String(err).slice(0, 300) })
+        log.warn('voice transcription failed', { sessionId, code, err: errorForLog(err) })
         await updateSession(db, sessionId, { status: 'failed', refusal_reason: code, audio_sha256: audioSha256 })
         if (input.audioPath && retentionDays === 0) await removeFromBucket(db, input.audioPath)
         return failed(sessionId, code, human)
@@ -560,7 +561,7 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
       if (usageErr) {
         log.warn('usage_events voice_minutes_transcribed insert failed (non-fatal)', {
           sessionId,
-          err: usageErr.message,
+          err: errorForLog(usageErr),
         })
       }
 
@@ -576,7 +577,7 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
           const { error: upErr } = await db.storage
             .from(VOICE_INTAKE_BUCKET)
             .upload(path, copy, { contentType: mimeForExtension(ext), upsert: true })
-          if (upErr) log.warn('voice audio retention upload failed', { sessionId, err: upErr.message })
+          if (upErr) log.warn('voice audio retention upload failed', { sessionId, err: errorForLog(upErr) })
           else retainedAudioPath = path
         }
       } else if (input.audioPath) {
@@ -698,8 +699,7 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
       ),
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    log.error('voice intake pipeline failed', { sessionId, projectId, source, err: message.slice(0, 500) })
+    log.error('voice intake pipeline failed', { sessionId, projectId, source, err: errorForLog(err) })
     await updateSession(db, sessionId, { status: 'failed', refusal_reason: 'internal_error' })
     return failed(sessionId, VOICE_FAILURE.internal, 'Something went wrong while processing the voice note.')
   } finally {

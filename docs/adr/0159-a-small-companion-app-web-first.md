@@ -28,7 +28,10 @@ measurements are in the plan, [`console-on-the-phone.md`](../execplans/console-o
    fix that is stuck. Only to people who may decide, grouped, with quiet hours, each with its own switch. A tap opens
    that bug. For the first kind the rule of "Needs you" changes, on every screen: a serious bug with a diagnosis
    (critical or high, reported by a person) joins it, so there is still one rule and one number. The lead agent decided
-   that on 2026-12-24, on the owner's behalf; the owner can reverse it.
+   that on 2026-12-24, on the owner's behalf; the owner can reverse it. Amended 2027-01-01, decided the same way: a bug
+   joins "Needs you" too when Mushi has stopped trying to fix it. Its pull request was closed and both automatic tries are
+   used up, or three days passed since the close with no new one. Nothing would move such a bug again, and "Nothing needs you" was said
+   beside it. A bug nobody has tried, or one in a worker's queue, stays out. Its notice is "a fix that is stuck".
 4. **On a phone "Fix it" is the first button** and copying the prompt is behind "…". On wide screens copying the prompt
    stays the main way, and also on a phone where GitHub is not connected. "Fix it" still asks before it starts. Merge
    keeps every check and hold it has.

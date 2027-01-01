@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { findingsInAll, problemPhrase, rankProblems, recipeVerdict, type VerdictDetector } from './recipeVerdict'
+import { findingsInAll, problemPhrase, rankProblems, recipeVerdict, riskSplit, type VerdictDetector } from './recipeVerdict'
 import { checkFixPrompt } from './riskChecks'
 import { holesSplit, holesSplitWords } from './dependencyHoles'
 import { blueprintFindings } from '../../lib/checkCardStatus'
 
 const det = (over: Partial<VerdictDetector>): VerdictDetector => ({ ruleId: 'x', title: 'A check passes', state: 'ok', findings: [], ...over })
+
+describe('riskSplit', () => {
+  it('says how the list adds up when suspected checks stand in it, and nothing when they do not', () => {
+    const real = det({ state: 'finding', findings: [{ severity: 'warn' }] })
+    const suspected = det({ state: 'finding', findings: [{ severity: 'warn', evidence: 'suspected' }] })
+    expect(riskSplit([real, real, real, suspected])).toBe('3 need you, 1 suspected')
+    expect(riskSplit([real, suspected])).toBe('1 needs you, 1 suspected')
+    expect(riskSplit([real])).toBe('')
+    expect(riskSplit([suspected])).toBe('')
+  })
+})
 
 describe('recipeVerdict', () => {
   it('leads with the worst risk check and offers the fix-all prompt for dependency holes', () => {

@@ -41,6 +41,7 @@ import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { AGENT_ACCOUNT, agentAccountMessage } from '../../_shared/person-proof.ts'
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { requireSuperAdmin } from '../../_shared/super-admin.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
 import { orgCustomer } from '../../_shared/org-billing.ts'
@@ -229,7 +230,7 @@ async function provisionTesterAccount(
     .single()
 
   if (error || !row?.id) {
-    rlog.error('provision_tester_failed', { authUserId, error: error?.message })
+    rlog.error('provision_tester_failed', { authUserId, error: errorForLog(error) })
     return null
   }
 
@@ -262,7 +263,7 @@ function withheldNotFound(c: Context): Response {
 }
 
 function withheldWriteFailed(c: Context, action: 'approve' | 'deny', id: string, detail: string): Response {
-  rlog.error('Withheld redemption write failed', { redemptionId: id, action, error: detail })
+  rlog.error('Withheld redemption write failed', { redemptionId: id, action, error: errorForLog(detail) })
   return c.json({
     ok: false,
     error: {
@@ -617,7 +618,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
         if (error.code === '23505') {
           return c.json({ ok: false, error: { code: 'handle_taken', message: 'That handle is taken. Pick a different one.' } }, 409)
         }
-        rlog.error('Tester profile update failed', { testerId: tester.id, error: error.message })
+        rlog.error('Tester profile update failed', { testerId: tester.id, error: errorForLog(error) })
         return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Your profile could not be saved. Nothing was changed — try again.' } }, 500)
       }
     }
@@ -626,7 +627,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
         .from('mushi_tester_profiles')
         .upsert({ tester_id: tester.id, ...profileUpdates }, { onConflict: 'tester_id' })
       if (error) {
-        rlog.error('Tester profile details update failed', { testerId: tester.id, error: error.message })
+        rlog.error('Tester profile details update failed', { testerId: tester.id, error: errorForLog(error) })
         return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Your bio and skills could not be saved. Try again.' } }, 500)
       }
     }
@@ -788,7 +789,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       )
 
     if (error) {
-      rlog.error('Tester KYC upsert failed', { testerId: tester.id, error: error.message })
+      rlog.error('Tester KYC upsert failed', { testerId: tester.id, error: errorForLog(error) })
       return c.json({
         ok: false,
         error: { code: 'DB_ERROR', message: 'Your tax details could not be saved. Nothing was stored — try again.' },
@@ -809,7 +810,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const { data: exportData, error } = await supabase.rpc('export_tester_data', { p_tester_id: tester.id })
     const refused = (exportData as { error?: string } | null)?.error
     if (error || refused) {
-      rlog.error('Tester export failed', { testerId: tester.id, error: error?.message ?? refused })
+      rlog.error('Tester export failed', { testerId: tester.id, error: errorForLog(error ?? refused) })
       return c.json({ ok: false, error: { code: 'EXPORT_FAILED', message: 'Your data export could not be prepared. Try again in a moment.' } }, 500)
     }
     return c.json({ ok: true, data: exportData ?? {} })
@@ -827,7 +828,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const { data: deleted, error } = await supabase.rpc('delete_tester_data', { p_tester_id: tester.id })
     const refused = (deleted as { error?: string } | null)?.error
     if (error || refused) {
-      rlog.error('Tester delete failed', { testerId: tester.id, error: error?.message ?? refused })
+      rlog.error('Tester delete failed', { testerId: tester.id, error: errorForLog(error ?? refused) })
       return c.json({ ok: false, error: { code: 'DELETE_FAILED', message: 'Your tester data could not be deleted. Nothing was removed — try again, or contact support.' } }, 500)
     }
     return c.json({ ok: true })
@@ -845,7 +846,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase RPC returns opaque jsonb
     const { data: raw, error } = await (supabase as any).rpc('get_tester_apps_enriched', { p_tester_id: tester.id })
     if (error) {
-      rlog.error('get_tester_apps_enriched RPC failed', { error: error.message })
+      rlog.error('get_tester_apps_enriched RPC failed', { error: errorForLog(error) })
       return c.json({ error: 'db_error' }, 500)
     }
 
@@ -1160,7 +1161,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       .single()
 
     if (subErr) {
-      rlog.error('Failed to insert tester_submission', { error: subErr.message })
+      rlog.error('Failed to insert tester_submission', { error: errorForLog(subErr) })
       return c.json({ error: 'db_error' }, 500)
     }
 
@@ -1193,11 +1194,11 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
           .update({ report_id: ingestResult.reportId })
           .eq('id', submission.id)
       } else {
-        rlog.warn('ingestReport failed for tester submission', { error: ingestResult.error, submissionId: submission.id })
+        rlog.warn('ingestReport failed for tester submission', { error: errorForLog(ingestResult.error), submissionId: submission.id })
       }
     } catch (err) {
       // Non-blocking: the submission row is created even if ingestReport fails.
-      rlog.error('ingestReport threw for tester submission', { error: String(err), submissionId: submission.id })
+      rlog.error('ingestReport threw for tester submission', { error: errorForLog(err), submissionId: submission.id })
     }
 
     // Wave 6: If the published app has a Sentry DSN, forward a Sentry event
@@ -1213,7 +1214,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
         submissionType,
         appId: app.id,
       }).catch(err => {
-        rlog.warn('Sentry DSN forward failed', { error: String(err), submissionId: submission.id })
+        rlog.warn('Sentry DSN forward failed', { error: errorForLog(err), submissionId: submission.id })
       })
     }
 
@@ -1380,7 +1381,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
         }
       } catch (err) {
         rlog.warn('Stripe Pro credit failed — refunding points', {
-          error: String(err),
+          error: errorForLog(err),
           redemptionId: redemption.id,
         })
         await supabase.from('tester_redemptions').update({ status: 'failed', failure_reason: 'stripe_credit_failed' }).eq('id', redemption.id)

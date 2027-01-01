@@ -35,6 +35,7 @@ import { foldedIntoOf } from './fix-loop-status.ts'
 import { recordMergedHead } from './fix-verify-db.ts'
 import { parseGithubRepoUrl } from './github.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { carriesFixCommit, CONTENT_ONLY_RATIO, contentOverlap, fileOverlap, findShippingRelease, foldedIntoFromComments, isRevertTitle, LISTED_CONTENT_RATIO, leftOutOfList, listsMushiReport, looksLikeRelease, prReference, replacesFix, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
 import { ShipGithub, toMerged, type FetchLike, type PullFacts } from './release-ship-github.ts'
 
@@ -238,7 +239,7 @@ export async function findFoldingPr(
     const instead = inTime.find(replaces) ?? open.find(replaces)
     return instead ? { number: instead.number, url: instead.url, replaces: true } : null
   } catch (err) {
-    log.warn('folded-PR check failed (non-fatal)', { prUrl: attempt.pr_url, err: err instanceof Error ? err.message : String(err) })
+    log.warn('folded-PR check failed (non-fatal)', { prUrl: attempt.pr_url, err: errorForLog(err) })
     return null
   }
 }
@@ -271,7 +272,7 @@ export async function noteFoldMergedWithoutProof(
       .maybeSingle()
     return !!done
   } catch (err) {
-    log.warn('fold merged note failed (non-fatal)', { reportId: attempt.report_id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('fold merged note failed (non-fatal)', { reportId: attempt.report_id, err: errorForLog(err) })
     return false
   }
 }
@@ -322,7 +323,7 @@ export async function promoteShippedFix(
         mergeSha: match.release.mergeSha,
         mergedAt: match.release.mergedAt ?? new Date().toISOString(),
       })
-      if (!rec.recorded) log.warn('regression watch row for a shipped fix not written', { fixAttemptId: attempt.id, err: rec.error ?? null })
+      if (!rec.recorded) log.warn('regression watch row for a shipped fix not written', { fixAttemptId: attempt.id, err: rec.error != null ? errorForLog(rec.error) : null })
     } else {
       log.warn('a fix shipped in a release with no known merge commit: the regression watch cannot see it', { fixAttemptId: attempt.id, release: match.release.number })
     }
@@ -408,7 +409,7 @@ async function shipFoldedMembers(
     }
     return shipped
   } catch (err) {
-    log.warn('release check of a combined fix member failed (non-fatal)', { err: err instanceof Error ? err.message : String(err) })
+    log.warn('release check of a combined fix member failed (non-fatal)', { err: errorForLog(err) })
     return 0
   }
 }
@@ -447,7 +448,7 @@ async function checkClosedFix(
     const { promoted } = await promoteShippedFix(db, attempt, match, repo)
     return { match, promoted }
   } catch (err) {
-    log.warn('release check of a closed fix failed (non-fatal)', { fixAttemptId: attempt.id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('release check of a closed fix failed (non-fatal)', { fixAttemptId: attempt.id, err: errorForLog(err) })
     return { match: null, promoted: false }
   }
 }
@@ -471,7 +472,7 @@ async function foldsMergedSinceVisit(db: Db, since: string, limit: number, clien
     .order('updated_at', { ascending: false })
     .limit(200)
   // The sweep goes on without them: they wait for their next visit, and the log says so.
-  if (error) log.warn('folded fixes not read (non-fatal)', { err: error.message })
+  if (error) log.warn('folded fixes not read (non-fatal)', { err: errorForLog(error) })
   if (error || !Array.isArray(reps)) return []
   const folds = new Map((reps as Array<{ id: string; custom_metadata: unknown }>).map((r) => [r.id, foldedIntoOf(r.custom_metadata)] as const))
   if (folds.size === 0) return []
@@ -486,7 +487,7 @@ async function foldsMergedSinceVisit(db: Db, since: string, limit: number, clien
     .gte('created_at', since)
     .order('updated_at', { ascending: true })
     .limit(200)
-  if (readErr) log.warn('folded fixes not read (non-fatal)', { err: readErr.message })
+  if (readErr) log.warn('folded fixes not read (non-fatal)', { err: errorForLog(readErr) })
   if (readErr || !Array.isArray(data)) return []
   const byBatch = new Map<string, { repo: string; number: number; fixes: ShipAttemptRow[] }>()
   for (const a of data as ShipAttemptRow[]) {
@@ -570,7 +571,7 @@ export async function reconcileReleaseShips(
   }
   const [recent, { data, error }] = await Promise.all([due(Math.max(windowStart, nowMs - RECENT_FIX_MS), Math.min(RECENT_FIX_SHARE, limit)), due(windowStart, limit)])
   if (error) {
-    log.warn('closed-fix scan failed', { err: error.message })
+    log.warn('closed-fix scan failed', { err: errorForLog(error) })
     return summary
   }
   const clients = new Map<string, ShipGithub | null>()
@@ -733,7 +734,7 @@ export async function shipScanMergedPr(
     }
     return promoted + (await members())
   } catch (err) {
-    log.warn('merged-PR release scan failed (non-fatal)', { repo: input.repo, pr: input.release.number, err: err instanceof Error ? err.message : String(err) })
+    log.warn('merged-PR release scan failed (non-fatal)', { repo: input.repo, pr: input.release.number, err: errorForLog(err) })
     return 0
   }
 }

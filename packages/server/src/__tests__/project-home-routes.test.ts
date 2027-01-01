@@ -313,6 +313,19 @@ describe('GET /v1/admin/projects/:id/home', () => {
     expect(await read({}, { failRead: (t) => (t === 'reports' ? 'boom' : null) })).toMatchObject({ fixing: null, waiting: null })
   })
 
+  // Home said "11 open bugs" while All apps said "3 open bugs, 8 library updates" (2027-01-01).
+  it('says how many open reports are library updates, from the rows and from the counts', async () => {
+    const read = async (opts: Parameters<typeof setup>[0] = {}) => {
+      const { app, db } = setup(opts)
+      const row = (id: string, severity: string, source: string | null) => ({ id, project_id: P, status: 'classified', severity, source, created_at: ago(30), lane: 'bug', custom_metadata: null })
+      db.tables.reports = [row('a', 'high', 'widget'), row('b', 'medium', null), row('c', 'medium', 'security_advisory'), row('d', 'medium', 'library_modernizer')]
+      return (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!.release.data.waiting
+    }
+    const want = { total: 4, counts: { high: 1, medium: 3 }, updates: { high: 0, medium: 2 } }
+    expect(await read()).toMatchObject(want)
+    expect(await read({ seriesRowCap: 1 })).toMatchObject(want)
+  })
+
   it('returns every section with exact counts and plain links', async () => {
     const { app } = setup()
     const res = await app.call('GET', '/v1/admin/projects/:id/home')
@@ -329,7 +342,7 @@ describe('GET /v1/admin/projects/:id/home', () => {
     expect(d.release.status).toBe('ok')
     expect(d.release.data.train).toMatchObject({ state: 'testing', prNumber: 812, active: true })
     // Open reports only (report 3 is fixed): 1 critical, 1 medium, 1 unrated.
-    expect(d.release.data.waiting).toEqual({ counts: { critical: 1, high: 0, medium: 1, low: 0, unrated: 1 }, total: 3 })
+    expect(d.release.data.waiting).toEqual({ counts: { critical: 1, high: 0, medium: 1, low: 0, unrated: 1 }, total: 3, updates: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 } })
 
     const needs = d.needsYou.data as Array<{ id: string; text: string }>
     expect(needs.map((n) => n.id)).toEqual(['site_broken', 'critical_waiting', 'pipeline_hold', 'sdk_upgrade'])

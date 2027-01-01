@@ -36,6 +36,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { checkIngestQuota } from '../../_shared/quota.ts'
 import { queueReportClassification } from '../../_shared/report-classification.ts'
@@ -250,12 +251,12 @@ function callTokens(result: { experimental_providerMetadata?: unknown; providerM
 async function refreshRunCost(db: Db, runRowId: string): Promise<void> {
   const { data, error } = await db.from('ux_surfaces').select('cost_usd, judge_cached, score').eq('run_id', runRowId).limit(RUN_COST_PAGES_READ)
   if (error) {
-    slog.warn('run cost unreadable', { runRowId, err: error.message })
+    slog.warn('run cost unreadable', { runRowId, err: errorForLog(error) })
     return
   }
   const { cost_usd, cost } = runCostFromSurfaces((data ?? []) as RunCostRow[])
   const { error: upErr } = await db.from('ux_runs').update({ cost_usd, cost }).eq('id', runRowId)
-  if (upErr) slog.warn('run cost not saved', { runRowId, err: upErr.message })
+  if (upErr) slog.warn('run cost not saved', { runRowId, err: errorForLog(upErr) })
 }
 
 /** How many stored screenshots one "Check again" hashes. The page calls it once. */
@@ -293,7 +294,7 @@ async function storedPictureHash(db: Db, projectId: string, runId: string, thumb
     // As the upload hashes it: a web page has no system bars to leave out.
     return bytes ? await dHashPng(bytes, platform === 'web' ? 0 : PHONE_BAR_SHARE) : null
   } catch (err) {
-    slog.warn('stored picture unreadable', { path: path.slice(0, 160), err: String(err).slice(0, 160) })
+    slog.warn('stored picture unreadable', { path: path.slice(0, 160), err: errorForLog(err) })
     return null
   }
 }
@@ -307,7 +308,7 @@ async function screenMissed(db: Db, projectId: string, run: { id: string; platfo
   const runId = run.id
   const { data, error } = await db.from('ux_surfaces').select('path, label, capture_hash, thumbs, facts, score').eq('run_id', runId).limit(200)
   if (error) {
-    slog.warn('picture compare unreadable; scoring this screen', { runId, err: error.message })
+    slog.warn('picture compare unreadable; scoring this screen', { runId, err: errorForLog(error) })
     return null
   }
   const rows = (data ?? []) as Array<{ path: string; label: string | null; capture_hash: string | null; thumbs: unknown; facts: unknown; score: number | null }>
@@ -339,7 +340,7 @@ async function settleMissedScreens(db: Db, runId: string): Promise<void> {
     // The row as read: a write since then (a retry's new score) makes this update match nothing.
     const seen = row.updated_at
     const { error: upErr } = await db.from('ux_surfaces').update({ score: null, scorecard: null, status: 'blocked', note, updated_at: new Date().toISOString() }).eq('run_id', runId).eq('path', row.path).eq('updated_at', seen)
-    if (upErr) slog.warn('missed screen not cleared', { runId, path: row.path, err: upErr.message })
+    if (upErr) slog.warn('missed screen not cleared', { runId, path: row.path, err: errorForLog(upErr) })
   }
 }
 
@@ -527,7 +528,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         .order('updated_at', { ascending: false })
         .limit(1)
         .maybeSingle()
-      if (hitErr) slog.warn('score cache unreadable; scoring with the model', { projectId: a.projectId, err: hitErr.message })
+      if (hitErr) slog.warn('score cache unreadable; scoring with the model', { projectId: a.projectId, err: errorForLog(hitErr) })
       const reused = hit ? reuseScore((hit as { scorecard: unknown }).scorecard, facts) : null
       if (reused) {
         const moved = await reviewMoved()
@@ -591,7 +592,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       tokens = routed.result.usage
       usedModel = routed.model ?? (routed.usedProvider === 'openai' ? SCORECARD_FALLBACK : SCORECARD_MODEL)
     } catch (err) {
-      slog.warn('page not scored', { projectId: a.projectId, run: a.localRunId, page: facts.key, err: String(err).slice(0, 300) })
+      slog.warn('page not scored', { projectId: a.projectId, run: a.localRunId, page: facts.key, err: errorForLog(err) })
       // A failed call gives its charge back, so the retry does not eat the grouping's budget.
       await refundRunBudget(db, run.id, UX_SCORE_CALL_RESERVE_USD)
       return jsonError(c, 'LLM_UNAVAILABLE', 'The page could not be scored right now. Retry in a minute.', 503)
@@ -683,7 +684,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       } catch (err) {
         // The code's grouping still stands: shared causes and evidence matches need no model.
         await refundRunBudget(db, run.id, UX_GROUP_CALL_RESERVE_USD)
-        slog.warn('cross-page pass failed; keeping the code grouping', { projectId: a.projectId, run: a.localRunId, err: String(err).slice(0, 300) })
+        slog.warn('cross-page pass failed; keeping the code grouping', { projectId: a.projectId, run: a.localRunId, err: errorForLog(err) })
       }
     }
     // The run keeps its top causes, cross-page first (topCauses); the rest stay in the CLI's scorecard.json.
@@ -736,7 +737,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     for (const cause of plan.update) {
       const reportId = open.keys.get(cause.patternKey)!
       const { error } = await db.from('reports').update({ affected_screens: affectedScreens(cause, pageScores, now.toISOString()), updated_at: now.toISOString() }).eq('id', reportId)
-      if (error) slog.warn('open scorecard report not refreshed', { reportId, err: error.message })
+      if (error) slog.warn('open scorecard report not refreshed', { reportId, err: errorForLog(error) })
       else result.updated.push({ reportId, patternKey: cause.patternKey })
     }
     for (const cause of plan.file) {
@@ -762,7 +763,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       }
       await queueReportClassification(db, reportId, a.projectId)
       await db.from('usage_events').insert({ project_id: a.projectId, event_name: 'reports_ingested', quantity: 1, metadata: { report_id: reportId, source: 'ux_scorecard' } }).then(({ error: uErr }) => {
-        if (uErr) slog.warn('usage event insert failed', { reportId, err: uErr.message })
+        if (uErr) slog.warn('usage event insert failed', { reportId, err: errorForLog(uErr) })
       })
       await logAudit(db, a.projectId, a.userId, 'report.created', 'report', reportId, { source: 'ux_scorecard', run: a.localRunId, pattern_key: cause.patternKey }, { actorType: c.get('authMethod') === 'apiKey' ? 'api_key' : 'user' })
       result.filed.push({ reportId, patternKey: cause.patternKey, title: cause.title })
@@ -773,7 +774,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       const cause = causes[0]!
       if (made) {
         const saved = await saveCauseMark(db, { projectId: a.projectId, patternKey: cause.patternKey, dimension: cause.dimension, title: cause.title, verdict: 'bug', reportId: made.reportId, run: a.localRunId, userId: a.userId, now })
-        if (saved.error) slog.warn('bug verdict not kept', { projectId: a.projectId, err: saved.error.message })
+        if (saved.error) slog.warn('bug verdict not kept', { projectId: a.projectId, err: errorForLog(saved.error) })
       }
     }
     return c.json({ ok: true, data: result })
@@ -867,7 +868,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       const thumbs = hash ? { ...base, shot: hash } : { ...base, shotFailed: true }
       // Only if the row is as read: a capture uploaded meanwhile keeps its own screenshots (Mushi's review).
       const { data: upd, error: upErr } = await db.from('ux_surfaces').update({ thumbs }).eq('run_id', run.id).eq('path', r.path).eq('updated_at', seen).select('path')
-      if (upErr) slog.warn('picture hash not saved', { runId: run.id, path: r.path, err: upErr.message })
+      if (upErr) slog.warn('picture hash not saved', { runId: run.id, path: r.path, err: errorForLog(upErr) })
       else if (hash && (upd ?? []).length) hashed++
     }
     return c.json({ ok: true, data: { hashed, remaining: Math.max(0, missing.length - done) } })
@@ -1078,7 +1079,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     for (const cand of compareCandidates(run as never, list, partial)) {
       const { data: prev, error: prevErr } = await db.from('ux_surfaces').select('path, label, scorecard, facts').eq('run_id', cand.id).not('score', 'is', null).limit(200)
       if (prevErr) {
-        slog.warn('earlier check unreadable; not compared', { projectId, run: cand.local_run_id, err: prevErr.message })
+        slog.warn('earlier check unreadable; not compared', { projectId, run: cand.local_run_id, err: errorForLog(prevErr) })
         break
       }
       const prevPages = rescored(withoutMushiUi(((prev ?? []) as Array<{ path: string; label: string; scorecard: unknown; facts: unknown }>).map(scoredPageFromRow).filter((p): p is ScoredPage => !!p)), cand.platform as string | null | undefined)

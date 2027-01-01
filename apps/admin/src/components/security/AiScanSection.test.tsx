@@ -363,6 +363,12 @@ describe('aiScanView', () => {
     expect(none.skipped).toHaveLength(2)
   })
 
+  it('leaves the endpoint probes out for the card that lists them on their own row', () => {
+    const probe = { ...response().findings![0]!, scanner: 'endpoint_probes' as const, state: 'open' as const, severity: 'high' as const }
+    expect(aiStatusLine(response({ findings: [probe] })).text).toContain('1 to fix, 1 high')
+    expect(aiStatusLine(response({ findings: [probe] }), { withProbes: false }).text).not.toContain('to fix, 1 high')
+  })
+
   it('nothing found never reads as secure', () => {
     // A run that read everything (the fixture's run read part of the repo: see the r8 test below).
     const s = aiStatusLine(response({ findings: [], lastRun: { ...response().lastRun!, summary: { ...response().lastRun!.summary!, complete: { agent_rules: true, mcp_config: true, llm_calls: true }, sentence: 'Nothing found in the checks that ran.' } } }))

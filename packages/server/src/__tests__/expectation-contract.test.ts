@@ -117,13 +117,31 @@ describe('computeExpectation', () => {
       expect(computeExpectation(input([{ filename: 'pnpm-workspace.yaml', patch: workspace }, lock])).bucket).toBe('le10')
     })
 
+    it('a raised override with its test and changelog line, as security updates arrive', () => {
+      const override = ['@@', '-    "left-pad@>=1.0.0 <1.3.0": "^1.3.0",', '+    "left-pad@>=1.0.0 <1.3.1": "^1.3.1",', '+    "right-pad@<2.1.0": ">=2.1.0 <3"'].join('\n')
+      const beside = [{ filename: 'docs/CHANGELOG.md', patch: patch(2) }, { filename: 'scripts/left-pad.test.ts', patch: patch(60) }]
+      expect(computeExpectation(input([{ filename: 'package.json', patch: override }, lock, ...beside], held, { outcome: 'hold' }))).toMatchObject({ bucket: 'le10', risk: 'high' })
+      const yaml = "@@\n+  # Fixed only in 1.3.1.\n+  'left-pad@>=1.0.0 <1.3.1': '>=1.3.1 <2'"
+      expect(computeExpectation(input([{ filename: 'pnpm-workspace.yaml', patch: yaml }, lock])).bucket).toBe('le10')
+    })
+
     it.each([
       ['a script', '-    "build": "tsc"\n+    "build": "node x.js"'],
       ['a new package', '+    "new-thing": "1.0.0",'],
       ['a version from an address', '-    "a": "1.0.0"\n+    "a": "github:someone/a"'],
+      ['an override that swaps the package', '+    "a@<2.0.0": "npm:b@2.0.0"'],
+      ['a removed package', '-    "a": "1.0.0",\n-    "b": "1.0.0"\n+    "a": "1.0.1"'],
       ['no diff', null],
     ])('keeps about 30 minutes for %s', (_what, p) => {
       expect(computeExpectation(input([{ filename: 'package.json', patch: p }, lock])).bucket).toBe('le30')
+    })
+
+    it('reads a crafted version line at once (REGRESSION 2027-01-01, CodeQL js/redos)', () => {
+      for (const line of [`+!:0.0${'\t\t0'.repeat(60)}!`, `+!:0.0${'\t\t0'.repeat(5000)}!`, `+a${' '.repeat(200_000)}!`]) {
+        const start = performance.now()
+        expect(computeExpectation(input([{ filename: 'package.json', patch: `@@ -1 +1 @@\n${line}` }])).bucket).not.toBe('le10')
+        expect(performance.now() - start).toBeLessThan(500)
+      }
     })
 
     it('a code change beside it is read as code, without the lockfile lines', () => {

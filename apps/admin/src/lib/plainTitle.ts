@@ -8,6 +8,7 @@
  *          _shared/plain-title.ts, which titles the revert PRs it opens.
  */
 
+import { packageFirst } from './format'
 import { plainText } from './proposedFix'
 
 /** Default length of a one-line title. */
@@ -53,5 +54,5 @@ export function plainTitleOr(raw: string | null | undefined, fallback: string, m
  */
 export function bugTitle(raw: string, max = PLAIN_TITLE_MAX): string {
   const dash = raw.indexOf(' — ')
-  return plainTitleOr(dash >= 12 ? raw.slice(0, dash) : raw, raw, max)
+  return plainTitleOr(packageFirst(dash >= 12 ? raw.slice(0, dash) : raw), raw, max)
 }
