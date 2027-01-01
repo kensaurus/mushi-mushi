@@ -156,9 +156,9 @@ export const LANDING_INSTALL = {
   tabs: [
     // Lovable/Bolt first (ADR 0056): a no-code founder is the same buyer.
     { id: 'lovable', label: 'Lovable or Bolt', connect: 'Sign up free, then copy your script tag from the Script tag tab on the setup page.' },
-    { id: 'claude-code', label: 'Claude Code', connect: 'Run this in your terminal. It adds Mushi Mushi to Claude Code. Sign in to it after step 2, when your app exists.' },
-    { id: 'cursor', label: 'Cursor', connect: 'Click to add Mushi Mushi to Cursor, then open a chat. Sign in to it after step 2, when your app exists.' },
-    { id: 'other', label: 'Other editors', connect: 'Pick yours: VS Code, Windsurf, Zed, Claude Desktop and more. Sign in to it after step 2, when your app exists.' },
+    { id: 'claude-code', label: 'Claude Code', connect: 'Run this in your terminal. It adds Mushi Mushi to Claude Code. After step 2, run claude mcp login mushi to sign in.' },
+    { id: 'cursor', label: 'Cursor', connect: 'Click to add Mushi Mushi to Cursor, then open a chat. Your browser asks you to sign in later: do step 2 first.' },
+    { id: 'other', label: 'Other editors', connect: 'Pick yours: VS Code, Windsurf, Zed, Claude Desktop and more. Your browser asks you to sign in later: do step 2 first.' },
   ],
   steps: {
     connect: 'Connect your editor',

@@ -9,7 +9,7 @@ description: What to open in the Mushi Mushi console every day, what each page w
 
 # Your daily five minutes in the console
 
-The console shows what your users reported, what broke and what is fixed.
+The console is the website where your bug reports arrive. This is what to look at each day, and what to leave alone.
 
 - Open **Home** and read the first line. It says the one thing to do first.
 - "Nothing needs you right now." and no red light? You are done for today.
@@ -39,14 +39,19 @@ Press the button. It opens the page where you do it. Some examples:
 | Your app stopped checking in | Your live app to have the report button again | Check the two Mushi Mushi settings at [your host](/quickstart#add-your-keys-where-your-site-is-hosted), then publish again |
 | A request waits for your OK | A yes or a no | Open [Waiting for your OK](/admin/approvals) |
 
-On **Fixes**, each row under **Needs you** wants one of four things:
+On **Fixes**, the first words of a row under **Needs you** say what it wants:
 
-- **A change to review.** An agent wrote a fix. Read it, then merge it or ask for changes.
-- **An answer.** The agent asked you something. Type the answer and press **Retry with my answer**.
-- **A second try.** The fix failed. Read why, then try again or fix it yourself.
-- **A start.** A serious bug that nobody has decided about yet.
+| The row says | You do |
+| --- | --- |
+| **Ready to review** | An agent wrote a fix. Open its pull request (the proposed change on GitHub), read it, and merge it if it is right |
+| **Question** | The agent asked you something. Press **Answer and retry**, type your answer, then press **Retry with my answer** |
+| **Fix failed** | Read why in the same row, then press its button, often **Try again** |
+| **Agent stopped** | It gave up without a question. Press **Retry**, and add what you know if it helps |
+| **Maybe fixed** | Check your app. If the bug is gone, press **It is fixed: close** |
+| **No code bug** | If you agree, press **Not a code bug** |
+| **Serious bug** or **Fix closed** | Nobody is working on it. Open the bug and copy its fix prompt, or close it |
 
-Is a bug already fixed? Close it with **It is fixed: close**.
+Any other words? Read the sentence in the row. It says what to decide.
 
 ### Go down the list (1 minute)
 
@@ -55,11 +60,12 @@ leave it for tomorrow. Was the first one a big change to read? Then that was eno
 
 ## Only sometimes
 
-| When | Open | What it tells you |
+| When | Open | Why |
 | --- | --- | --- |
 | Before you publish a release | **Check**, then [Is it safe to ship?](/admin/security) | What blocks the release |
 | After you publish | **Ship**, then [What went live](/admin/releases) | Whether your fix reached your users |
 | A fix went live before anybody decided about it | **Check**, then [Changes to read](/admin/sign-offs) | Which one to read first |
+| You tried a fix that is live | The bug, or its row on [Fixes](/admin/fixes) | Press **It works now** or **It came back**, so the bug is confirmed or opens again |
 | You have more than one app | [All apps](/admin/portfolio) | Which app needs you first |
 
 ## What can wait
@@ -127,3 +133,5 @@ It never says that a job failed when nobody reported that.
 ## See it
 
 The report button on a real app (glot.it), and the Fixes page of the Mushi Mushi console. Click a picture to open the live page.
+
+The picture of Fixes is older than the menu: the five steps now stand in the menu at the side, not on top.

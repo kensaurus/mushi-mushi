@@ -146,7 +146,7 @@ export const CONCEPTS_INDEX_LEDE =
   'A user runs into something broken. Mushi Mushi records it, tells you in plain English what went wrong, and gives your editor instructions for the fix.'
 
 export const ADMIN_INDEX_LEDE =
-  'The console shows what your users reported, what broke and what is fixed.'
+  'The console is the website where your bug reports arrive. This is what to look at each day, and what to leave alone.'
 
 export const INCIDENT_LOOP_LEDE =
   'A user hit a bug in your live app, and you want your AI to fix it. The bug arrives in your Mushi Mushi list with the likely cause, and you paste its fix prompt into Cursor. If you build with AI, start here.'

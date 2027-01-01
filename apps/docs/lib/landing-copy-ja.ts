@@ -142,9 +142,9 @@ const LANDING_INSTALL_JA: Localized<typeof LANDING_INSTALL> = {
   label: '使っているツール',
   tabs: [
     { id: 'lovable', label: 'Lovable・Bolt', connect: '無料で登録して、セットアップ画面の Script tag タブからスクリプトタグをコピーします。' },
-    { id: 'claude-code', label: 'Claude Code', connect: 'ターミナルで実行すると、Claude Code に Mushi Mushi が追加されます。サインインは、手順 2 でアプリができてから行います。' },
-    { id: 'cursor', label: 'Cursor', connect: 'クリックして Cursor に Mushi Mushi を追加し、チャットを開きます。サインインは、手順 2 でアプリができてから行います。' },
-    { id: 'other', label: 'ほかのエディタ', connect: 'VS Code、Windsurf、Zed、Claude Desktop などから選べます。サインインは、手順 2 でアプリができてから行います。' },
+    { id: 'claude-code', label: 'Claude Code', connect: 'ターミナルで実行すると、Claude Code に Mushi Mushi が追加されます。手順 2 のあとで claude mcp login mushi を実行してサインインします。' },
+    { id: 'cursor', label: 'Cursor', connect: 'クリックして Cursor に Mushi Mushi を追加し、チャットを開きます。サインインはあとでブラウザに表示されます。先に手順 2 を行ってください。' },
+    { id: 'other', label: 'ほかのエディタ', connect: 'VS Code、Windsurf、Zed、Claude Desktop などから選べます。サインインはあとでブラウザに表示されます。先に手順 2 を行ってください。' },
   ],
   steps: {
     connect: 'エディタをつなぐ',
