@@ -197,10 +197,12 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="section-title">Your code on GitHub</h3>
-          <HelpNote className="mt-0.5">
-            Mushi Mushi reads the repository to explain bugs and opens each fix as a draft pull request you review.
-            You choose which repositories it can see. Your tests run on a pull request before a person has read it, so keep
-            passwords and keys out of workflows that run on branches and pull requests, or put them behind a required approval.
+          <HelpNote
+            className="mt-0.5 text-xs text-fg-secondary"
+            lead="Keep passwords and keys out of workflows that run on branches and pull requests, or put them behind a required approval."
+          >
+            Your tests run on a pull request before a person has read it. Mushi Mushi reads the repository to explain
+            bugs and opens each fix as a draft pull request you review. You choose which repositories it can see.
           </HelpNote>
         </div>
         {accessMissing && phase.kind !== 'picking' && phase.kind !== 'saving' ? (
