@@ -11,6 +11,10 @@
  *                                            the person's reason (POST …/safety/stops/:id/reset)
  *            held (the quality gate, 0102)   Open the oldest: the oldest held fix's bug page
  *
+ *          With one cause, its Reset is the filled button beside the heading: starting fixes again is what
+ *          a person comes for. With more, each row has its own, outlined (ADR 0130 §7: no filled button in
+ *          a row). While a stop is on, the pause buttons are plain, not red (console walk, 2027-01-01).
+ *
  *          Beside each decision, "Pause …" turns on the one pause switch that stops the cause
  *          (shown once per switch, on the first row it stops: causes share switches),
  *          and "Pause all fixes" turns on New fixes, Coding agents and Merges (AI calls stay as
@@ -40,7 +44,7 @@ import { PromptDialog } from '../ConfirmDialog'
 import { consoleDate } from '../../lib/format'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { reportDetailPath } from '../../lib/reportUrl'
-import { SWITCH_LABELS, type SafetyStop, type SwitchState } from '../../lib/safetyStops'
+import { pausedByStops, SWITCH_LABELS, type SafetyStop, type SwitchState } from '../../lib/safetyStops'
 import { useToast } from '../../lib/toast'
 import { useFocusRefresh } from '../../lib/useFocusRefresh'
 
@@ -240,6 +244,7 @@ export function FixStopsAndon({
     onChanged?.()
   }
 
+  const pauseKind = stopRows.length > 0 ? 'quiet' : 'destructive'
   // Several causes share one switch: its control shows once, on the first row it stops (group repeats).
   const shownSwitches = new Set<SwitchKey>()
   function pauseButton(on: readonly SwitchKey[], cause: string, testId: string) {
@@ -255,7 +260,7 @@ export function FixStopsAndon({
     }
     return (
       <Btn
-        kind="destructive"
+        kind={pauseKind}
         glyph="stop"
         variant="link"
         size="sm"
@@ -278,7 +283,7 @@ export function FixStopsAndon({
 
   const pauseAll = (
     <Btn
-      kind="destructive"
+      kind={pauseKind}
       glyph="stop"
       variant="ghost"
       size="sm"
@@ -335,11 +340,11 @@ export function FixStopsAndon({
     const off = on(current)
     const everyApp = on(safety?.switches?.platform)
     // The queue's own list of stops can fail to load while this read answers.
-    const stopped = (safety?.stops ?? []).some((s) => !s.reset_at)
+    const stopped = pausedByStops(safety?.stops ?? [])
     const list = (ks: readonly SwitchKey[]) => ks.map(inSentence).join(', ')
     const said = everyApp.length
       ? `Paused by Mushi Mushi for every app: ${list(everyApp)}`
-      : stopped ? 'A safety stop has paused automatic fixes' : allPaused ? 'All fixes are paused' : off.length ? `Paused: ${list(off)}` : 'Fixes are not paused'
+      : stopped ? `${stopped} by a safety stop` : allPaused ? 'All fixes are paused' : off.length ? `Paused: ${list(off)}` : 'Fixes are not paused'
     if (!reading && !current) return null
     return (
       <section aria-label="Pause fixes" className={`flex min-h-8 flex-wrap items-center gap-x-3 text-sm ${reading ? 'invisible' : ''}`} data-testid="fix-pause-line">
@@ -358,10 +363,21 @@ export function FixStopsAndon({
     )
   }
 
-  const title = stopRows.length > 0 ? 'Automatic fixes are paused' : 'Fixes are held'
+  const resetButton = (cause: string, variant: 'primary' | 'ghost') => {
+    const ids = (safety?.stops ?? []).filter((x) => !x.reset_at && x.cause === cause).map((x) => x.id)
+    if (!manage || ids.length === 0) return null
+    return (
+      <Btn kind="save" glyph="undo" variant={variant} size="sm" data-testid={`fix-stops-andon-reset-${cause}`} onClick={() => setPending({ kind: 'reset', cause, ids })}>
+        Reset
+      </Btn>
+    )
+  }
+  const onlyStop = stopRows.length === 1 ? stopRows[0]! : null
+  // Until the stops themselves are read, only that one is on is known.
+  const title = stopRows.length > 0 ? (pausedByStops(safety?.stops ?? []) ?? 'A safety stop is on') : 'Fixes are held'
   return (
     <section aria-label={title} className="layout-section" data-testid="fix-stops-andon">
-      <h2 className="mb-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
+      <h2 className="mb-1 flex flex-wrap items-center gap-2 text-base font-semibold text-fg">
         <StatusWord state={stopRows.length > 0 ? 'blocks' : 'needs_you'} />
         {title}
         <span className={`ml-auto flex flex-wrap items-center gap-3 ${unseen ? '[&>button]:invisible' : ''}`}>
@@ -370,6 +386,7 @@ export function FixStopsAndon({
               Review and reset in Safety stops
             </Link>
           )}
+          {onlyStop && resetButton(onlyStop.cause, 'primary')}
           {manage &&
             (allPaused ? (
               <span className="inline-flex items-center gap-1 text-2xs text-fg-muted" data-testid="fix-stops-andon-all-paused">
@@ -384,7 +401,6 @@ export function FixStopsAndon({
       <ul className={`divide-y divide-rule-subtle text-xs ${unseen ? '[&_button]:invisible' : ''}`}>
         {stopRows.map((s) => {
           const label = stopCauseLabel(s.cause)
-          const ids = (safety?.stops ?? []).filter((x) => !x.reset_at && x.cause === s.cause).map((x) => x.id)
           return (
             <li key={`stop:${s.cause}`} className="flex flex-wrap items-center gap-x-3 py-1" data-testid="fix-stops-andon-row">
               <StatusMark status="failed" />
@@ -393,11 +409,7 @@ export function FixStopsAndon({
                 {s.count} {s.count === 1 ? 'stop' : 'stops'}
               </span>
               <span className="text-fg-secondary">since {consoleDate(s.since, { time: true, now })}</span>
-              {manage && ids.length > 0 && (
-                <Btn kind="save" glyph="undo" variant="link" size="sm" data-testid={`fix-stops-andon-reset-${s.cause}`} onClick={() => setPending({ kind: 'reset', cause: s.cause, ids })}>
-                  Reset
-                </Btn>
-              )}
+              {onlyStop ? null : resetButton(s.cause, 'ghost')}
               {pauseButton([switchForStopCause(s.cause)], label, `fix-stops-andon-pause-${s.cause}`)}
             </li>
           )

@@ -161,8 +161,12 @@ export function filedAiKeys(findings: readonly AiFindingView[]): Set<string> {
   return new Set(findings.filter((f) => !['closed_proven', 'dismissed', 'closed'].includes(f.state)).map((f) => f.key ?? ''))
 }
 
-/** The one status line. Never says "secure". */
-export function aiStatusLine(data: AiScanResponse | null): { text: string; tone: 'info' | 'warn' | 'danger' | 'neutral' } {
+/**
+ * The one status line. Never says "secure". `withProbes: false` leaves the endpoint probes' findings
+ * out, for "Ready to ship?": they have a row of their own there, and the AI row said "Not checked"
+ * over "1 to fix, 1 high", the probe's finding a second time (console walk, 2027-01-01).
+ */
+export function aiStatusLine(data: AiScanResponse | null, { withProbes = true }: { withProbes?: boolean } = {}): { text: string; tone: 'info' | 'warn' | 'danger' | 'neutral' } {
   if (!data) return { text: 'Loading.', tone: 'info' }
   if (!data.available) return { text: 'The AI and agents scan is not set up on this server yet.', tone: 'neutral' }
   if (data.running) return { text: 'Scanning your repo now. The result appears here when it finishes.', tone: 'info' }
@@ -171,7 +175,7 @@ export function aiStatusLine(data: AiScanResponse | null): { text: string; tone:
     // No command in a status line (2026-12-05): the AI and agents section shows it once, under a disclosure.
     return { text: data.githubConnected ? 'Not scanned yet. Scan now, or run the scan in your own CI.' : 'Not scanned yet. Connect GitHub, or run the scan in your own CI.', tone: 'info' }
   }
-  const active = activeAiFindings(data.findings ?? [])
+  const active = activeAiFindings(data.findings ?? []).filter((f) => withProbes || f.scanner !== 'endpoint_probes')
   const high = active.filter((f) => f.severity === 'high').length
   const worth = worthALook(data.lastRun.summary, filedAiKeys(data.findings ?? [])).length
   if (active.length) return { text: `${active.length} to fix${high ? `, ${high} high` : ''}${worth ? `, ${worth} worth a look` : ''}.`, tone: high ? 'danger' : 'warn' }

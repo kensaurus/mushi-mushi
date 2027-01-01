@@ -24,7 +24,7 @@ import { PartPane } from '../components/recipe/PartPane'
 import { PartPlan } from '../components/recipe/PartPlan'
 import { RecipeFilePane, recipeFileState } from '../components/recipe/RecipeFilePane'
 import { elementsBehindWorst, elementStateMeta, orderedRecipeElements, partStatus, reasonAfterState, worstFirst } from '../components/recipe/recipeState'
-import { DEPENDENCY_RULE, findingsInAll, rankProblems, recipeVerdict } from '../components/recipe/recipeVerdict'
+import { DEPENDENCY_RULE, findingsInAll, rankProblems, recipeVerdict, riskSplit } from '../components/recipe/recipeVerdict'
 import { RiskCheckPane, shipWords } from '../components/recipe/RiskCheckPane'
 import { checkFixPrompt, riskCheckMark, type RiskCheck } from '../components/recipe/riskChecks'
 import { RunLine } from '../components/signal/RunLine'
@@ -260,6 +260,7 @@ function Blueprint({ projectId }: { projectId: string }) {
   const cut = verdict.sentence.indexOf('. ') + 1
   const [answer, then] = cut > 0 ? [verdict.sentence.slice(0, cut), verdict.sentence.slice(cut)] : [verdict.sentence, null]
   const found = findingsInAll(blueprintFindings(elements))
+  const split = riskSplit(all.flatMap((r) => (r.group === 'risk' && r.check ? [r.check] : [])))
   const head = (
     <div className="layout-nested flex shrink-0 flex-col bg-surface-raised">
       <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule-subtle px-4 py-1.5 text-sm" data-testid="recipe-status" data-tone={verdict.tone}>
@@ -297,7 +298,7 @@ function Blueprint({ projectId }: { projectId: string }) {
             strong
             title={g.title}
             count={inGroup.length}
-            after={g.id === 'parts' && found ? <span className="ml-auto font-normal text-fg-secondary" title="Every finding on a part that needs you, the number Checks shows for What it is built from">{found}</span> : null}
+            after={g.id === 'parts' && found ? <span className="ml-auto font-normal text-fg-secondary" title="Every finding on a part that needs you, the number Checks shows for What it is built from">{found}</span> : g.id === 'risk' && split ? <span className="ml-auto font-normal text-fg-secondary" data-testid="recipe-risk-split">{split}</span> : null}
             open={open}
             onToggle={g.folds ? () => setToggled((now) => ({ ...now, [g.id]: !open })) : undefined}
             data-testid={`recipe-${g.id}`}

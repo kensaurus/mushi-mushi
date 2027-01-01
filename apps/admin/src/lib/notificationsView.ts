@@ -90,6 +90,7 @@ const TYPE_TITLE: Record<string, string> = {
   fixed: 'Bug fixed',
   fix_failed: 'Fix attempt failed',
   reward: 'Reward',
+  points_awarded: 'Points given',
   comment_reply: 'Reply',
   dismissed: 'Dismissed',
   duplicate_linked: 'Same bug as another',

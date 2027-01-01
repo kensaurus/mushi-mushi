@@ -88,7 +88,7 @@ function VersionTable({ view }: { view: UpdateCenterView }) {
         {view.packages.map((p) => (
           <tr key={p.package} className="border-t border-edge-subtle">
             <td className="py-1.5 pr-3 max-sm:pr-2">
-              <span className="block font-semibold whitespace-nowrap">{p.package}</span>
+              <span className="block font-semibold sm:whitespace-nowrap">{phone ? p.package.split('/').flatMap((part, i) => (i ? ['/', <wbr key={i} />, part] : [part])) : p.package}</span>
               {phone ? state(p) : null}
             </td>
             <td className="py-1.5 pr-3 max-sm:pr-2">{p.installed ? <span className={`ground-figure ${p.current === false ? 'text-fg-secondary' : 'text-fg'}`}>{p.installed}</span> : 'not checked yet'}</td>
