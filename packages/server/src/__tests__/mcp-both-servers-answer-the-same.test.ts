@@ -234,6 +234,14 @@ describe('a tool that is off on this connection', () => {
     expect(listed).toEqual(expect.arrayContaining(['run_qa_story', 'get_fix_context']))
   })
 
+  it('find_tools: a broad search turns on the toolset of the best match, not every one it touched', async () => {
+    const { tools, next } = JSON.parse(textOf(await askHosted('find_tools', { query: 'cost' }, { features: ['core'] }))) as { tools: Array<{ name: string; toolset: string; enabled: boolean }>; next: string }
+    const off = tools.filter((t) => !t.enabled)
+    expect(new Set(off.map((t) => t.toolset)).size).toBeGreaterThan(1)
+    expect(next).toContain(`?features=core,${off[0]!.toolset} and reconnect`)
+    expect(next).toContain(off[0]!.name)
+  })
+
   it('enable_toolset gives the same address, and keeps what the connection has', async () => {
     const { next } = JSON.parse(textOf(await askHosted('enable_toolset', { toolset: 'qa' }, { features: ['core', 'triage'] })))
     expect(next).toContain('?features=core,triage,qa and reconnect')

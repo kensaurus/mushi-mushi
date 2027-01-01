@@ -11,7 +11,7 @@
  *          is ever replaced; everything a person wrote stays as it is. The
  *          `--with-rules` text goes into its file the same way.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import type { McpClient } from './mcp-config.js'
 
@@ -93,7 +93,8 @@ export function agentNoteFiles(cwd: string, ide: McpClient): string[] {
 /** A link in a cloned repo may point anywhere: what we write stays inside the app folder. */
 function staysInside(cwd: string, path: string): boolean {
   let there = path
-  while (!existsSync(there)) there = dirname(there)
+  // lstat sees a link whose target is missing; realpath then refuses it, and writeBlock says so.
+  while (!lstatSync(there, { throwIfNoEntry: false })) there = dirname(there)
   const rel = relative(realpathSync(cwd), realpathSync(there))
   return !rel.startsWith('..') && !isAbsolute(rel)
 }
@@ -119,7 +120,8 @@ function writeBlock(opts: {
     // Read each file just before writing it: CLAUDE.md may be a link to the AGENTS.md written a moment ago.
     const existing = existsSync(path) ? readFileSync(path, 'utf8') : ''
     // With markers there is no old text to find: our block holds the same words.
-    const old = unmarked && !existing.includes('<!-- mushi:start') ? existing.replace(unmarked, () => `${block}\n`) : existing
+    const theirEnds = (text: string) => (existing.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text)
+    const old = unmarked && !existing.includes('<!-- mushi:start') ? existing.replace(theirEnds(unmarked), () => theirEnds(`${block}\n`)) : existing
     const edit = withAgentNote(old, block)
     if (edit.kind === 'broken') {
       return [`! ${file} has a mushi:start or mushi:end line without its partner. It was left alone: delete those lines and run this again.`]

@@ -2101,14 +2101,15 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         toolset: TOOL_FEATURE_MAP[hit.name] ?? null,
         enabled: listed.has(hit.name),
       }))
-      const off = [...new Set(tools.filter((t) => !t.enabled && t.toolset).map((t) => t.toolset as string))]
+      // Best match first. Only its toolset: a broad search touches many, and the address would turn all of them on.
+      const off = tools.find((t) => !t.enabled && t.toolset)
       return {
         tools,
         next:
           tools.length === 0
             ? 'No tool matched. Try other words, or call use_mushi with your intent.'
-            : off.length > 0
-              ? ctx.turnOn('To turn on the tools marked enabled:false', off)
+            : off?.toolset
+              ? `${ctx.turnOn(`To turn on ${off.name} (toolset ${off.toolset})`, [off.toolset])} For another tool marked enabled:false, put its toolset in place of ${off.toolset}.`
               : 'Every tool listed is already on.',
       }
     },

@@ -145,6 +145,10 @@ describe('writeAgentNotes', () => {
       }
       expect(writeAgentNotes({ cwd: dir, ide: 'cursor', projectId: PROJECT }).join('\n')).toContain('outside this folder')
       expect(readFileSync(join(outside, 'rules.md'), 'utf8')).toBe(OWN)
+
+      rmSync(join(outside, 'rules.md'))
+      expect(writeAgentNotes({ cwd: dir, ide: 'cursor', projectId: PROJECT }).join('\n')).toContain('Could not write AGENTS.md')
+      expect(existsSync(join(outside, 'rules.md'))).toBe(false)
     } finally {
       rmSync(outside, { recursive: true, force: true })
     }

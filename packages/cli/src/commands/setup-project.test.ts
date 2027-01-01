@@ -269,6 +269,10 @@ describe('mushi setup: the note for coding agents', () => {
       await withRules('cursor')
       expect(readFileSync(path, 'utf8')).toBe(`${marked}Mine.\n`)
     }
+    const windows = (text: string) => text.replace(/\n/g, '\r\n')
+    writeFileSync(path, windows(`${unmarked}Mine.\n`))
+    await withRules('cursor')
+    expect(readFileSync(path, 'utf8')).toBe(windows(`${marked}Mine.\n`))
   })
 
   it('names no project when every project is wired', async () => {
