@@ -11,6 +11,9 @@
  *                                            the person's reason (POST …/safety/stops/:id/reset)
  *            held (the quality gate, 0102)   Open the oldest: the oldest held fix's bug page
  *
+ *          Reset is the filled button: with fixes already stopped, starting them again is what a person
+ *          comes for, so there the pause buttons are plain, not red (console walk, 2027-01-01).
+ *
  *          Beside each decision, "Pause …" turns on the one pause switch that stops the cause
  *          (shown once per switch, on the first row it stops: causes share switches),
  *          and "Pause all fixes" turns on New fixes, Coding agents and Merges (AI calls stay as
@@ -240,6 +243,7 @@ export function FixStopsAndon({
     onChanged?.()
   }
 
+  const pauseKind = stopRows.length > 0 ? 'quiet' : 'destructive'
   // Several causes share one switch: its control shows once, on the first row it stops (group repeats).
   const shownSwitches = new Set<SwitchKey>()
   function pauseButton(on: readonly SwitchKey[], cause: string, testId: string) {
@@ -255,7 +259,7 @@ export function FixStopsAndon({
     }
     return (
       <Btn
-        kind="destructive"
+        kind={pauseKind}
         glyph="stop"
         variant="link"
         size="sm"
@@ -278,7 +282,7 @@ export function FixStopsAndon({
 
   const pauseAll = (
     <Btn
-      kind="destructive"
+      kind={pauseKind}
       glyph="stop"
       variant="ghost"
       size="sm"
@@ -361,7 +365,7 @@ export function FixStopsAndon({
   const title = stopRows.length > 0 ? 'Automatic fixes are paused' : 'Fixes are held'
   return (
     <section aria-label={title} className="layout-section" data-testid="fix-stops-andon">
-      <h2 className="mb-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
+      <h2 className="mb-1 flex flex-wrap items-center gap-2 text-base font-semibold text-fg">
         <StatusWord state={stopRows.length > 0 ? 'blocks' : 'needs_you'} />
         {title}
         <span className={`ml-auto flex flex-wrap items-center gap-3 ${unseen ? '[&>button]:invisible' : ''}`}>
@@ -382,7 +386,7 @@ export function FixStopsAndon({
         </span>
       </h2>
       <ul className={`divide-y divide-rule-subtle text-xs ${unseen ? '[&_button]:invisible' : ''}`}>
-        {stopRows.map((s) => {
+        {stopRows.map((s, i) => {
           const label = stopCauseLabel(s.cause)
           const ids = (safety?.stops ?? []).filter((x) => !x.reset_at && x.cause === s.cause).map((x) => x.id)
           return (
@@ -394,7 +398,7 @@ export function FixStopsAndon({
               </span>
               <span className="text-fg-secondary">since {consoleDate(s.since, { time: true, now })}</span>
               {manage && ids.length > 0 && (
-                <Btn kind="save" glyph="undo" variant="link" size="sm" data-testid={`fix-stops-andon-reset-${s.cause}`} onClick={() => setPending({ kind: 'reset', cause: s.cause, ids })}>
+                <Btn kind="save" glyph="undo" variant={i === 0 ? 'primary' : 'ghost'} size="sm" data-testid={`fix-stops-andon-reset-${s.cause}`} onClick={() => setPending({ kind: 'reset', cause: s.cause, ids })}>
                   Reset
                 </Btn>
               )}

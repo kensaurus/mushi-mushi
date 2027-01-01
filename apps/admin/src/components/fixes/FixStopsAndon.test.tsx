@@ -136,6 +136,16 @@ describe('FixStopsAndon', () => {
     expect(q('fix-stops-andon-open-screens')).not.toBeNull()
   })
 
+  it('leads with Reset: one filled button, and no red pause while fixes are already paused', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
+    await render({ stops: STOPS, held: HELD, projectId: PID })
+    const reset = Array.from(container.querySelectorAll('[data-testid^="fix-stops-andon-reset"]'))
+    expect(reset.filter((b) => b.getAttribute('data-button-strength') === 'main')).toHaveLength(1)
+    const pauses = Array.from(container.querySelectorAll<HTMLElement>('[data-testid^="fix-stops-andon-pause"], [data-testid="fix-stops-andon-stop-all"]')).filter((b) => b.tagName === 'BUTTON')
+    expect(pauses.length).toBeGreaterThan(1)
+    expect(pauses.map((b) => b.getAttribute('data-button-kind'))).toEqual(pauses.map(() => 'quiet'))
+  })
+
   it('pauses one cause with a reason, keeping a switch the owner already paused', async () => {
     state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
     const onChanged = vi.fn()
