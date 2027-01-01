@@ -2,9 +2,11 @@
  * FILE: packages/server/supabase/functions/_shared/github-oidc.ts
  * PURPOSE: Verify a GitHub Actions OIDC token (RS256, Web Crypto only) so a
  *          workflow can call an edge function without holding a long-lived
- *          Supabase credential. Today the only caller is release.yml's
- *          `catalog-sync` job, which asks `sdk-versions-cron` to re-read npm
- *          right after a publish.
+ *          Supabase credential. Two callers, each with its own policy:
+ *          release.yml's `catalog-sync` job, which asks `sdk-versions-cron` to
+ *          re-read npm right after a publish (SDK_CATALOG_OIDC_POLICY), and
+ *          e2e-realworld.yml's `robot-pages` job, which brings `qa-story-runner`
+ *          the text of pages only a browser can read (ROBOT_PAGES_OIDC_POLICY).
  *
  * What a token must prove (SDK_CATALOG_OIDC_POLICY):
  *   - issued by GitHub Actions (`iss`), for this audience (`aud`);
@@ -58,6 +60,15 @@ export const SDK_CATALOG_OIDC_POLICY: GithubOidcPolicy = {
   repositoryOwnerId: MUSHI_REPOSITORY_OWNER_ID,
   workflowRef: RELEASE_WORKFLOW_REF,
   events: ['push', 'workflow_dispatch'],
+}
+
+/** The daily browser job of the robot tests (ADR 0175). Keep both in sync with the workflow. */
+export const ROBOT_PAGES_OIDC_POLICY: GithubOidcPolicy = {
+  audience: 'mushi-robot-pages',
+  repositoryId: MUSHI_REPOSITORY_ID,
+  repositoryOwnerId: MUSHI_REPOSITORY_OWNER_ID,
+  workflowRef: 'kensaurus/mushi-mushi/.github/workflows/e2e-realworld.yml@refs/heads/master',
+  events: ['schedule', 'workflow_dispatch'],
 }
 
 export type GithubOidcClaims = Record<string, unknown>
@@ -278,7 +289,7 @@ export async function authorizeServiceRoleOrGithubOidc(
         ok: false,
         error: {
           code: 'UNAUTHORIZED',
-          message: 'Requires the service-role bearer or a GitHub OIDC token from the release workflow',
+          message: 'Requires the service-role bearer or a GitHub OIDC token from the workflow this function trusts',
         },
       }),
       { status: 401, headers: { 'Content-Type': 'application/json' } },

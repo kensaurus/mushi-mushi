@@ -272,7 +272,9 @@ verify_jwt = false
 # qa-story-runner runs every minute via pg_cron `qa-story-runner-tick` (see
 # migration 20260516000000_qa_story_runner_cron.sql). It picks up due stories
 # from `qa_stories` and dispatches them to firecrawl_actions / browserbase /
-# local providers. Auth is enforced inside the handler.
+# local providers. Auth inside: the service-role bearer, or for the daily browser
+# job a GitHub Actions OIDC token (_shared/github-oidc.ts), which the gateway
+# would reject.
 [functions.qa-story-runner]
 verify_jwt = false
 
