@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2027-01-01-bugs-and-updates-apart",
+      "date": "2027-01-01",
+      "title": "All apps counts bugs and library updates apart",
+      "summary": "An app with 3 bugs and 8 library updates no longer says \"11 open bugs\". Urgent bugs move an app up the list. \"Code checks failing\" counts the code people have, not pull requests still in work, and Home's light says the same."
+    },
+    {
+      "id": "2027-01-01-fewer-false-warnings",
+      "date": "2027-01-01",
+      "title": "Fewer warnings about things that are fine",
+      "summary": "No more warning for a webhook that does arrive, or for an app that only receives messages in Slack. Home says whether your front page answers, also without a Firecrawl key. What went live names a deploy by its day and time.",
+      "upgrade": {
+        "change": "The safety stop for your own worker counts runs. One run that fixes five bugs together and fails is one failure; before, it was five, and two such runs paused the worker.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off. Eight failed runs in a row still pause the worker, and only a person starts it again."
+      }
+    },
+    {
       "id": "2027-01-01-no-blame-for-outside-failures",
       "date": "2027-01-01",
       "title": "A fix is not blamed when the failure came from outside",
