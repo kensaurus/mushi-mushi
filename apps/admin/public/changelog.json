@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2027-01-01-no-blame-for-outside-failures",
+      "date": "2027-01-01",
+      "title": "A fix is not blamed when the failure came from outside",
+      "summary": "Mushi Mushi tests approved fixes together before it merges them. When that test fails on a fix that had already passed the same checks with the same code, the fix stays in line instead of being marked as broken.",
+      "upgrade": {
+        "change": "Such a fix is tried again after the next change to your main branch or to the fix itself. Before, it was blocked and could be sent to an agent for repair.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off. A fix that really fails is blocked as before."
+      }
+    },
+    {
       "id": "2026-12-30-calmer-header",
       "date": "2026-12-30",
       "title": "Team, Activity and Ask Mushi are in the menu now",
