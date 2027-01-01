@@ -154,7 +154,7 @@ describe('snippet injection under --yes (finding 2)', () => {
     writeFileSync(join(dir, 'src/main.ts'), 'app()\n')
     writeFileSync(join(dir, 'src/mushi.ts'), "import { Mushi } from 'mushi-mushi'\n")
     const plan = await planSnippetInjection(dir, vanilla)
-    expect(plan).toEqual({ kind: 'present', file: 'src/mushi.ts' })
+    expect(plan).toEqual({ kind: 'present', file: 'src/mushi.ts', unused: true })
     expect(await applySnippetPlan(plan, { yes: true, confirm: never })).toEqual(plan)
     expect(readFileSync(join(dir, 'src/main.ts'), 'utf8')).toBe('app()\n')
   })

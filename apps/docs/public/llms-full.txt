@@ -517,8 +517,8 @@ It opens your browser once, where you sign in or make a free account. Then it in
 package and writes your settings. In most apps the last part is yours: it prints a few lines of
 code for you to paste.
 
-**Next.js needs two files.** The terminal prints `app/providers.tsx`. The button appears only
-after `app/layout.tsx` uses it: [copy both files](/quickstart/react#nextjs-app-router).
+**Next.js needs two files.** The terminal prints both, `app/providers.tsx` and `app/layout.tsx`. The
+button appears only after the second one uses the first: [see both files](/quickstart/react#nextjs-app-router).
 Another kind of app? [Pick it below](#pick-your-framework).
 
 Now start your app, or restart it if it was running, and open it in your browser.
@@ -2338,9 +2338,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
-`npx mushi-mushi` prints only the first file. It does not change your app's code, and its
-checklist ticks the code as added once the first file is there. Without the second file there is
-no button.
+`npx mushi-mushi` does not change these files for you. From version 0.57.0 of the CLI it prints
+both, with the paths of your app, and its checklist ticks the code only when a layout (or
+`pages/_app`) really uses the first file. Until then the line says "added, not yet used", and
+there is no button.
 
 Keep callbacks such as `beforeSend` inside `providers.tsx`, because a Server
 Component cannot pass functions to a client one.
@@ -11379,12 +11380,12 @@ without installing it for good.
 2. **Signs you in** through your browser, and makes a project and a key that can only send reports.
 3. **Installs `mushi-mushi`** with the package manager your lockfile uses. React Native and Capacitor apps get their own package, `@mushi-mushi/react-native` or `@mushi-mushi/capacitor`.
 4. **Writes two settings** (your project ID and key) to `.env.local`, or to `.env` if you already have one. Each name gets the prefix your framework needs, such as `VITE_` or `NEXT_PUBLIC_`. A Node server gets plain `MUSHI_` names in `.env`, or in the file your start script loads with `--env-file`.
-5. **Shows the code to add.** For a plain JavaScript app it offers to add it for you and asks first (with `--yes` it adds it). For React, Next.js, Vue and the others it prints the code and one line naming the file to paste it into, because that code has to wrap your app and a wizard that rewrites your components can break them.
+5. **Shows the code to add.** For a plain JavaScript app it offers to add it for you and asks first (with `--yes` it adds it). For React, Next.js, Vue and the others it prints the code and one line naming the file to paste it into, because that code has to wrap your app and a wizard that rewrites your components can break them. Next.js needs a second edit, in `app/layout.tsx`, and it prints that too: the button does not show until you do it.
 6. **Offers to send a test report**, so you see your first report in the [console](https://mushi.kensaur.us). It goes straight from your terminal: it checks your key and our server, not the code in your app.
 7. **Ends with a checklist.** A line is ticked only when the wizard saw it happen, and each open line has its next step:
    - dependencies installed
    - settings written
-   - SDK added to your app's code
+   - SDK added to your app's code ("added, not yet used" means that the code is there, but nothing starts it)
    - app connected (your app itself has checked in)
    - test report received
 
@@ -11530,7 +11531,8 @@ Running the wizard a second time is safe:
 - If your project ID, key or endpoint is already in the env file, the wizard
   asks before replacing it. With `--yes` (and in non-interactive shells) it
   replaces it and names what it replaced. Other `MUSHI_*` settings stay.
-- If your code already uses Mushi Mushi, it is left alone.
+- If your code already uses Mushi Mushi, it is left alone. In a Next.js app whose layout does not
+  use the provider yet, it prints that edit again.
 - The install step runs again; pass `--skip-install` to print the install
   command instead. When Mushi Mushi is already a dependency, the wizard
   suggests `npx mushi-mushi --audit`, which runs health checks instead of the

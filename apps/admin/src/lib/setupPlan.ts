@@ -120,7 +120,8 @@ I look at it there and press once. Never ask me for a key or a password.`
 export function firstSetupRequest(projectId: string): string {
   return `Add Mushi Mushi to this app. It puts a bug report button in the app and explains every report.
 1. In this app's folder, run: ${cliCommand(`npx mushi-mushi --yes --project-id ${projectId}`)}
-   It prints a sign-in link. Show it to me and wait while I approve. If it prints code and names a file, add the code there.
+   It prints a sign-in link. Show it to me and wait while I approve. If it prints code, add it to the file it names and make sure the app uses it.
+   In Next.js, wrap {children} in app/layout.tsx with the new <Providers>: the button does not show until you do this.
    If it stops with an error, tell me what it said and stop here.
 2. So that you can use Mushi Mushi yourself, run: ${cliCommand('npx mushi-mushi setup --ide claude')}
    In Cursor, use --ide cursor.
