@@ -305,13 +305,21 @@ describe('liveConfirmation: E4, confirmed live', () => {
 
   it('a report with a stop signal is confirmed when Sentry has not seen it since the fix went live, for 72 hours', () => {
     const quiet = [{ last_seen_at: after(-2) }]
-    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: quiet, now: NOW })).toEqual({ by: 'signal', at: after(72) })
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: quiet, first_visit_at: after(1), now: NOW })).toEqual({ by: 'signal', at: after(72) })
     // Too soon after the deploy.
-    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: quiet, now: Date.parse(after(10)) })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: quiet, first_visit_at: after(1), now: Date.parse(after(10)) })).toBeNull()
     // Seen again after the fix went live, or never recorded: not stopped.
-    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [{ last_seen_at: after(5) }], now: NOW })).toBeNull()
-    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [{ last_seen_at: null }], now: NOW })).toBeNull()
-    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [...quiet, { last_seen_at: after(1) }], now: NOW })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [{ last_seen_at: after(5) }], first_visit_at: after(1), now: NOW })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [{ last_seen_at: null }], first_visit_at: after(1), now: NOW })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [...quiet, { last_seen_at: after(1) }], first_visit_at: after(1), now: NOW })).toBeNull()
+  })
+
+  it('silence counts only when somebody used the app after the fix went live', () => {
+    const base = { status: 'fixed', live_at: LIVE, sentry_links: [{ last_seen_at: after(-2) }], now: NOW }
+    expect(liveConfirmation(base)).toBeNull()
+    expect(liveConfirmation({ ...base, first_visit_at: null })).toBeNull()
+    expect(liveConfirmation({ ...base, first_visit_at: after(-1) })).toBeNull()
+    expect(liveConfirmation({ ...base, first_visit_at: after(80) })).toEqual({ by: 'signal', at: after(80) })
   })
 
   it('a pass on a dev machine or against a dev address says nothing about production', () => {
@@ -326,18 +334,18 @@ describe('liveConfirmation: E4, confirmed live', () => {
   it('a reporter who said "not fixed" is never overruled by a check or a quiet signal', () => {
     // The reply keeps the first reopened_at (COALESCE) and has no time of its own: fail closed.
     expect(liveConfirmation({ status: 'fixed', live_at: LIVE, regression_count: 1, acceptance_runs: [{ status: 'passed', finished_at: after(5), ...PROD }] })).toBeNull()
-    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, regression_count: 2, sentry_links: [{ last_seen_at: after(-1) }], now: NOW })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, regression_count: 2, sentry_links: [{ last_seen_at: after(-1) }], first_visit_at: after(1), now: NOW })).toBeNull()
     // A person can still confirm it.
     expect(liveConfirmation({ status: 'verified', regression_count: 1 })?.by).toBe('person')
   })
 
   it('a kind with no stop signal never reaches E4 by waiting: only a person or an acceptance check', () => {
-    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [], now: NOW + 30 * 86_400_000 })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, sentry_links: [], first_visit_at: after(1), now: NOW + 30 * 86_400_000 })).toBeNull()
   })
 
   it('a reopen after the fix went live beats every automatic proof', () => {
     expect(liveConfirmation({ status: 'fixed', live_at: LIVE, reopened_at: after(4), acceptance_runs: [{ status: 'passed', finished_at: after(5), ...PROD }] })).toBeNull()
-    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, reopened_at: after(4), sentry_links: [{ last_seen_at: after(-1) }], now: NOW })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, reopened_at: after(4), sentry_links: [{ last_seen_at: after(-1) }], first_visit_at: after(1), now: NOW })).toBeNull()
     // A reopen before this fix went live is an older story.
     expect(liveConfirmation({ status: 'fixed', live_at: LIVE, reopened_at: after(-48), acceptance_runs: [{ status: 'passed', finished_at: after(5), ...PROD }] })?.by).toBe('acceptance')
   })

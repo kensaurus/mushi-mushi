@@ -104,7 +104,7 @@ live:
 | A person | The reporter tapped "it works" in your app, or someone on your team set the bug to Confirmed |
 | The check that found it | A check finding's own check ran again and passed |
 | An acceptance check | A QA story made from this report ran on a cloud runner against your deployed site, and passed after the fix's first production deploy, with no failed run since |
-| A quiet signal | The bug's linked Sentry issues have not been seen for 72 hours since the fix went live |
+| A quiet signal | The bug's linked Sentry issues have not been seen for 72 hours since the fix went live, and somebody used the app in that time or later |
 
 A reopen, or a reporter saying "not fixed", beats every automatic route: only a person can
 confirm such a bug. A kind of bug with no signal that can stop (wrong wording, an empty page,

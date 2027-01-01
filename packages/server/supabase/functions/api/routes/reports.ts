@@ -93,7 +93,7 @@ import { breakdownWordsOf } from '../../_shared/breakdown-words.ts';
 import { breakdownsShown } from '../../_shared/breakdowns-shown.ts';
 import { loadSecurityFindings, parseAuditFiledFilter, parseFixStateFilter, UNSORTED_FILING_FILTER, unsortedFilers, parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER, securityFixStates } from '../../_shared/security-findings.ts';
 import { withSentryQuiet, type SentryLinkState } from '../../_shared/fix-queue.ts';
-import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks, SENTRY_LINKS_MAX } from '../../_shared/live-proof.ts';
+import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readFirstVisit, readSentryLinks, SENTRY_LINKS_MAX } from '../../_shared/live-proof.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
@@ -1454,6 +1454,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       liveAt,
       acceptanceRuns,
       sentryLinks: sentryLinksRes.error ? null : ((sentryLinksRes.data ?? []) as unknown as Array<{ last_seen_at?: string | null }>),
+      // Silence proves the fix only if somebody used the app since (ADR 0139, amendment 2027-01-02).
+      firstVisitAt: liveAt && (sentryLinksRes.data ?? []).length > 0 ? await readFirstVisit(db as never, data.project_id as string, liveAt) : null,
     }));
     // One status for the bug page header (ADR 0075 §4); the Fix offer reads the kinds (ADR 0134).
     const strata = await loadFixOutcomeStrata(db as never);

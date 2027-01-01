@@ -38,6 +38,8 @@ const story = (id: string, reportId: string, over: Row = {}): Row => ({ id, proj
 const run = (storyId: string, status: string, finishedAt: string): Row => ({ story_id: storyId, status, finished_at: finishedAt })
 const sentry = (reportId: string, lastSeen: string | null): Row => ({ report_id: reportId, project_id: P, system: 'sentry', external_id: `S-${reportId}`, created_at: ago(500), last_seen_at: lastSeen })
 
+const visit = (startedAt: string, over: Row = {}): Row => ({ project_id: P, started_at: startedAt, is_bot: false, ...over })
+
 /** r-acc: acceptance passed after live. r-sig: Sentry quiet for 4 days after live. */
 function world(extra: Record<string, Row[]> = {}) {
   return makeFakeDb({
@@ -46,6 +48,7 @@ function world(extra: Record<string, Row[]> = {}) {
     qa_stories: [story('s-acc', 'r-acc'), ...(extra.qa_stories ?? [])],
     qa_story_runs: [run('s-acc', 'failed', ago(50)), run('s-acc', 'passed', ago(40)), run('s-acc', 'passed', ago(30)), ...(extra.qa_story_runs ?? [])],
     report_external_issues: [sentry('r-sig', ago(100)), ...(extra.report_external_issues ?? [])],
+    end_user_sessions: extra.end_user_sessions ?? [visit(ago(90))],
     reporter_notifications: [],
     notification_deliveries: [],
     end_user_activity: [],
@@ -79,8 +82,25 @@ describe('sweepLiveConfirmations: Live becomes Confirmed (ADR 0139)', () => {
     const r = row(db, 'r-sig')
     expect(r.status).toBe('verified')
     expect((r.custom_metadata as { resolution: unknown }).resolution).toEqual({
-      kind: 'signal', proof: 'Sentry has not seen it since the fix went live, three days or more.', at: new Date(Date.parse(ago(96)) + SIGNAL_QUIET_MS).toISOString(), live_at: ago(96), by: 'fix-verifier',
+      kind: 'signal', proof: 'Sentry has not seen it since the fix went live, three days or more, and people used the app.', at: new Date(Date.parse(ago(96)) + SIGNAL_QUIET_MS).toISOString(), live_at: ago(96), by: 'fix-verifier',
     })
+  })
+
+  it('a quiet signal proves nothing while nobody has used the app since the fix went live', async () => {
+    // No visit, only a bot, only a visit that began before the deploy, or another app's visit.
+    for (const end_user_sessions of [[], [visit(ago(50), { is_bot: true })], [visit(ago(97))], [visit(ago(50), { project_id: 'p2' })]]) {
+      const db = world({ end_user_sessions })
+      await sweep(db)
+      expect(row(db, 'r-sig').status).toBe('fixed')
+      // An acceptance check ran in production itself: it needs no visitor.
+      expect(row(db, 'r-acc').status).toBe('verified')
+    }
+  })
+
+  it('the first visit after the three days confirms it then, not earlier', async () => {
+    const db = world({ end_user_sessions: [visit(ago(2)), visit(ago(1))] })
+    await sweep(db)
+    expect((row(db, 'r-sig').custom_metadata as { resolution: { at: string } }).resolution.at).toBe(ago(2))
   })
 
   it('the reporter hears nothing and earns nothing from this write', async () => {
@@ -96,7 +116,7 @@ describe('sweepLiveConfirmations: Live becomes Confirmed (ADR 0139)', () => {
     await sweep(db)
     for (const [id, by] of [['r-acc', 'acceptance'], ['r-sig', 'signal']] as const) {
       const r = row(db, id)
-      const c = liveConfirmation(liveProofInput(r as never, { liveAt: null, acceptanceRuns: [], sentryLinks: null }))
+      const c = liveConfirmation(liveProofInput(r as never, { liveAt: null, acceptanceRuns: [], sentryLinks: null, firstVisitAt: null }))
       expect(c?.by).toBe(by)
     }
   })
@@ -203,6 +223,7 @@ describe('a check made at triage must have failed before the fix went live', () 
     qa_stories: stories,
     qa_story_runs: runs,
     report_external_issues: [],
+    end_user_sessions: [visit(ago(90))],
     reporter_notifications: [],
     notification_deliveries: [],
     end_user_activity: [],

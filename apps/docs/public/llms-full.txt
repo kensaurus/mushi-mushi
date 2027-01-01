@@ -166,7 +166,8 @@ your agent to mark it fixed. When Mushi Mushi opened the pull request, the bug r
 after the merge, then **Live** when Mushi Mushi sees a production deploy with it.
 
 The bug reads **Confirmed** only when something proves the fix works:
-the reporter taps "it works", a check passes again, or Sentry stays quiet for 72 hours. See
+the reporter taps "it works", a check passes again, or Sentry stays quiet for 72 hours
+and somebody has used the app since. See
 [After the fix](/quickstart/live-to-confirmed).
 
 ## Troubleshooting
@@ -1823,7 +1824,7 @@ The bug reads **Confirmed** when one of these happens after the fix went live:
 | Someone on your team checks the app and sets the workflow step to **Confirmed** | Every bug |
 | The check that found it runs again and passes | Check findings, such as a security finding you re-test ([Proving it closed](/admin/security#proving-it-closed)) |
 | A QA story made from the report, run by a cloud runner against your deployed site, passes | Every bug |
-| Sentry has not seen the bug's linked issues for 72 hours | Bugs with a linked Sentry issue |
+| Sentry has not seen the bug's linked issues for 72 hours, and somebody has used the app since the fix | Bugs with a linked Sentry issue, in an app that sends visits |
 
 **You'll see:** **Confirmed** on the bug, with one line that names what proved it.
 
@@ -6318,7 +6319,7 @@ evidence reaches E4, only when one of these happened after the fix went live:
 | A person | The reporter tapped "it works" in your app, or someone on your team confirmed it | Every kind of bug |
 | The check | The check that found it ran again and passed | Check findings |
 | An acceptance check | A QA story made from the report, run by a cloud runner against your deployed site (never localhost), passed after the fix's first production deploy, and no run failed since | Every kind of bug |
-| A quiet signal | Sentry has not seen the bug's linked issues for 72 hours since the fix went live | Bugs with a signal that can stop |
+| A quiet signal | Sentry has not seen the bug's linked issues for 72 hours since the fix went live, and somebody used the app after it. Silence from an app nobody opened proves nothing | Bugs with a signal that can stop |
 
 - A check that passed before the fix was live proves nothing about the fix.
 - A reopen, or a reporter saying "not fixed", beats every automatic route. Only a person can
@@ -6587,7 +6588,8 @@ A reporter never hears "fixed" before the fix is confirmed. Their own "it works"
 Inside the console the words are stricter. A bug whose fix is done reads **Live**. It reads
 **Confirmed** only when the fix is proved to work: the reporter says it works, the check
 that found it passes again, an acceptance check made from the report passes in production,
-or (for a bug with a signal that can stop) Sentry stays quiet for 72 hours. The console
+or (for a bug with a signal that can stop) Sentry stays quiet for 72 hours
+and somebody has used the app since the fix. The console
 never says "Fixed" about a bug. See [Evidence, not confidence](/concepts/evidence-not-confidence#live-is-not-confirmed).
 
 The **Promise health** section of [Triage grading](/admin/judge#promise-health) shows, for
@@ -35231,7 +35233,7 @@ live:
 | A person | The reporter tapped "it works" in your app, or someone on your team set the bug to Confirmed |
 | The check that found it | A check finding's own check ran again and passed |
 | An acceptance check | A QA story made from this report ran on a cloud runner against your deployed site, and passed after the fix's first production deploy, with no failed run since |
-| A quiet signal | The bug's linked Sentry issues have not been seen for 72 hours since the fix went live |
+| A quiet signal | The bug's linked Sentry issues have not been seen for 72 hours since the fix went live, and somebody used the app in that time or later |
 
 A reopen, or a reporter saying "not fixed", beats every automatic route: only a person can
 confirm such a bug. A kind of bug with no signal that can stop (wrong wording, an empty page,
