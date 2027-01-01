@@ -24,6 +24,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { firecrawlMapOwnSite, resolveFirecrawl } from '../_shared/firecrawl.ts'
@@ -260,7 +261,7 @@ Deno.serve(
     }
     const frontPages = Promise.all(
       notRun.map((w) =>
-        recordFrontPage(db, w).catch((err) => plog.warn('front page check failed', { projectId: w.project_id, err: String(err).slice(0, 300) })),
+        recordFrontPage(db, w).catch((err) => plog.warn('front page check failed', { projectId: w.project_id, err: errorForLog(err) })),
       ),
     )
     await Promise.all(
