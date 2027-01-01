@@ -18,6 +18,11 @@
  *                 on size and risk. This repo's history is not used yet
  *                 (the ledger phase of ADR 0124 waits for 2 weeks of data).
  *
+ * The time counts what a person can read: lockfiles and other generated files are left out. A
+ * library update (version lines and their lockfile, nothing else) is about 10 minutes, also when it
+ * is high risk or held: there are only the version lines to read. It stays high risk, because a
+ * new version runs new code.
+ *
  * Two rules against rubber-stamping (automation bias; Parasuraman & Manzey
  * 2010): a high-risk change never gets "about 2 minutes", and neither does a
  * change with anything not checked. Show only: nothing reads the contract to
@@ -166,6 +171,36 @@ export function changeTypeOf(files: ReadonlyArray<{ filename: string; lines: num
   return [...share].find(([, n]) => n * 2 > total)?.[0] ?? 'mixed'
 }
 
+const MANIFEST_FILE = /(^|\/)(package\.json|pnpm-workspace\.yaml)$/i
+/** One `name: version` line of a manifest; the name is captured. Anything else (a script, a setting, a git address) is not one. */
+const VERSION_LINE = /^[+-]\s*["']?([@\w./>-]+)["']?\s*:\s*["']?[\^~<>= ]*\d+\.\d[\w.+-]*["']?,?\s*$/
+
+/**
+ * Only versions changed: every file is a manifest whose changed lines move a version that was there
+ * before, or a lockfile. A package the app did not have is not an update, and a manifest nobody saw
+ * the diff of is not known to be one.
+ */
+function isVersionUpdate(files: ReadonlyArray<{ filename: string; patch: string | null }>): boolean {
+  const manifests = files.filter((f) => !LOCK_FILE.test(f.filename))
+  return files.length > 0 && manifests.every((f) => {
+    if (!MANIFEST_FILE.test(f.filename) || !f.patch) return false
+    const names = { '+': new Set<string>(), '-': new Set<string>() }
+    for (const line of f.patch.split('\n')) {
+      if (!/^[+-]/.test(line) || /^(\+\+\+|---)/.test(line)) continue
+      const name = VERSION_LINE.exec(line)?.[1]
+      if (!name) return false
+      names[line[0] as '+' | '-'].add(name)
+    }
+    return names['+'].size > 0 && [...names['+']].every((n) => names['-'].has(n))
+  })
+}
+
+/** The files and lines a person reads: without lockfiles and other generated files. Lines are null when one of them came without a diff. */
+function toRead(sized: ReadonlyArray<{ filename: string; lines: number | null }>): { files: number; lines: number | null } {
+  const own = sized.filter((f) => kindOf(f.filename) !== 'generated')
+  return { files: own.length, lines: own.reduce<number | null>((n, f) => (n === null || f.lines === null ? null : n + f.lines), 0) }
+}
+
 /** The time a review asks for, from size alone. */
 function sizeBucket(files: number, lines: number | null): ReviewBucket {
   if (lines === null) return 'le30'
@@ -246,13 +281,17 @@ function contractOf(
   const areaFrom = areaSources(changed, risk.high)
   notChecked.push(NOT_CHECKED_CORRECTNESS)
 
-  let bucket = sizeBucket(paths.length, lines)
+  // Without the diffs (a fix's own file list) only the total is known; an incomplete list is unknown.
+  const read = complete && sized.some((f) => f.lines !== null) ? toRead(sized) : { files: paths.length, lines }
+  // What a high risk or a hold asks for at least.
+  const careful: ReviewBucket = complete && isVersionUpdate(changed) && riskAreas.every((a) => a === 'dependencies') ? 'le10' : 'le30'
+  let bucket = sizeBucket(read.files, read.lines)
   if (risk.tier === 'medium') bucket = atLeast(bucket, 'le10')
-  if (risk.tier === 'high') bucket = atLeast(bucket, 'le30')
+  if (risk.tier === 'high') bucket = atLeast(bucket, careful)
   if (riskAreas.includes('the database') || riskAreas.some((a) => MOST_SENSITIVE.has(a))) bucket = 'gt30'
   // Anything Mushi did not check (beyond the logic, which it never checks) is the reviewer's to check.
   if (notChecked.length > 1) bucket = atLeast(bucket, 'le10')
-  if (held.length > 0 || outcome === 'hold') bucket = atLeast(bucket, 'le30')
+  if (held.length > 0 || outcome === 'hold') bucket = atLeast(bucket, careful)
 
   return {
     version: 1,
