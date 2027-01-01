@@ -7,7 +7,7 @@ import { join, relative } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
-import { compactSource, functionUploadFiles, functionUploadRoots, parseFingerprint, pinSpecifiers, readVerifyJwtFromConfig, stripCommentsAndIndent } from './deploy-edge-function.mjs'
+import { compactSource, functionUploadFiles, functionUploadRoots, parseFingerprint, readVerifyJwtFromConfig, stripCommentsAndIndent } from './deploy-edge-function.mjs'
 
 const ts = createRequire(join(fileURLToPath(new URL('../packages/server/', import.meta.url)), 'package.json'))('typescript')
 const compact = (src, rel = 'supabase/functions/x/index.ts') => compactSource(ts, rel, Buffer.from(src, 'utf8')).toString('utf8')
@@ -128,33 +128,6 @@ describe('compactSource', () => {
     const src = '// lead\nconst q = `\n  keep\n    this\n`\n'
     const out = stripCommentsAndIndent(ts, parse(src), src)
     assert.ok(out.includes('`\n  keep\n    this\n`'))
-  })
-})
-
-describe('pinSpecifiers', () => {
-  const lock = { specifiers: { 'npm:hono@4': '4.13.27', 'npm:ai@4': '4.3.19_zod@3.25.76', 'npm:@sentry/deno@9': '9.47.1', 'jsr:@hono/hono@*': '4.13.27' } }
-
-  it('puts the version of the lockfile in the place of a range', () => {
-    const src = `import { Hono } from 'npm:hono@4'\nimport { s } from "npm:hono@4/streaming"\nimport 'npm:ai@4'\nimport * as S from 'npm:@sentry/deno@^9'\nimport h from 'jsr:@hono/hono'\n`
-    assert.equal(
-      pinSpecifiers(src, lock),
-      `import { Hono } from 'npm:hono@4.13.27'\nimport { s } from "npm:hono@4.13.27/streaming"\nimport 'npm:ai@4.3.19'\nimport * as S from 'npm:@sentry/deno@9.47.1'\nimport h from 'jsr:@hono/hono@4.13.27'\n`,
-    )
-  })
-
-  it('leaves an exact version and other text, and stops at a package the lockfile does not know', () => {
-    const src = `import a from 'npm:left@1.2.3'\nconst s = 'npm: a registry'\n`
-    assert.equal(pinSpecifiers(src, lock), src)
-    assert.throws(() => pinSpecifiers(`import z from 'npm:zod@3'`, lock), /npm:zod@3 .*deno\.lock/)
-  })
-
-  it('finds every import of the functions in packages/server/deno.lock', () => {
-    const server = fileURLToPath(new URL('../packages/server/', import.meta.url))
-    const real = JSON.parse(readFileSync(join(server, 'deno.lock'), 'utf8'))
-    for (const rel of readdirSync(join(server, 'supabase/functions'), { recursive: true })) {
-      if (!/\.ts$/.test(rel) || /\.test\.ts$|_test\.ts$|__tests__/.test(rel)) continue
-      pinSpecifiers(readFileSync(join(server, 'supabase/functions', rel), 'utf8'), real)
-    }
   })
 })
 

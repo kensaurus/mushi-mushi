@@ -288,20 +288,6 @@ export function functionUploadFiles(fnFiles) {
   return [...seen]
 }
 
-/**
- * `npm:hono@4` takes the newest 4.x on the day of the deploy. The upload names the version in
- * packages/server/deno.lock instead, so a deploy never brings in a release nobody here chose.
- * This covers the packages our code names, not what those packages depend on.
- */
-export function pinSpecifiers(src, lock) {
-  return src.replace(/(['"])((?:npm|jsr):(?:@[\w.-]+\/)?[\w.-]+)(?:@([^/'"\s]+))?(\/[^'"\s]*)?\1/g, (all, quote, name, range = '*', path = '') => {
-    if (/^\d+\.\d+\.\d+/.test(range)) return all
-    const found = lock.specifiers[`${name}@${range}`] ?? lock.specifiers[`${name}@${range.replace(/^\^/, '')}`]
-    if (!found) throw new Error(`${name}@${range} is not in packages/server/deno.lock. Add it there with the version to deploy.`)
-    return `${quote}${name}@${found.split('_')[0]}${path}${quote}`
-  })
-}
-
 function toForwardSlash(p) {
   return p.split(sep).join('/')
 }
@@ -459,12 +445,9 @@ async function main() {
   const deployInfoRel = toForwardSlash(join(FUNCTIONS_ROOT_REL, '_shared', 'deploy-info.ts'))
   const stampedDeployInfo = deployInfoSource(resolveDeploySha(), new Date().toISOString())
 
-  const lock = JSON.parse(readFileSync(join(SERVER_PKG_ABS, 'deno.lock'), 'utf8'))
   const entries = allFiles.map((abs) => {
     const rel = toForwardSlash(`${FUNCTIONS_ROOT_REL}/${relative(fnRootAbs, abs)}`)
-    if (rel === deployInfoRel) return { rel, buf: Buffer.from(stampedDeployInfo, 'utf8') }
-    const buf = readFileSync(abs)
-    return { rel, buf: /\.(ts|tsx|js|mjs)$/.test(rel) ? Buffer.from(pinSpecifiers(buf.toString('utf8'), lock), 'utf8') : buf }
+    return { rel, buf: rel === deployInfoRel ? Buffer.from(stampedDeployInfo, 'utf8') : readFileSync(abs) }
   })
   const rawBytes = entries.reduce((n, e) => n + e.buf.byteLength, 0)
   if (rawBytes > UPLOAD_COMPACT_BYTES) {
