@@ -56,6 +56,8 @@ export const BODY_LIMITS = {
   sourcemap: 64 * MB,
   /** What the SDK sends beside reports, and other short questions and answers. Largest seen 8 KB; a question to the assistant uses 8,000 characters at most. */
   sdk: 256 * KB,
+  /** None seen. The text one page shows, for a robot test; a long page has 50 KB. Over this nothing is stored, never a cut text. */
+  robotPage: 512 * KB,
   /** Every route that names none of the above. Largest seen 0.17 MB, before that route got its own; a test script has at most 200,000 characters. */
   other: 2 * MB,
 } as const

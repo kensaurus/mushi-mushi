@@ -165,6 +165,9 @@ Playwright scripts, schedule them via cron, and run them on three providers:
 | `browserbase` | Browserbase cloud Chromium | Complex UI interactions. Requires a Browserbase API key — configure via **Settings → Web tools** in the admin console (stored in Supabase Vault; see [BYOK Providers](#byok-bring-your-own-key-providers)). |
 | `local` | Operator's machine via CLI | Full Playwright access. Not schedulable via edge function. Use `mushi qa run <story-id>`. |
 
+Pages of the operator's own apps that only a browser can read, and that no key covers, are opened once a day by the
+`robot-pages` job of `e2e-realworld.yml` (ADR 0175, `qa-story-runner/browser-pages.ts`, `scripts/robot-pages.mjs`).
+
 ### Story lifecycle
 
 ```

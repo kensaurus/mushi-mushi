@@ -136,6 +136,17 @@ describe('qa-story-runner manual run', () => {
     expect(state?.values).toMatchObject({ last_run_status: 'passed', consecutive_failures: 0, slack_failure_ts: null })
   })
 
+  it('keeps the failure count and the Slack thread when the run only timed out or was skipped', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('aborted', 'AbortError') }))
+    const slow = fakeDb({ qa_stories: { ...STORY, script: '{"directFetch":true,"assertContains":["Pricing"]}' }, projects: null })
+    await executeManualRun(slow.db, 'story-1', 'run-7')
+    expect(slow.writes.filter((w) => w.table === 'qa_stories').map((w) => w.values)).toEqual([{ last_run_status: 'timeout', consecutive_failures: 4 }])
+
+    const local = fakeDb({ qa_stories: { ...STORY, browser_provider: 'local' }, projects: null })
+    await executeManualRun(local.db, 'story-1', 'run-8')
+    expect(local.writes.filter((w) => w.table === 'qa_stories').map((w) => w.values)).toEqual([{ last_run_status: 'skipped', consecutive_failures: 4 }])
+  })
+
   it('says a test without a key did not run, and leaves its failure count alone', async () => {
     const byok = await import('../../supabase/functions/_shared/byok.ts')
     vi.mocked(byok.resolveLlmKey).mockResolvedValueOnce(null as never)

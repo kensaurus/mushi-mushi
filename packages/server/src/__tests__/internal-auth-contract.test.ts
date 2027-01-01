@@ -120,6 +120,12 @@ const SECOND_CREDENTIAL_BY_DESIGN: Record<string, { why: string; gate: RegExp }>
     why: 'GitHub Actions OIDC token verified (RS256 + pinned claims) in _shared/github-oidc.ts',
     gate: /authorizeServiceRoleOrGithubOidc\(\s*c\.req\.raw,\s*\{\s*serviceRoleCheck:\s*requireServiceRoleAuth,?\s*\}\s*\)\s*\n\s*if \(!auth\.ok\) \{[\s\S]{0,200}?return auth\.response\s*\}/,
   },
+  // e2e-realworld.yml's robot-pages job brings the text of pages only a browser can read (ADR 0175).
+  // Its token leaves for that entry at once: no scheduled and no manual run is within its reach.
+  'qa-story-runner': {
+    why: 'GitHub Actions OIDC token verified (RS256 + pinned claims) in _shared/github-oidc.ts, for browser-pages.ts only',
+    gate: /authorizeServiceRoleOrGithubOidc\(req, \{ serviceRoleCheck: requireServiceRoleAuth, policy: ROBOT_PAGES_OIDC_POLICY \}\)\s*\n\s*if \(!auth\.ok\) return auth\.response\s*\n\s*const db = getServiceClient\(\)\s*\n(?:\s*\/\/[^\n]*\n)*\s*if \(auth\.via === 'github_oidc'\) return await answerBrowserPages\(/,
+  },
 }
 
 function listFunctionDirs(): string[] {
