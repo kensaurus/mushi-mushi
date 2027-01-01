@@ -114,6 +114,15 @@ describe('qaContentFailures', () => {
     expect(qaContentFailures(story({ assertContains: [' Pricing '] }), 'See  Pricing  here')).toEqual([])
   })
 
+  it('finds a sentence the page breaks over two lines', () => {
+    const top = story({ assertContains: ['明細と領収書から、決算書と申告まで'] })
+    expect(qaContentFailures(top, '一人社長\n明細と領収書から、\n決算書と申告まで。')).toEqual([])
+    expect(qaContentFailures(top, '# 明細と領収書から、 決算書と申告まで。')).toEqual([])
+    expect(qaContentFailures(story({ assertContains: ['Rehearse the hard talk'] }), 'Rehearse the\n  hard talk')).toEqual([])
+    expect(qaContentFailures(story({ assertContains: ['hard talk'] }), 'hardtalk')).toHaveLength(1)
+    expect(qaContentFailures(story({ mustNotContain: ['not found'] }), 'Page not\nfound')).toHaveLength(1)
+  })
+
   it('uses the caller label when a required phrase is missing', () => {
     const failures = qaContentFailures(
       story({ assertContains: ['Pricing'] }),

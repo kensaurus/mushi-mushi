@@ -91,8 +91,16 @@ function requiredTerms(contains: string[], mustNotContain: string[], prompt: str
   return quotedPromptTerms(prompt).filter((term) => !mustNotContain.some((forbidden) => sameTerm(term, forbidden)))
 }
 
+const WIDE = '[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\u3000-\\u303f\\uff00-\\uffef]'
+const SPACE_AT_WIDE = new RegExp(`(?<=${WIDE}) | (?=${WIDE})`, 'gu')
+
+/** A line break is a space, and beside Japanese or Chinese letters it is nothing: that is how a reader sees it. */
+function asRead(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, ' ').replace(SPACE_AT_WIDE, '')
+}
+
 function hasTerm(haystack: string, term: string): boolean {
-  return haystack.toLowerCase().includes(term.toLowerCase())
+  return asRead(haystack).includes(asRead(term))
 }
 
 function emptyExpected(contains: string[], mustNotContain: string[]): string {

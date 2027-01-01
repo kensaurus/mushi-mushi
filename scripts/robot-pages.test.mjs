@@ -74,7 +74,8 @@ describe('with a real Chrome', { skip: !process.env.ROBOT_PAGES_CHROME }, () => 
     '/dialog': '<p>Hello</p><script>setTimeout(() => alert(1), 200)</script>',
     '/moved': '<script>location.replace("/drawn")</script>',
     '/away': `<script>location.replace(location.href.replace("localhost", "127.0.0.1").replace("away", "drawn"))</script>`,
-    '/blank': '<div id=root></div>',
+    '/links': '<p>Hello</p><a href="/learn">Lessons</a> <a href="/learn">All lessons</a>',
+    '/blank': '<div id=root></div><a href="/learn"></a>',
     '/long': `<p>${'word '.repeat(100_000)}</p>`,
   }
 
@@ -92,6 +93,7 @@ describe('with a real Chrome', { skip: !process.env.ROBOT_PAGES_CHROME }, () => 
       assert.match(await chrome.read(at('/shell')), /Ask for advice/, 'a page that stands still while it loads is not finished')
       assert.match(await chrome.read(at('/clock')), /^Simulator\s+\d+$/)
       assert.equal(await chrome.read(at('/moved')), 'Ask for advice')
+      assert.equal(await chrome.read(at('/links')), `Hello\n\nLessons All lessons\n${at('/learn')}`)
       for (const path of ['/missing', '/away', '/blank', '/long']) assert.equal(await chrome.read(at(path)), null, path)
       assert.equal(await chrome.read('http://localhost:1/'), null)
       assert.equal(await chrome.read(at('/dialog')).catch(() => null), null)

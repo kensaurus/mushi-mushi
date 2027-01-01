@@ -14,7 +14,7 @@ every run said "skipped". An edge function cannot open a browser.
 ## Decision
 
 1. **A job of our own public CI opens these pages, once a day.** It is `robot-pages` in `e2e-realworld.yml`. It brings the
-   text a page shows to `qa-story-runner`, and the result is a normal run: same row, same count, same messages.
+   text a page shows, and the addresses its links lead to, to `qa-story-runner`, and the result is a normal run: same row, same count, same messages.
 2. **The job is trusted with the text and nothing else.** The address, the words to look for and the verdict stay on the
    server. A body that carries any of them is refused.
 3. **Its key is a GitHub identity token,** checked as for `sdk-versions-cron`: our repository and owner by number, this
