@@ -60,7 +60,7 @@ export async function fetchKeyIdentity(opts: KeyQuestion): Promise<{ scopes: str
   }
 }
 
-export type ScopeDecision =
+type ScopeDecision =
   | {
       kind: 'serve'
       scopes: readonly McpScope[]
