@@ -154,6 +154,7 @@ import {
   reportListResult,
   reportListSamples,
   followableStep,
+  isFixBlocked,
   isOpenReport,
   isPutOff,
   withWorstOpen,
@@ -1856,8 +1857,6 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       const reports = samples.samplesShown ? [] : withWorstOpen(data.reports ?? [], worstOpen.reports ?? [])
       const isCron = (r: Record<string, unknown>) =>
         typeof r.reporter_token_hash === 'string' && r.reporter_token_hash.startsWith('cron:')
-      const isBlocked = (r: Record<string, unknown>) =>
-        typeof r.processing_error === 'string' && r.processing_error.startsWith('autofix_blocked:')
       const label = (r: Record<string, unknown>) =>
         String(r.title ?? r.summary ?? r.description ?? '').slice(0, 90)
 
@@ -1870,12 +1869,12 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       }> = []
       let priority = 1
 
-      const blocked = reports.filter(isBlocked)
+      const blocked = reports.filter(isFixBlocked)
       if (blocked.length > 0) {
         steps.push({
           priority: priority++,
           action: `Unblock auto-fix (${blocked.length} report${blocked.length === 1 ? '' : 's'} blocked)`,
-          reason: String(blocked[0].processing_error).slice(0, 200),
+          reason: String(blocked[0].processing_error).replace('autofix_blocked:', 'The last automatic fix was refused:').slice(0, 220),
           tool: 'diagnose_setup',
           args: { mode: 'dispatch' },
         })
@@ -1916,7 +1915,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
 
       const rank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }
       const openUserReports = reports
-        .filter((r) => isOpenReport(r) && !isCron(r) && !isBlocked(r))
+        .filter((r) => isOpenReport(r) && !isCron(r))
         .sort((a, b) => (rank[String(a.severity)] ?? 4) - (rank[String(b.severity)] ?? 4))
       // At least one, however many steps come before: the worst open bug is never left out.
       for (const r of openUserReports.slice(0, Math.max(1, 4 - steps.length))) {
@@ -1929,7 +1928,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         })
       }
 
-      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isBlocked(r) && !isPutOff(r))
+      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isFixBlocked(r) && !isPutOff(r))
       if (chores.length > 0 && steps.length < 5) {
         steps.push({
           priority: priority++,

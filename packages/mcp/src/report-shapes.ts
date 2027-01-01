@@ -410,6 +410,15 @@ export function isOpenReport(report: Row): boolean {
 }
 
 /**
+ * An open bug whose last automatic fix was refused. The note stays on the
+ * report after it is fixed or dismissed, so the status decides: an app was told
+ * to unblock thirteen bugs that were all closed (2027-01-01).
+ */
+export function isFixBlocked(report: Row): boolean {
+  return isOpenReport(report) && typeof report.processing_error === 'string' && report.processing_error.startsWith('autofix_blocked:')
+}
+
+/**
  * The path triage_next_steps reads beside the newest reports: the worst open
  * ones, however old. With the newest 100 alone, an app with many fixed bugs
  * hid its two serious open ones (2027-01-01).

@@ -100,6 +100,7 @@ import {
   reportListResult,
   reportListSamples,
   followableStep,
+  isFixBlocked,
   isOpenReport,
   isPutOff,
   withWorstOpen,
@@ -741,6 +742,29 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     return accountOverviewPromise;
   }
 
+  /**
+   * Why a call may not name `args.projectId` with this key, or null. The api
+   * answers a list of a project the key cannot open with no rows, which read as
+   * "nothing needs your attention". An unread answer lets the call through: the
+   * api still decides. The hosted twin is mcp/pinned-project.ts.
+   */
+  async function unreachableProjectRefusal(args: unknown): Promise<string | null> {
+    const raw = args && typeof args === 'object' ? (args as { projectId?: unknown }).projectId : undefined;
+    if (projectId || typeof raw !== 'string' || !looksLikeProjectId(raw)) return null;
+    const asked = raw.trim().toLowerCase();
+    const opens = (o: AccountOverview) => o.projects.some((p) => p.id.toLowerCase() === asked);
+    try {
+      if (opens(await accountOverview())) return null;
+      // A project made after this server started is not in the kept answer.
+      accountOverviewPromise = null;
+      const fresh = await accountOverview();
+      if (opens(fresh) || fresh.total > fresh.projects.length) return null;
+      return `Project ${asked} not found, so nothing was read or changed: this key does not open it. Projects it opens: ${projectListOf(fresh.projects) || 'none'}.`;
+    } catch {
+      return null;
+    }
+  }
+
   /** use_mushi's project line on an account connection: the project the project tools use without projectId. */
   async function accountProjectLine(): Promise<string> {
     try {
@@ -1025,12 +1049,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       name,
       { ...toolConfig, inputSchema: acceptSnakeCaseAliases(toolConfig.inputSchema) } as never,
       ((...args: unknown[]) =>
-        toolCallContext.run({ tool: name, invocationId: crypto.randomUUID() }, () => {
+        toolCallContext.run({ tool: name, invocationId: crypto.randomUUID() }, async () => {
           // MUSHI_PROJECT_ID pins this server to one project, as ?project= pins
           // the hosted one: a call naming another projectId is refused before
           // the tool runs, whether or not the tool resolves projectId itself.
           const pinned = pinnedProjectRefusal(args[0], projectId);
           if (pinned) throw new MushiApiError(400, 'PROJECT_SCOPE_MISMATCH', pinned);
+          const unreachable = await unreachableProjectRefusal(args[0]);
+          if (unreachable) throw new MushiApiError(404, 'PROJECT_NOT_FOUND', unreachable);
           return handler(...args);
         })) as never,
     )) as typeof server.registerTool;
@@ -4076,8 +4102,6 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const reports = samples.samplesShown ? [] : withWorstOpen(data.reports ?? [], worstOpen.reports ?? []);
       const isCron = (r: Record<string, unknown>) =>
         typeof r.reporter_token_hash === 'string' && r.reporter_token_hash.startsWith('cron:');
-      const isBlocked = (r: Record<string, unknown>) =>
-        typeof r.processing_error === 'string' && r.processing_error.startsWith('autofix_blocked:');
       const label = (r: Record<string, unknown>) =>
         String(r.title ?? r.summary ?? r.description ?? '').slice(0, 90);
 
@@ -4090,12 +4114,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       }> = [];
       let priority = 1;
 
-      const blocked = reports.filter(isBlocked);
+      const blocked = reports.filter(isFixBlocked);
       if (blocked.length > 0) {
         steps.push({
           priority: priority++,
           action: `Unblock auto-fix (${blocked.length} report${blocked.length === 1 ? '' : 's'} blocked)`,
-          reason: String(blocked[0].processing_error).slice(0, 200),
+          reason: String(blocked[0].processing_error).replace('autofix_blocked:', 'The last automatic fix was refused:').slice(0, 220),
           tool: 'diagnose_setup',
           args: { mode: 'dispatch' },
         });
@@ -4135,7 +4159,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
 
       const openUserReports = reports
         .filter(
-          (r) => isOpenReport(r) && !isCron(r) && !isBlocked(r),
+          (r) => isOpenReport(r) && !isCron(r),
         )
         .sort((a, b) => {
           const rank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
@@ -4152,7 +4176,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         });
       }
 
-      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isBlocked(r) && !isPutOff(r));
+      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isFixBlocked(r) && !isPutOff(r));
       if (chores.length > 0 && steps.length < 5) {
         steps.push({
           priority: priority++,

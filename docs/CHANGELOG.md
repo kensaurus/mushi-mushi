@@ -841,7 +841,7 @@ Latest tag: `v0.44.1`
 ### Packages bumped
 
 - `@mushi-mushi/cli` → 0.44.1
-- `@mushi-mushi/mcp` → 0.44.0
+- `@mushi-mushi/mcp` → 0.44.1
 
 ## v0.43.x
 
