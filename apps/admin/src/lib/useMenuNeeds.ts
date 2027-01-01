@@ -3,15 +3,17 @@
  * PURPOSE: "Needs you" for the menu, the tab's dot and the icon rail. On Home it is Home's own list. On every other
  *          page it is the same list (lib/homeList) from a lighter form of Home's read (`?view=needs`), asked once per
  *          app and kept while you move between pages: it is read again only when it is over a minute old and you go
- *          somewhere or come back to the tab, or a moment after you changed something.
+ *          somewhere or come back to the tab, or a moment after you changed something. The same answer carries the
+ *          four numbers of the step line (lib/bugCounts).
  */
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { bugCounts, type BugCounts, type ShippedBugs } from './bugCounts'
 import { homeList, menuNeeds, setupLead, startsWithoutButton, type HomeList, type SetupLead } from './homeList'
 import { onWrote } from './iconNumber'
-import { knownNeeds, needsReadAt, publishNeeds, subscribeNeeds, type NeedsSummary } from './needsYouStore'
+import { knownNeeds, knownBugs, needsReadAt, publishNeeds, publishBugs, subscribeNeeds, type NeedsSummary } from './needsYouStore'
 import { isMushiSelfProject } from './projectMushiEnv'
-import type { ProjectHome } from './projectHome'
+import type { HomeRelease, ProjectHome } from './projectHome'
 import { securityLinePath, type SecurityLineData } from './securityLine'
 import { useActiveGoal, useGoalFirstStepDone } from './startingPoint'
 import { useEntitlements } from './useEntitlements'
@@ -42,9 +44,16 @@ export function usePublishNeeds(projectId: string | null, list: HomeList, setup:
   })
 }
 
+type NeedsAnswer = Pick<ProjectHome, 'needsYou' | 'fixFirst' | 'ownerGates' | 'partial'> & {
+  /** Absent from an older server. */
+  bugs?: { waiting: HomeRelease['waiting']; fixing: number | null; shipped?: ShippedBugs | null }
+}
+
 export interface MenuNeeds {
   /** Null: still reading. */
   summary: NeedsSummary | null
+  /** Where the app's bugs are. Null: still counting. */
+  way: BugCounts | null
   retry: () => void
 }
 
@@ -53,12 +62,13 @@ export function useMenuNeeds(projectId: string | null, { pathname, off = false }
   const onHome = pathname === '/dashboard'
   const here = off ? null : projectId
   const summary = useSyncExternalStore(subscribeNeeds, () => knownNeeds(here))
+  const way = useSyncExternalStore(subscribeNeeds, () => knownBugs(here))
   // The app this hook reads itself: none on Home, and none while Home's answer is fresh.
   const [asked, setAsked] = useState<string | null>(null)
   const reads = !onHome && here !== null && asked === here
   const mine = reads ? here : null
 
-  const home = usePageData<Pick<ProjectHome, 'needsYou' | 'fixFirst' | 'ownerGates' | 'partial'>>(mine ? needsPath(mine) : null)
+  const home = usePageData<NeedsAnswer>(mine ? needsPath(mine) : null)
   const security = usePageData<SecurityLineData>(securityLinePath(mine))
   const ent = useEntitlements()
   const canAct = ent.projectRole === 'owner' || ent.projectRole === 'admin' || ent.projectRole === 'member'
@@ -83,6 +93,10 @@ export function useMenuNeeds(projectId: string | null, { pathname, off = false }
   useEffect(() => {
     if (mine && own) publishNeeds(mine, own, readAt ? Date.parse(readAt) : undefined)
   })
+  const bugs = home.data?.bugs
+  useEffect(() => {
+    if (mine && (home.data || homeFailed) && (bugs || knownBugs(mine) === null)) publishBugs(mine, bugCounts(bugs?.waiting, bugs?.fixing, bugs?.shipped))
+  })
 
   const reloads = [home.reload, security.reload, held.reload]
   const again = useRef<() => void>(() => undefined)
@@ -94,7 +108,8 @@ export function useMenuNeeds(projectId: string | null, { pathname, off = false }
   const asking = useRef(false)
   asking.current = home.isValidating
   const askIfOld = useCallback(() => {
-    if (here !== null && !asking.current && Date.now() - needsReadAt(here) > FRESH_MS) again.current()
+    // Left before Home had counted: its list is fresh, the four numbers are missing.
+    if (here !== null && !asking.current && (knownBugs(here) === null || Date.now() - needsReadAt(here) > FRESH_MS)) again.current()
   }, [here])
 
   // A new page or app. Home reads for itself, and its answer is good for the next page.
@@ -115,5 +130,5 @@ export function useMenuNeeds(projectId: string | null, { pathname, off = false }
     }
   }, [])
 
-  return { summary, retry: () => again.current() }
+  return { summary, way, retry: () => again.current() }
 }

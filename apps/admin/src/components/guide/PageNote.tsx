@@ -5,7 +5,9 @@
  *          sentences (lib/navRegistry) and the state the page already publishes (lib/pageContext), so no
  *          page writes a second explanation and nothing is read for it.
  *
- *          - "Right now" waits for the page: while it loads, or when it could not load, it is left out. On
+ *          - On the pages of the five steps the note ends in the way of a bug (StepLine, ADR 0176). It is the way to
+ *            the next page, so it stays when the note is put away, on a phone and under the picture on Fixes.
+ *          - "Right now" stays where it says something else that matters. It waits for the page: while it loads, or when it could not load, it is left out. On
  *            the pages that say it, its line keeps its place: the page under the note does not drop.
  *          - Home, Fixes and All apps open with a picture that says what to do now (ADR 0168), so no note
  *            stands over them.
@@ -18,12 +20,14 @@
 import { useLocation } from 'react-router-dom'
 import type { MascotPose } from '../../lib/fieldGuide'
 import { navParentOf, type NavParentId } from '../../lib/navRegistry'
+import type { BugCounts } from '../../lib/bugCounts'
 import { usePageContext } from '../../lib/pageContext'
 import { usePageIsEmpty } from '../../lib/pageHelpContext'
 import { hasGround, notedPage, usePageNoteHidden } from '../../lib/pageNotes'
 import { usePhone } from '../../lib/phone'
 import { Mascot } from '../mascot/Mascot'
 import { Btn } from '../ui'
+import { StepLine, useStepHere } from './StepLine'
 
 const POSE: Record<NavParentId, MascotPose> = {
   home: 'point',
@@ -39,10 +43,10 @@ const POSE: Record<NavParentId, MascotPose> = {
 /** A page's published line that is not a state yet: it still loads, or it could not. */
 const NO_STATE = /^loading|…$|\.\.\.$|couldn[’']t|could not|unavailable|not loaded/i
 
-/** @internal Exported for tests. The pages that say how things stand once they have loaded. Every other page's
- *  note ends after "Come here when:": a line kept for words that never come is a gap over the page. */
+/** @internal Exported for tests. The pages that say how things stand once they have loaded, where the step line does
+ *  not say it already. Every other page's note has no such line: kept for words that never come it is a gap. */
 export const SAYS_NOW: ReadonlySet<string> = new Set([
-  '/checks', '/credits', '/dashboard', '/explore', '/fixes', '/graph', '/health', '/iterate', '/lessons', '/ops', '/releases', '/reports', '/research', '/signals',
+  '/checks', '/credits', '/health', '/iterate', '/lessons', '/ops', '/research', '/signals',
 ])
 
 /** @internal Exported for tests. */
@@ -52,7 +56,7 @@ export function stateLine(summary: string | null | undefined): string | null {
 }
 
 /** A band from edge to edge on every page: inside the page's padding its rule sat on the first section's own rule. */
-export function PageNote({ panes = false }: { panes?: boolean }) {
+export function PageNote({ panes = false, way = null, appName = null }: { panes?: boolean; way?: BugCounts | null; appName?: string | null }) {
   const { pathname, search } = useLocation()
   const entry = notedPage(pathname, search)
   const [hidden, setHidden] = usePageNoteHidden(entry?.id ?? null)
@@ -60,16 +64,19 @@ export function PageNote({ panes = false }: { panes?: boolean }) {
   const empty = usePageIsEmpty()
   const phone = usePhone()
   // A phone has no room over the page (ADR 0158): there the words stand in the menu and behind "…" (PageHeaderBar).
-  if (!entry || hidden || phone || hasGround(pathname, search)) return null
+  const line = useStepHere() ? <StepLine way={way} appName={appName} /> : null
+  const band = `shrink-0 border-b border-edge bg-surface-raised px-4 sm:px-5 xl:px-6 ${panes ? '' : '-mx-4 -mt-4 mb-4 sm:-mx-5 xl:-mx-6'}`
+  if (!entry || hidden || phone || hasGround(pathname, search)) return line ? <div className={`${band} py-1`} data-testid="step-line-band">{line}</div> : null
   const mine = ctx?.route === pathname ? ctx : null
-  const now = stateLine(mine?.summary)
+  const says = SAYS_NOW.has(pathname)
+  const now = says ? stateLine(mine?.summary) : null
   const purpose = entry.paletteDescription ?? ''
   return (
     <section
       aria-label="About this page"
       data-testid="page-note"
       data-page-note=""
-      className={`flex shrink-0 items-end gap-4 border-b border-edge bg-surface-raised px-4 pt-2 sm:px-5 xl:px-6 ${panes ? '' : '-mx-4 -mt-4 mb-4 sm:-mx-5 xl:-mx-6'}`}
+      className={`flex items-end gap-4 pt-2 ${band}`}
     >
       {empty ? null : <Mascot pose={POSE[navParentOf(entry)]} size="sm" surface="line" />}
       <div className="min-w-0 flex-1 self-center py-2">
@@ -77,7 +84,8 @@ export function PageNote({ panes = false }: { panes?: boolean }) {
         <p className="mt-0.5 text-sm leading-snug text-pretty text-fg-secondary">
           <span className="font-medium">Come here when:</span> {entry.when!.charAt(0).toLowerCase() + entry.when!.slice(1)}
         </p>
-        {now || SAYS_NOW.has(pathname) ? (
+        {line ? <div className="mt-1">{line}</div> : null}
+        {says ? (
           <div className="mt-0.5 min-h-5 text-sm leading-snug" data-testid="page-note-now-line">
             {now ? (
               <p className="text-pretty text-fg motion-safe:animate-mushi-fade-in" data-testid="page-note-now">

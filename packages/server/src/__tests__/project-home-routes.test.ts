@@ -15,6 +15,8 @@
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fromSetupGap } from '../../supabase/functions/_shared/health-checks.ts'
+import { buildPromiseHealth } from '../../supabase/functions/_shared/promise-health.ts'
+import { loadPromiseHealthInputs } from '../../supabase/functions/_shared/promise-health-db.ts'
 import { deployGap, followupKeyGap, noRepoGap } from '../../supabase/functions/_shared/setup-gaps.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { fakeElapsed } from './__stubs__/fake-clock.ts'
@@ -562,10 +564,40 @@ describe('GET /v1/admin/projects/:id/home', () => {
     const home = await app.call('GET', '/v1/admin/projects/:id/home')
     for (const key of ['needsYou', 'fixFirst', 'ownerGates', 'partial']) expect(needs.body.data![key], key).toEqual(home.body.data![key])
     expect(needs.body.data!.needsYou.data.length).toBeGreaterThan(0)
-    expect(needs.body.data!.bugs).toEqual({ waiting: home.body.data!.release.data.waiting, fixing: home.body.data!.release.data.fixing })
+    expect(needs.body.data!.bugs).toMatchObject({ waiting: home.body.data!.release.data.waiting, fixing: home.body.data!.release.data.fixing })
     expect(Object.keys(needs.body.data!)).not.toContain('week')
     expect(read.length).toBeLessThan(tables.length)
     for (const unread of ['session_page_views', 'end_user_sessions', 'project_home_thumbnails', 'deploy_observations']) expect(read, unread).not.toContain(unread)
+  })
+
+  // The line with the four steps (ADR 0176): a page may never say "3 confirmed" beside Home's "4 confirmed".
+  it('?view=needs counts live and confirmed bugs as promise health does for Home', async () => {
+    const { app, db } = setup()
+    const shipped = (id: string, report: Record<string, unknown>, days: number) => {
+      db.table('reports').push({ id, project_id: P, lane: 'bug', source: 'widget', ...report })
+      db.table('report_repair').push({ report_id: id, project_id: P, initiator: 'user', path: 'agent_fix', visibility: 'told', repaired_at: ago(days * 24), shipped_at: ago(days * 24), live_at: ago(days * 24), told_fixed_at: null })
+    }
+    shipped('live-1', { status: 'fixed' }, 2)
+    shipped('live-2', { status: 'fixed' }, 29)
+    shipped('too-old', { status: 'fixed' }, 31)
+    shipped('back-again', { status: 'fixed', reopened_at: ago(1) }, 3)
+    shipped('confirmed-1', { status: 'verified', verified_at: null }, 4)
+    shipped('from-code-live', { status: 'fixed', known_by: 'inferred' }, 5)
+    shipped('from-code-confirmed', { status: 'verified', known_by: 'inferred' }, 5)
+    state.query = { view: 'needs' }
+    const needs = await app.call('GET', '/v1/admin/projects/:id/home')
+    const home = buildPromiseHealth(await loadPromiseHealthInputs(db as never, P, NOW), NOW).promises.flatMap((p) => p.metrics).find((m) => m.id === 'confirmed_after_ship')!
+    expect(needs.body.data!.bugs.shipped).toEqual({ windowDays: home.windowDays, detail: home.detail })
+    expect(home.detail).toMatchObject({ confirmed: 1, came_back: 1, not_seen: 0, no_chance: 2, from_code_live: 1, from_code_confirmed: 1 })
+  })
+
+  it('?view=needs says nothing about live and confirmed when they could not be read, and still lists what needs you', async () => {
+    const { app } = setup({ failRead: (t) => (t === 'report_repair' ? 'boom' : null) })
+    state.query = { view: 'needs' }
+    const needs = await app.call('GET', '/v1/admin/projects/:id/home')
+    expect(needs.body.data!.bugs.shipped).toBeNull()
+    expect(needs.body.data!.partial).toEqual([])
+    expect(needs.body.data!.needsYou.status).toBe('ok')
   })
 
   it('signs a stored thumbnail for the card', async () => {

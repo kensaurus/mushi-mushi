@@ -123,6 +123,7 @@ import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { dbError, memberTeams, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { viewerOnly } from '../viewer-gate.ts'
 import { fixingBugsQuery, isLibraryUpdate, LIBRARY_UPDATE_SOURCES, openAndFixingBugsQuery, openBugsAndUpdatesQuery, splitFixing } from '../../_shared/open-bugs.ts'
+import { readShipped, shippedInWindow } from '../../_shared/shipped-bugs.ts'
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from '../../_shared/judge-agreement.ts'
@@ -693,6 +694,13 @@ async function readHome(
     const { count: n, error } = await within(fixingBugsQuery<ReturnType<typeof reportCount>>(db, [id]), 'bugs being fixed')
     return error ? null : n
   })().catch(() => null)
+  // Live and confirmed for the line with the four steps (ADR 0176): Home's own, from promise health's reads. Home
+  // itself asks promise health for them, so only this view reads them here. Unread: null, and the line says so.
+  const shippedP = all ? null : timed('shipped', settle(within((async () => {
+    const read = await readShipped(db, id, now)
+    const bugs = shippedInWindow(read, now.getTime())
+    return bugs ? { windowDays: read.repairWindowDays, detail: bugs.detail } : null
+  })(), 'shipped bugs')))
   const waitingP = timed('waiting', settle(
     (async () => {
       // The Bugs page's Open chip, its severity chips and the sidebar badge count the same rows.
@@ -954,6 +962,7 @@ async function readHome(
   // Reads Needs you could not use, so the console can say the list may be incomplete.
   const partial = [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', !providerKeys.ok && 'provider_keys', healthRead && !healthRead.ok && 'health', fixQueue && !fixQueue.ok && 'fixes', factors && !factors.ok && 'factors'].filter(Boolean) as string[]
   if (!all) {
+    const shipped = await shippedP
     return {
       view: 'needs' as const,
       generatedAt: now.toISOString(),
@@ -962,7 +971,7 @@ async function readHome(
       needsYou,
       ownerGates: actor ? ownerGates : null,
       partial,
-      bugs: { waiting: waiting.ok ? waiting.value : null, fixing },
+      bugs: { waiting: waiting.ok ? waiting.value : null, fixing, shipped: shipped?.ok ? shipped.value : null },
     }
   }
 

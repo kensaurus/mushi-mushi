@@ -190,6 +190,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const appsNeedYou = useSyncExternalStore(subscribeNeeds, () => appsCountLine(orgId))
   const needsCount = needs.summary?.needs.length ?? 0
   const allAppsInView = useProjectScopeMode() === 'all'
+  /** Said beside the menu's list and the step line while the page shows every app: they are about this one. */
+  const inViewAppName = allAppsInView ? (setupStatus.activeProject?.project_name ?? null) : null
   const pageFrame = appNotOpen ? 'page' : pageFrameForPath(pathname, search)
   const [focusModePreference, setFocusMode] = useFocusMode()
   /** Consent routes always hide chrome; preference still drives the toggle. */
@@ -619,7 +621,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {/* The icon rail keeps one icon for each place. */}
         {compact ? null : (
           <>
-          {activeProjectId && !appNotOpen ? <NeedsYouBox needs={needs} projectId={activeProjectId} appName={allAppsInView ? (setupStatus.activeProject?.project_name ?? null) : null} onNavigate={() => setMobileOpen(false)} /> : null}
+          {activeProjectId && !appNotOpen ? <NeedsYouBox needs={needs} projectId={activeProjectId} appName={inViewAppName} onNavigate={() => setMobileOpen(false)} /> : null}
           <PlaceMenu places={places} here={here} folds={!desktop} foot={(place) => (place.id === 'settings' ? choosePages : null)} {...placeRows} />
           </>
         )}
@@ -1025,7 +1027,7 @@ export function Layout({ children }: { children: ReactNode }) {
               data-page-width={pageShellWidth}
             >
               <ScrollToHashAnchor />
-              {appNotOpen ? null : <PageNote panes={pageFrame === 'panes'} />}
+              {appNotOpen ? null : <PageNote panes={pageFrame === 'panes'} way={needs.way} appName={inViewAppName} />}
               {appNotOpen ? <AppNotOpen /> : children}
               {!focusMode && !appNotOpen && pageFrame === 'page' && <DemoProjectHint />}
               {/* No page help under the content (owner 2026-12-06): it lives in the header's

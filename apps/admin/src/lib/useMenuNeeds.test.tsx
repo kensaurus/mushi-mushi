@@ -25,7 +25,7 @@ vi.mock('./useSetupStatus', () => ({ useSetupStatus: () => ({ data: {}, error: n
 vi.mock('./startingPoint', () => ({ useActiveGoal: () => null, useGoalFirstStepDone: () => false }))
 
 import { wroteSomething } from './iconNumber'
-import { forgetNeeds, publishNeeds, type NeedsSummary } from './needsYouStore'
+import { forgetNeeds, publishNeeds, publishBugs, type NeedsSummary } from './needsYouStore'
 import { useMenuNeeds, type MenuNeeds } from './useMenuNeeds'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -85,11 +85,36 @@ describe('the menu\'s list', () => {
     const said: NeedsSummary = { needs: [{ id: 'x', count: 2, words: 'bugs need you', to: '/fixes' }], unread: false, partial: false, securityOpen: 0 }
     await go(A, '/dashboard')
     expect(got.summary).toBeNull()
-    await act(async () => publishNeeds(A, said))
+    await act(async () => {
+      publishNeeds(A, said)
+      publishBugs(A, { open: 3, fixing: 0, live: 8, confirmed: 0, days: 30 })
+    })
     expect(got.summary).toEqual(said)
     await go(A, '/reports')
     expect(got.summary).toEqual(said)
+    expect(got.way).toMatchObject({ open: 3, live: 8 })
     expect(state.asked).toEqual([])
+  })
+
+  it('left before Home had counted its bugs, the next page asks at once: the list is fresh, the four numbers are missing', async () => {
+    await go(A, '/dashboard')
+    await act(async () => publishNeeds(A, { needs: [], unread: false, partial: false, securityOpen: 0 }))
+    answer(A, 0, { home: { data: { needsYou: section([]), fixFirst: section([]), ownerGates: [], partial: [], bugs: { waiting: { counts: { critical: 0, high: 2, medium: 0, low: 0, unrated: 0 }, total: 2 }, fixing: 1, shipped: { windowDays: 30, detail: { confirmed: 4, not_seen: 1, no_chance: 2 } } } }, error: null, lastFetchedAt: new Date(Date.now()).toISOString() } })
+    await go(A, '/reports')
+    expect(state.asked).toContain(path(A))
+    expect(got.way).toEqual({ open: 2, fixing: 1, live: 3, confirmed: 4, days: 30 })
+    // A later read that fails does not take the numbers away.
+    state.answers.set(path(A), { data: null, error: 'down' })
+    await go(A, '/releases')
+    expect(got.way).toMatchObject({ open: 2 })
+  })
+
+  it('a read that failed, or an older server without the numbers, says so and is not asked again and again', async () => {
+    answer(A, 0)
+    await go(A, '/reports')
+    await go(A, '/releases')
+    expect(got.way).toEqual({ open: null, fixing: null, live: null, confirmed: null, days: null })
+    expect(state.reloads).toBe(0)
   })
 
   it('never shows one app\'s list for another', async () => {

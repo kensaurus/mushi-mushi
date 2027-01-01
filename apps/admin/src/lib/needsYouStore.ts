@@ -2,11 +2,13 @@
  * FILE: apps/admin/src/lib/needsYouStore.ts
  * PURPOSE: What needs you in each app, as Home last said it or as the menu read it itself (lib/useMenuNeeds.ts). On
  *          Home the menu asks for nothing: it shows what Home published, so the two can never differ. Kept for this
- *          tab, per app, and forgotten when the signed-in user changes (supabase.ts).
+ *          tab, per app, and forgotten when the signed-in user changes (supabase.ts). The four numbers of the step
+ *          line (lib/bugCounts) are kept the same way.
  *
  *          No runtime imports: supabase.ts clears it, and must not import the hooks.
  */
 
+import type { BugCounts } from './bugCounts'
 import type { MenuNeed } from './homeList'
 
 export interface NeedsSummary {
@@ -51,6 +53,20 @@ export function needsReadAt(projectId: string): number {
   return known.get(projectId)?.at ?? 0
 }
 
+const ways = new Map<string, { way: BugCounts; said: string }>()
+
+export function publishBugs(projectId: string, way: BugCounts): void {
+  const said = JSON.stringify(way)
+  if (ways.get(projectId)?.said === said) return
+  ways.set(projectId, { way, said })
+  for (const l of listeners) l()
+}
+
+/** Null: not counted yet for this app. */
+export function knownBugs(projectId: string | null): BugCounts | null {
+  return projectId ? (ways.get(projectId)?.way ?? null) : null
+}
+
 /** How many of a team's apps need you, as All apps last counted them. */
 interface AppsCount {
   needing: number
@@ -75,6 +91,7 @@ export function appsCountLine(orgId: string | null, now = Date.now()): string | 
 
 export function forgetNeeds(): void {
   known.clear()
+  ways.clear()
   teams.clear()
   for (const l of listeners) l()
 }

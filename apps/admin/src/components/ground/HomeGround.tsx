@@ -11,10 +11,13 @@
  *          those fixes are already live.
  */
 
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { bugsPerMark, markRule } from '../../lib/bugPile'
+import { bugCounts } from '../../lib/bugCounts'
 import { DONE_STATUS_HINT } from '../../lib/doneWords'
 import { columnsIn, HOME_PLACES, homeGround, pileUp, type HomePlace, type Point } from '../../lib/groundShape'
+import { publishBugs } from '../../lib/needsYouStore'
 import type { PageLead } from '../../lib/pageContext'
 import { SEVERITIES, SEVERITY_LABEL, UPDATES_HREF, openBugsOf, updatesText, type HomeRelease, type HomeSection } from '../../lib/projectHome'
 import type { PromiseHealthData } from '../../lib/promiseHealth'
@@ -32,28 +35,17 @@ const TREE = 26
 /** Rows of bugs in the hole, and of flags on the level, before one mark stands for several. */
 const ROWS = 3
 
-/** Where this app's bugs stand; null is a count nobody has. */
+/** Where this app's bugs stand (lib/bugCounts), and what only the picture says about them. */
 function homeCounts(release: HomeSection<HomeRelease> | undefined, promises: PromiseHealthData | null) {
   // "Not connected" (no repo, no deploy yet) still carries counts that were read; only an error has none.
   const r = release && release.status !== 'error' ? release.data : null
-  const metric = promises?.promises.flatMap((p) => p.metrics).find((m) => m.id === 'confirmed_after_ship')
-  // A read that failed still sends the metric, with no detail; a second look that failed leaves its keys out.
-  const got = (key: string): number | null => metric?.detail?.[key] ?? null
-  const notSeen = got('not_seen')
-  const noChance = got('no_chance')
-  // A goal leaves out the findings worked out from code (ADR 0143). The bugs lists these numbers open hold them, so
-  // they count here: an app whose list had 10 live bugs said "1 live" (walk of 2026-12-27).
-  const confirmed = got('confirmed')
+  const shipped = promises?.promises.flatMap((p) => p.metrics).find((m) => m.id === 'confirmed_after_ship')
   return {
+    way: bugCounts(r?.waiting, r?.fixing, shipped),
     open: openBugsOf(r?.waiting),
-    // An older server does not count the bugs being fixed.
-    fixing: r?.fixing ?? null,
     stuck: r ? releaseProgress(r.stations).stuck : 0,
     stuckNoFix: r?.stations.find((s) => s.id === 'waiting')?.stuck ?? 0,
-    live: notSeen === null || noChance === null ? null : notSeen + noChance + (got('from_code_live') ?? 0),
-    confirmed: confirmed === null ? null : confirmed + (got('from_code_confirmed') ?? 0),
-    back: got('came_back') ?? 0,
-    days: metric?.windowDays ?? null,
+    back: shipped?.detail?.came_back ?? 0,
   }
 }
 
@@ -75,7 +67,12 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
   ready: boolean
   className?: string
 }) {
-  const c = homeCounts(release, promises)
+  const { way, ...rest } = homeCounts(release, promises)
+  const c = { ...way, ...rest }
+  // The line on the other pages shows these until it reads them again.
+  useEffect(() => {
+    if (ready) publishBugs(projectId, way)
+  })
   const groups = c.open ? SEVERITIES.map((s) => c.open!.counts[s]) : []
   const scene = (w: number, h: number, ground: (points: readonly Point[]) => (x: number) => number) => {
     const points = homeGround(w, h)

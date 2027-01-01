@@ -13,11 +13,13 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ ctx: null as { route: string; summary?: string; about?: string } | null, empty: false }))
+const state = vi.hoisted(() => ({ ctx: null as { route: string; summary?: string; about?: string } | null, empty: false, phone: false }))
+vi.mock('../../lib/phone', async (importOriginal) => ({ ...(await importOriginal<object>()), usePhone: () => state.phone }))
 vi.mock('../../lib/pageContext', async (importOriginal) => ({ ...(await importOriginal<object>()), usePageContext: () => state.ctx }))
 vi.mock('../../lib/pageHelpContext', async (importOriginal) => ({ ...(await importOriginal<object>()), usePageIsEmpty: () => state.empty }))
 
-import { NAV_REGISTRY, navParentOf } from '../../lib/navRegistry'
+import type { BugCounts } from '../../lib/bugCounts'
+import { JOURNEY_STEPS, NAV_REGISTRY, navParentOf, type JourneyStepId } from '../../lib/navRegistry'
 import { hasGround, resetPageNotes } from '../../lib/pageNotes'
 import { PageNote, PageNoteBack, SAYS_NOW, stateLine } from './PageNote'
 
@@ -30,6 +32,7 @@ beforeEach(() => {
   resetPageNotes()
   state.ctx = null
   state.empty = false
+  state.phone = false
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -39,9 +42,12 @@ afterEach(() => {
   container.remove()
 })
 
-function at(path: string): void {
-  act(() => root.render(<MemoryRouter key={path} initialEntries={[path]}><PageNoteBack /><PageNote /></MemoryRouter>))
+const WAY: BugCounts = { open: 3, fixing: 0, live: 8, confirmed: 0, days: 30 }
+function at(path: string, way: BugCounts | null = WAY, appName: string | null = null): void {
+  act(() => root.render(<MemoryRouter key={path} initialEntries={[path]}><PageNoteBack /><PageNote way={way} appName={appName} /></MemoryRouter>))
 }
+const line = () => container.querySelector('[data-testid="step-line"]')
+const dark = () => [...container.querySelectorAll('[data-testid="step-line"] [aria-current="step"]')].map((a) => a.textContent!.trim())
 const note = () => container.querySelector('[data-testid="page-note"]')
 const back = () => container.querySelector<HTMLButtonElement>('[data-testid="page-note-back"]')
 
@@ -70,8 +76,8 @@ describe('PageNote', () => {
   })
 
   it('says how things stand only from the line this page published', () => {
-    state.ctx = { route: '/reports', summary: '12 bugs, 3 need you' }
-    at('/reports')
+    state.ctx = { route: '/signals', summary: '12 bugs, 3 need you' }
+    at('/signals')
     expect(container.querySelector('[data-testid="page-note-now"]')!.textContent).toBe('Right now: 12 bugs, 3 need you')
     // The last page's line is not this page's.
     at('/lessons')
@@ -81,9 +87,9 @@ describe('PageNote', () => {
   it('keeps the line of a page that will say how things stand, and no empty line anywhere else', () => {
     // Screens had an empty line over the page, and used less than half of its width by the layout check (2026-12-27).
     const line = () => container.querySelector('[data-testid="page-note-now-line"]')
-    at('/reports')
+    at('/signals')
     expect(line()).not.toBeNull()
-    for (const p of ['/screens', '/integrations/config', '/projects']) {
+    for (const p of ['/screens', '/reports', '/releases', '/integrations/config', '/projects']) {
       at(p)
       expect(note(), p).not.toBeNull()
       expect(line(), p).toBeNull()
@@ -104,6 +110,8 @@ describe('PageNote', () => {
     }
     // Voice has a line only while a bug waits for a yes: its note stays short.
     says.delete('/voice')
+    // The step line says it there, and the page itself says the rest (ADR 0176).
+    for (const p of ['/dashboard', '/explore', '/fixes', '/graph', '/releases', '/reports']) expect(says.delete(p), p).toBe(true)
     expect([...SAYS_NOW].sort()).toEqual([...says].sort())
   })
 
@@ -162,5 +170,62 @@ describe('PageNote', () => {
       at(p)
       expect(note(), p).toBeNull()
     }
+  })
+})
+
+describe('the way of a bug, on the pages of the five steps (ADR 0176)', () => {
+  const pages = NAV_REGISTRY.filter((e) => e.when && !e.superAdmin && e.inSidebar !== false)
+
+  it('stands once on every page of a step and on no other', () => {
+    for (const e of pages) {
+      at(e.path)
+      const inStep = JOURNEY_STEPS.includes(navParentOf(e) as JourneyStepId)
+      expect(container.querySelectorAll('[data-testid="step-line"]').length, e.path).toBe(inStep ? 1 : 0)
+    }
+  })
+
+  it('reads as the four numbers of Home, each opening the bugs it counts', () => {
+    at('/reports')
+    expect([...line()!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['3 open bugs→', '0 being fixed→', '8 live, not tried yet→', '0 confirmed, last 30 days'])
+    expect([...line()!.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/reports?status=open', '/reports?status=fixing', '/reports?status=fixed', '/reports?status=verified'])
+    // The arrows and dots are drawn; the name of the list and "you are here" are for a screen reader.
+    expect(line()!.getAttribute('aria-label')).toBe('Where your bugs are')
+    expect([...line()!.querySelectorAll('li > span')].every((s) => s.getAttribute('aria-hidden') === 'true')).toBe(true)
+  })
+
+  it('marks the one you are on', () => {
+    for (const [p, words] of [['/reports', ['3 open bugs']], ['/reports?status=fixed', ['8 live, not tried yet']], ['/fixes', ['0 being fixed']], ['/releases', ['8 live, not tried yet']], ['/security', []]] as const) {
+      at(p)
+      expect(dark(), p).toEqual(words)
+    }
+  })
+
+  it('stays on a phone, under the picture on Fixes and when the note is put away', () => {
+    at('/fixes')
+    expect(note()).toBeNull()
+    expect(line()).not.toBeNull()
+    at('/reports')
+    act(() => (note()!.querySelector('button') as HTMLButtonElement).click())
+    expect(note()).toBeNull()
+    expect(line()).not.toBeNull()
+    state.phone = true
+    at('/releases')
+    expect(note()).toBeNull()
+    expect(line()).not.toBeNull()
+  })
+
+  it('says what it does not know, and keeps its place while it counts', () => {
+    at('/reports', null)
+    expect(line()!.textContent).toBe('')
+    expect(line()!.className).toContain('min-h-6')
+    at('/reports', { ...WAY, live: null })
+    expect(line()!.textContent).toContain('live, not tried yet: not counted')
+    at('/reports', { open: null, fixing: null, live: null, confirmed: null, days: null })
+    expect(line()!.textContent).toBe('Your bugs could not be counted just now.')
+  })
+
+  it('names the app where the page shows all of them, and says one bug as one', () => {
+    at('/reports', { ...WAY, open: 1 }, 'Shop')
+    expect(line()!.textContent).toMatch(/^Shop:1 open bug→/)
   })
 })
