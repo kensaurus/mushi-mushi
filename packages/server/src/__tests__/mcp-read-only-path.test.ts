@@ -9,6 +9,9 @@ import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CHAT_DESCRIPTION_EDITS } from '../../supabase/functions/mcp/chat-descriptions.ts'
 import { DEPRECATED_TOOL_ALIASES } from '../../supabase/functions/mcp/feature-groups.ts'
+import { CANONICAL_REPORT_STATUSES } from '../../supabase/functions/_shared/report-status.ts'
+import { OPEN_REPORT_STATUSES } from '../../supabase/functions/_shared/open-bugs.ts'
+import { isOpenReport } from '../../supabase/functions/mcp/report-shapes.ts'
 
 const CATALOG = (
   JSON.parse(readFileSync(resolve(__dirname, '../../supabase/functions/_shared/mcp-discovery-tools.json'), 'utf8')) as {
@@ -164,6 +167,12 @@ describe('the read-only MCP address', () => {
     expect(steps.indexOf('Checkout fails')).toBeLessThan(steps.indexOf('Typo'))
     expect(apiCalls.some((u) => u.includes('status=open&sort=severity'))).toBe(true)
     expect(await text('use_mushi', { intent: 'fix the worst bug of this app' })).toContain('Call `triage_next_steps` to get started.')
+  })
+
+  // Two serious bugs were on Home and not in the steps: each side had its own list of open statuses (2027-01-01).
+  it('the steps count the same statuses as open as Home does', () => {
+    const open = CANONICAL_REPORT_STATUSES.filter((status) => isOpenReport({ status }))
+    expect([...open].sort()).toEqual([...OPEN_REPORT_STATUSES].sort())
   })
 
   // The answer used to be a JSON string of a whole tool result inside the text (2026-12-20).

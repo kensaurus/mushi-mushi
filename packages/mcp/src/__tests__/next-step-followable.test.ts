@@ -130,6 +130,21 @@ describe('the default tools lead from "fix the worst bug" to the fix context', (
     expect((await steps(c)).map((s) => s.args.reportId)).toEqual([id(3), id(4), id(2)])
   })
 
+  it('serious bugs behind a page of maintenance chores come first, as on Home', async () => {
+    const chore = (n: number) => row(n, { reporter_token_hash: 'cron:sec', source: 'security_advisory' })
+    const { c } = await connect(
+      Array.from({ length: 100 }, (_, i) => chore(i + 10)),
+      [row(1, { severity: 'high' }), row(2, { severity: 'high', status: 'triaged' }), chore(10)],
+    )
+    const all = await steps(c)
+    expect(all.slice(0, 2).map((s) => [s.tool, s.args.reportId])).toEqual([['get_fix_context', id(1)], ['get_fix_context', id(2)]])
+  })
+
+  it('a security finding put off until later is not a chore yet', async () => {
+    const put = row(1, { reporter_token_hash: 'cron:sec', security_later_until: '2999-01-01' })
+    expect(await steps((await connect([put])).c)).toEqual([])
+  })
+
   it('use_mushi sends the same intent down the same path', async () => {
     const { c } = await connect([row(1)])
     const res = (await c.callTool({ name: 'use_mushi', arguments: { intent: 'fix the worst bug of this app' } })) as { content: Array<{ text: string }> }

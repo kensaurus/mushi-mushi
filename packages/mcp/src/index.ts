@@ -41,7 +41,7 @@ installStdoutGuard()
 import { ALL_SCOPES, type McpScope } from './catalog.js'
 import { DEFAULT_FEATURE_GROUPS, parseFeaturesCsv } from './feature-groups.js'
 import { createMushiServer, createSetupModeServer, MUSHI_CONSOLE_URL } from './server.js'
-import { chooseKey, sdkKeyReport } from './key-scopes.js'
+import { chooseKey, keyKind, otherProjectReport, sdkKeyReport } from './key-scopes.js'
 import { startInventoryPoll } from './inventory-poll.js'
 import { stdioArgsAction, stdioUsage } from './stdio-args.js'
 import { initOptionalSentry } from './optional-sentry.js'
@@ -220,9 +220,6 @@ async function main() {
     return
   }
   if (CREDENTIALS.endpointWarning) log.warn(`[mushi-mcp] ${CREDENTIALS.endpointWarning}`)
-  if (CREDENTIALS.apiKeySource === 'cli-config') {
-    log.info(`[mushi-mcp] Using the API key saved in ${savedKeyPlace(CLI_CONFIG)}`)
-  }
   // Always show where traffic goes — IDE logs are the first place people
   // look when tools return the wrong project's data.
   log.info(`[mushi-mcp] Endpoint: ${API_ENDPOINT}`)
@@ -242,7 +239,7 @@ async function main() {
       )
     }
   }
-  // Ask what the key may do, unless MUSHI_SCOPES already says. An SDK key
+  // Ask what the key may do and which project it is for. An SDK key
   // (report:write) gets setup mode with the fix instead of a list of tools
   // that would all answer INSUFFICIENT_SCOPE; a read-only key loses the write
   // tools. A failed check (offline, older server) serves the read tools only.
@@ -253,6 +250,7 @@ async function main() {
     apiKey: API_KEY,
     savedKey: CREDENTIALS.savedKey,
     projectId: PROJECT_ID || undefined,
+    projectNamed: CREDENTIALS.projectNamed,
     configured: SCOPES,
     scopesGiven: !!SCOPES_RAW,
   })
@@ -269,12 +267,40 @@ async function main() {
     }))
     return
   }
-  const { apiKey, scopes } = choice
+  if (choice.kind === 'other-project') {
+    // Another app's key: its bugs would be read and fixed as if they were this app's.
+    const sdkKeyFix = {
+      projectId: PROJECT_ID,
+      savedKey: choice.savedKey,
+      keyProjectId: choice.keyProjectId,
+      keySource: CREDENTIALS.apiKeySource || undefined,
+    }
+    const report = otherProjectReport(sdkKeyFix)
+    process.stderr.write(report)
+    log.warn('The API key is for another project than MUSHI_PROJECT_ID — serving setup mode.', {
+      projectId: PROJECT_ID,
+      keyProjectId: choice.keyProjectId,
+      savedKey: choice.savedKey,
+    })
+    serveUntilClosed(serveStdio(() => createSetupModeServer({ version: VERSION, missingKeyReport: report, reason: 'other-project', sdkKeyFix }), {
+      onerror: (err) => log.error('stdio transport error', { err: String(err) }),
+    }))
+    return
+  }
+  const { apiKey, scopes, projectId } = choice
   if (choice.usedSavedKey) {
     log.warn(
-      '[mushi-mcp] MUSHI_API_KEY is an SDK key: it can send reports, not read them. ' +
+      (choice.usedSavedKey === 'sdk-key'
+        ? '[mushi-mcp] MUSHI_API_KEY is an SDK key: it can send reports, not read them. '
+        : '[mushi-mcp] MUSHI_API_KEY is for another app than MUSHI_PROJECT_ID. ') +
         `Using the API key saved in ${savedKeyPlace(CLI_CONFIG)} instead.`,
     )
+  }
+  // Which key serves and what it may do, never the key itself.
+  const keyFrom = choice.usedSavedKey || CREDENTIALS.apiKeySource === 'cli-config' ? `saved in ${savedKeyPlace(CLI_CONFIG)}` : 'from MUSHI_API_KEY'
+  log.info(`[mushi-mcp] API key ${keyFrom}: ${keyKind(choice)}`)
+  if (projectId !== (PROJECT_ID || undefined)) {
+    log.info(`[mushi-mcp] This key is for project ${projectId}, not for the saved project ${PROJECT_ID}: working on the key's own project.`)
   }
   if (choice.unread) {
     log.warn(
@@ -282,8 +308,8 @@ async function main() {
         'are served. Restart this server once the API answers.',
     )
   }
-  const mode = PROJECT_ID ? 'single-project' : 'account'
-  if (!PROJECT_ID) {
+  const mode = projectId ? 'single-project' : 'account'
+  if (!projectId) {
     // Account mode: no fixed project — the key resolves projects dynamically.
     // This is intentional when a key can access multiple projects.
     // Tools that need a projectId will resolve it via list_projects or require
@@ -298,7 +324,7 @@ async function main() {
     version: VERSION,
     mode,
     endpoint: API_ENDPOINT,
-    hasProjectId: !!PROJECT_ID,
+    hasProjectId: !!projectId,
     scopes: scopes.join(','),
   })
 
@@ -314,7 +340,7 @@ async function main() {
         version: VERSION,
         apiEndpoint: API_ENDPOINT,
         apiKey,
-        projectId: PROJECT_ID || undefined,
+        projectId,
         scopes,
         features: FEATURES,
         gitRemoteUrl: readGitRemoteUrl,
@@ -338,12 +364,12 @@ async function main() {
   //
   // Only active when MUSHI_PROJECT_ID is set (single-project mode) and the
   // transport supports server-to-client notifications (all transports do).
-  if (PROJECT_ID && API_ENDPOINT) {
+  if (projectId && API_ENDPOINT) {
     // Stops on its own after a 401/403 (see inventory-poll.ts).
     const poll = startInventoryPoll({
       apiEndpoint: API_ENDPOINT,
       apiKey,
-      projectId: PROJECT_ID,
+      projectId,
       clientVersion: VERSION,
       isShuttingDown: () => lifecycle.isShuttingDown(),
       log,

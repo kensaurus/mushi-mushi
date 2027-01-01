@@ -96,6 +96,14 @@ describe('resolveStdioCredentials', () => {
     expect(resolveStdioCredentials({ MUSHI_API_KEY: 'mushi_fromcli' }, CLI_WITH_KEY, DEFAULT_ENDPOINT).savedKey).toBe('')
   })
 
+  it('knows when the project does not come with the key', () => {
+    const named = (e: Record<string, string>) => resolveStdioCredentials(e, { ...CLI_WITH_KEY, projectId: 'p-saved' }, DEFAULT_ENDPOINT).projectNamed
+    expect(named({})).toBe(true)
+    expect(named({ MUSHI_API_KEY: 'mushi_env', MUSHI_PROJECT_ID: 'p-env' })).toBe(true)
+    expect(named({ MUSHI_API_KEY: 'mushi_env' })).toBe(false)
+    expect(named({ MUSHI_API_KEY: 'mushi_env', MUSHI_PROJECT_ID: '${MUSHI_PROJECT_ID}' })).toBe(false)
+  })
+
   it('never uses an unexpanded ${MUSHI_API_KEY} as the key', () => {
     const r = resolveStdioCredentials({ MUSHI_API_KEY: '${MUSHI_API_KEY}' }, NO_CLI, DEFAULT_ENDPOINT)
     expect(r.apiKey).toBe('')

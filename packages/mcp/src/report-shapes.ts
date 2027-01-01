@@ -1199,3 +1199,8 @@ export function pageRepoDigest(data: unknown, offset = 0, maxChars = REPO_DIGEST
   out.text = text.slice(start, end)
   return out
 }
+
+/** A security finding a person set for later (Security page) waits for its day: not a chore yet. */
+export function isPutOff(r: Record<string, unknown>, now = Date.now()): boolean {
+  return typeof r.security_later_until === 'string' && Date.parse(`${r.security_later_until}T00:00:00Z`) > now
+}

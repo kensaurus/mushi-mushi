@@ -57,7 +57,7 @@ import { agentJson, cleanerForAnswer, storageOriginOverride, structuredUntrusted
 import { fenceUntrustedText } from './untrusted-fence.js';
 import { installStdoutGuard } from './stdout-guard.js';
 import { readCaptureBuild, readCapturePages, scoreSummary } from './ux-captures.js';
-import { sdkKeyNextAction, type SdkKeyFixContext } from './key-scopes.js';
+import { otherProjectNextAction, sdkKeyNextAction, type SdkKeyFixContext } from './key-scopes.js';
 import { approvalFromErrorData, approvalOutputFields, approvalRequiredData } from './approvals.js';
 import { changedWidgetKeys, WIDGET_LAUNCHERS, WIDGET_POSITIONS, WIDGET_THEMES, widgetSettingsBody, widgetSettingsView } from './widget-settings.js';
 import { normalizeArgAliases, snakeAliasOf } from './arg-aliases.js';
@@ -101,6 +101,7 @@ import {
   reportListSamples,
   followableStep,
   isOpenReport,
+  isPutOff,
   withWorstOpen,
   WORST_OPEN_REPORTS_PATH,
 } from './report-shapes.js';
@@ -4149,10 +4150,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         });
       }
 
-      // A security finding a person set for later (Security page) waits for its day: not a chore yet.
-      const putOff = (r: Record<string, unknown>) =>
-        typeof r.security_later_until === 'string' && Date.parse(`${r.security_later_until}T00:00:00Z`) > Date.now();
-      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isBlocked(r) && !putOff(r));
+      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isBlocked(r) && !isPutOff(r));
       if (chores.length > 0 && steps.length < 5) {
         steps.push({
           priority: priority++,
@@ -7128,9 +7126,10 @@ export interface SetupModeServerConfig {
   /**
    * `missing-key` (default): no key reached the server. `sdk-key`: a valid
    * key without mcp:read or mcp:write, such as the report:write SDK key.
+   * `other-project`: the key of another app than the one this server is for.
    */
-  reason?: 'missing-key' | 'sdk-key';
-  /** For `sdk-key`: the project and key source, so the fix is one exact command. */
+  reason?: 'missing-key' | 'sdk-key' | 'other-project';
+  /** For `sdk-key` and `other-project`: the project and key source, so the fix is one exact command. */
   sdkKeyFix?: SdkKeyFixContext;
   fetch?: typeof fetch;
   timeoutMs?: number;
@@ -7157,6 +7156,9 @@ export function createSetupModeServer(config: SetupModeServerConfig): McpServer 
         ? 'Mushi Mushi is running in setup mode: the configured API key is an SDK key (report:write). It can send bug ' +
           'reports but not read them, so only search_mushi_docs, get_mushi_doc and diagnose_setup work. Fix: ' +
           sdkKeyNextAction(MUSHI_CONSOLE_URL, config.sdkKeyFix)
+        : config.reason === 'other-project'
+        ? 'Mushi Mushi is running in setup mode, so only search_mushi_docs, get_mushi_doc and diagnose_setup work. ' +
+          otherProjectNextAction(config.sdkKeyFix ?? {})
         : 'Mushi Mushi is running in setup mode: no API key is configured, so only search_mushi_docs, get_mushi_doc and ' +
           'diagnose_setup work. Call diagnose_setup for the exact steps to connect (run `npx mushi-mushi` or ' +
           '`mushi login`, or put MUSHI_API_KEY in this server\'s env block), then restart the MCP server.',
@@ -7183,7 +7185,10 @@ export function createSetupModeServer(config: SetupModeServerConfig): McpServer 
   const spec = TOOL_CATALOG.find((t) => t.name === 'diagnose_setup');
   if (!spec) throw new Error('[mushi-mcp] diagnose_setup is missing from TOOL_CATALOG');
   const sdkKey = config.reason === 'sdk-key';
-  const nextAction = sdkKey
+  const otherProject = config.reason === 'other-project';
+  const nextAction = otherProject
+    ? otherProjectNextAction(config.sdkKeyFix ?? {})
+    : sdkKey
     ? sdkKeyNextAction(MUSHI_CONSOLE_URL, config.sdkKeyFix)
     : 'Run `npx mushi-mushi` in your project (signs you in and writes the key) or `mushi login`, then restart this MCP server.';
   server.registerTool(
@@ -7207,7 +7212,9 @@ export function createSetupModeServer(config: SetupModeServerConfig): McpServer 
         ready: false,
         mode: 'setup',
         steps: [
-          sdkKey
+          otherProject
+            ? { label: 'MCP server key is for this app', complete: false, required: true, hint: nextAction }
+            : sdkKey
             ? {
                 label: 'MCP server key can read reports (mcp:read)',
                 complete: false,

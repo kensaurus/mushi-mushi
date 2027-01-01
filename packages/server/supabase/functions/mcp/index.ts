@@ -155,6 +155,7 @@ import {
   reportListSamples,
   followableStep,
   isOpenReport,
+  isPutOff,
   withWorstOpen,
   WORST_OPEN_REPORTS_PATH,
 } from './report-shapes.ts'
@@ -202,7 +203,7 @@ import {
   ORG_WIDE_TOOLS,
   parsePinnedProject,
   toolEnabledForConnection,
-  withAccountModeHint,
+  withConnectionHint,
 } from '../_shared/mcp-connection-scope.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { aalOfVerifiedToken, secondStepRefusal } from '../_shared/mfa-policy.ts'
@@ -1922,7 +1923,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         })
       }
 
-      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isBlocked(r))
+      const chores = reports.filter((r) => r.status === 'classified' && isCron(r) && !isBlocked(r) && !isPutOff(r))
       if (chores.length > 0 && steps.length < 5) {
         steps.push({
           priority: priority++,
@@ -2813,7 +2814,8 @@ async function invokeToolAsResult(
     const rawMessage = err instanceof McpError ? err.message : err instanceof Error ? err.message : String(err)
     // On an account connection a missing project needs a next step: the agent
     // cannot know there is no default project.
-    const message = withAccountModeHint(rawMessage, ctx)
+    // A bug of an app this connection was not given reads "not found": say what to do.
+    const message = withConnectionHint(rawMessage, ctx)
     const errorPayload: Record<string, unknown> = { error: message }
     if (err instanceof McpError) {
       errorPayload.code = err.code

@@ -100,6 +100,11 @@ export interface ResolvedStdioCredentials {
   apiKey: string
   projectId: string
   endpoint: string
+  /**
+   * False when the key comes from the environment and the project only from the
+   * saved sign-in: the two may be for different apps.
+   */
+  projectNamed: boolean
   /** Where the key came from — '' when there is none. */
   apiKeySource: 'env' | 'cli-config' | ''
   /** Env vars whose value was an unexpanded placeholder, with that literal value. */
@@ -233,6 +238,7 @@ export function resolveStdioCredentials(
   return {
     apiKey: envKey || usableCliKey,
     projectId: envProject || cli.projectId?.trim() || '',
+    projectNamed: !!envProject || (!envKey && !!cli.projectId?.trim()),
     endpoint,
     apiKeySource: envKey ? 'env' : usableCliKey ? 'cli-config' : '',
     placeholders,

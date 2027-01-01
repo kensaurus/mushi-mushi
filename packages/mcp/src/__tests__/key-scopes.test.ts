@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { ALL_SCOPES } from '../catalog.js'
-import { chooseKey, decideScopes, fetchKeyScopes, sdkKeyReport } from '../key-scopes.js'
+import { chooseKey, decideScopes, fetchKeyScopes, keyKind, otherProjectReport, sdkKeyReport } from '../key-scopes.js'
 import { createSetupModeServer, MUSHI_CONSOLE_URL } from '../server.js'
 import { unwrapUntrustedJson } from '../wrap-untrusted.js'
 
@@ -65,7 +65,8 @@ describe('fetchKeyScopes', () => {
 })
 
 describe('chooseKey', () => {
-  const PROJECT = 'p-1'
+  const PROJECT = '11111111-1111-4111-8111-111111111111'
+  const OTHER = '22222222-2222-4222-8222-222222222222'
   /** whoami answers by key; a key that is not listed is refused. */
   const api = (keys: Record<string, { scopes: string[]; project_id?: string }>) => {
     const asked: string[] = []
@@ -82,6 +83,7 @@ describe('chooseKey', () => {
       apiKey: 'sdk',
       savedKey: 'saved',
       projectId: PROJECT,
+      projectNamed: true,
       configured: ALL_SCOPES,
       scopesGiven: false,
       fetch: stub,
@@ -91,34 +93,62 @@ describe('chooseKey', () => {
 
   it('uses the saved key when MUSHI_API_KEY holds an SDK key and the saved one reads the same project', async () => {
     const { stub } = api({ sdk: SDK, saved: { scopes: ['report:write', 'mcp:read'], project_id: PROJECT } })
-    expect(await ask(stub)).toEqual({ kind: 'serve', apiKey: 'saved', scopes: ['mcp:read'], usedSavedKey: true })
+    expect(await ask(stub)).toEqual({ kind: 'serve', apiKey: 'saved', scopes: ['mcp:read'], usedSavedKey: 'sdk-key', projectId: PROJECT })
   })
 
   it('keeps a configured key that can read, and never asks about the saved one', async () => {
     const { stub, asked } = api({ sdk: { scopes: ['mcp:read'] }, saved: { scopes: ['mcp:write'] } })
-    expect(await ask(stub)).toMatchObject({ kind: 'serve', apiKey: 'sdk', usedSavedKey: false })
+    const choice = await ask(stub)
+    expect(choice).toMatchObject({ kind: 'serve', apiKey: 'sdk' })
+    expect(choice).not.toHaveProperty('usedSavedKey')
     expect(asked).toEqual(['sdk'])
   })
 
   it('never changes the key on a check that failed', async () => {
     const { stub } = api({ saved: { scopes: ['mcp:read'] } })
-    expect(await ask(stub)).toMatchObject({ apiKey: 'sdk', unread: true, usedSavedKey: false })
+    expect(await ask(stub)).toMatchObject({ apiKey: 'sdk', unread: true })
   })
 
   it('stays in setup mode, and says why, when the saved key does not help', async () => {
     expect(await ask(api({ sdk: SDK }).stub, { savedKey: '' })).toMatchObject({ kind: 'sdk-key', savedKey: 'none' })
     expect(await ask(api({ sdk: SDK }).stub)).toMatchObject({ kind: 'sdk-key', savedKey: 'unread' })
     expect(await ask(api({ sdk: SDK, saved: SDK }).stub)).toMatchObject({ kind: 'sdk-key', savedKey: 'sdk-key' })
-    const other = api({ sdk: SDK, saved: { scopes: ['mcp:write'], project_id: 'p-2' } })
+    const other = api({ sdk: SDK, saved: { scopes: ['mcp:write'], project_id: OTHER } })
     expect(await ask(other.stub)).toMatchObject({ kind: 'sdk-key', savedKey: 'other-project' })
   })
 
-  it('keeps MUSHI_SCOPES as the upper bound, and asks nothing when there is no saved key', async () => {
+  it('keeps MUSHI_SCOPES as the upper bound, and asks nothing when there is no saved key and no project', async () => {
     const { stub } = api({ sdk: SDK, saved: { scopes: ['mcp:write'], project_id: PROJECT } })
     expect(await ask(stub, { scopesGiven: true, configured: ['mcp:read'] })).toMatchObject({ apiKey: 'saved', scopes: ['mcp:read'] })
     const none = api({})
-    expect(await ask(none.stub, { scopesGiven: true, savedKey: '' })).toMatchObject({ apiKey: 'sdk', scopes: [...ALL_SCOPES] })
+    expect(await ask(none.stub, { scopesGiven: true, savedKey: '', projectId: undefined })).toMatchObject({ apiKey: 'sdk', scopes: [...ALL_SCOPES] })
     expect(none.asked).toEqual([])
+  })
+
+  it("never serves another app's key for the project this server names", async () => {
+    const other = { scopes: ['mcp:write'], project_id: OTHER }
+    expect(await ask(api({ sdk: other }).stub, { savedKey: '' })).toEqual({ kind: 'other-project', keyProjectId: OTHER, savedKey: 'none' })
+    // MUSHI_SCOPES does not switch the check off.
+    expect(await ask(api({ sdk: other }).stub, { savedKey: '', scopesGiven: true })).toMatchObject({ kind: 'other-project' })
+    expect(await ask(api({ sdk: other, saved: other }).stub)).toMatchObject({ kind: 'other-project', savedKey: 'other-project' })
+    const good = api({ sdk: other, saved: { scopes: ['mcp:read'], project_id: PROJECT } })
+    expect(await ask(good.stub)).toMatchObject({ kind: 'serve', apiKey: 'saved', usedSavedKey: 'other-project', projectId: PROJECT })
+  })
+
+  it("works on the key's own project when only a saved sign-in named another", async () => {
+    const { stub } = api({ sdk: { scopes: ['mcp:read'], project_id: OTHER } })
+    expect(await ask(stub, { projectNamed: false })).toMatchObject({ kind: 'serve', apiKey: 'sdk', projectId: OTHER })
+  })
+
+  it('stays in account mode when no project is set', async () => {
+    const { stub } = api({ sdk: { scopes: ['mcp:read'], project_id: OTHER } })
+    expect(await ask(stub, { projectId: undefined, projectNamed: false })).toMatchObject({ kind: 'serve', projectId: undefined })
+  })
+
+  it('says what a key may do', () => {
+    expect(keyKind({ scopes: [...ALL_SCOPES] })).toBe('reads and writes')
+    expect(keyKind({ scopes: ['mcp:read'] })).toBe('read only')
+    expect(keyKind({ scopes: ['mcp:read'], unread: true })).toBe('not checked, read tools only')
   })
 })
 
@@ -167,5 +197,31 @@ describe('setup mode for an SDK key', () => {
     const diagnosis = toolJson(res.content[0].text) as { nextAction: string }
     expect(diagnosis.nextAction).toContain('`npx mushi-mushi login --project-id p-123`')
     expect(diagnosis.nextAction).toContain(`${MUSHI_CONSOLE_URL}/mcp`)
+  })
+})
+
+describe('setup mode for the key of another app', () => {
+  let client: Client | null = null
+  afterEach(async () => {
+    await client?.close()
+    client = null
+  })
+
+  it('says whose key it is and the one command that fixes it, not that the key cannot read', async () => {
+    const fix = { projectId: 'p-this', keyProjectId: 'p-that', keySource: 'env' as const, savedKey: 'none' as const }
+    const report = otherProjectReport(fix)
+    expect(report).toContain('MUSHI_API_KEY is for another app (project p-that)')
+    expect(report).toContain('npx mushi-mushi login --project-id p-this')
+    const server = createSetupModeServer({ version: '0.0.0-test', missingKeyReport: report, reason: 'other-project', sdkKeyFix: fix })
+    const [ct, st] = InMemoryTransport.createLinkedPair()
+    client = new Client({ name: 'other-project-test', version: '0.0.0' }, { capabilities: {} })
+    await Promise.all([server.connect(st), client.connect(ct)])
+    expect(client.getInstructions()).toContain('another app')
+    expect(client.getInstructions()).not.toContain('SDK key')
+    const res = (await client.callTool({ name: 'diagnose_setup', arguments: {} })) as { content: Array<{ text: string }> }
+    const diagnosis = toolJson(res.content[0]!.text)
+    expect(diagnosis.steps).toHaveLength(1)
+    expect(diagnosis.steps[0].label).toBe('MCP server key is for this app')
+    expect(diagnosis.nextAction).toContain('change MUSHI_PROJECT_ID')
   })
 })
