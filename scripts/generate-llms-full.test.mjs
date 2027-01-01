@@ -76,7 +76,7 @@ test('a shared sentence is written out, not dropped and not left as {NAME}', () 
   assert.throws(() => mdxToPlainMarkdown('<Lede>{GONE}</Lede>', sentences), /GONE/)
 
   const twin = readFileSync(join(ROOT, 'apps/docs/public/llm-md/quickstart/index.md'), 'utf8')
-  assert.match(twin, /^Four steps: install it/m)
+  assert.match(twin, /^Five steps: add the button/m)
 })
 
 test('the generated fixes page keeps "Mushi report: <id>"', () => {

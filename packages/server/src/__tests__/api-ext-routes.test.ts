@@ -464,11 +464,13 @@ describe('route groups that run in api-ext', () => {
     })
   }
 
-  it('api forwards the whole /v1/admin/skills prefix, and api-ext registers it', () => {
+  it('api forwards the whole /v1/admin/skills prefix to api-work, and api-ext passes it on', () => {
     expect(fn('api/routes/skills.ts')).toContain("parent.route('/v1/admin/skills'")
-    expect(api).toContain("forwardToApiExt(['/v1/admin/skills', '/v1/admin/skills/*'])")
+    expect(api).toContain("forwardToApiWork(['/v1/admin/skills', '/v1/admin/skills/*'])")
     expect(api).not.toContain('registerSkillsRoutes(app)')
-    expect(ext).toContain('registerSkillsRoutes(app)')
+    expect(work).toContain('registerSkillsRoutes(app)')
+    expect(ext).not.toContain('registerSkillsRoutes(app)')
+    expect(ext).toContain("for (const path of ['/v1/admin/skills', '/v1/admin/skills/*'])")
   })
 
   // 2026-11-11 audit: a forward is a second edge invocation. The runner push

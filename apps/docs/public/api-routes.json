@@ -3819,7 +3819,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3830,7 +3830,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3841,7 +3841,7 @@
       "status": "console-only",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3852,7 +3852,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3863,7 +3863,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3874,7 +3874,7 @@
       "status": "console-only",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3885,7 +3885,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3896,7 +3896,7 @@
       "status": "no-known-caller",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3907,7 +3907,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3918,7 +3918,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3929,7 +3929,7 @@
       "status": "console-only",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3940,7 +3940,7 @@
       "status": "console-only",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3951,7 +3951,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },
@@ -3962,7 +3962,7 @@
       "status": "console-only",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-work"
       ],
       "source": "packages/server/supabase/functions/api/routes/skills.ts"
     },

@@ -1101,8 +1101,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:id/store/reviews/pull',
 ]);
 registerWorkspaceNavMetaRoutes(app);
-// Agent skills (skills.ts); deploy size limit, 2026-10-22.
-forwardToApiExt(['/v1/admin/skills', '/v1/admin/skills/*']);
+// Agent skills (skills.ts): api-work since 2027-01-01 (api-ext was 810 bytes under its upload budget).
+forwardToApiWork(['/v1/admin/skills', '/v1/admin/skills/*']);
 // Claude models the app's Anthropic key can use (anthropic-models.ts), for the settings model pickers.
 forwardToApiExt(['/v1/admin/byok/anthropic/models']);
 // SDK upgrade PRs (sdk-upgrade.ts); api size budget, 2026-11-21 (hosted LLM order + Langfuse OTLP); api-ext's

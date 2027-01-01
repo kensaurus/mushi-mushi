@@ -964,20 +964,20 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/setup-gaps` | `jwtAuth` | jwt | checked | enumerateAccessibleProjectIds, loadAgentCredits, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/setup-gaps.ts` |
 | GET | `/v1/admin/signals/heat` | `jwtAuth` | jwt | checked | callerProjectIds, readSignalHeat | internal | api-ext | `packages/server/supabase/functions/api/routes/signal-heat.ts` |
 | GET | `/v1/admin/skill-runs` | `jwtAuth` | jwt | checked | enumerateAccessibleProjectIds, skillScope, userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/skill-runs.ts` |
-| GET | `/v1/admin/skills` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, callerProjectIds, checkProjectAccessIfNamed, enumerateAccessibleProjectIds, listScope, requestScope, skillScope | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| GET | `/v1/admin/skills/:slug` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, callerProjectIds, checkProjectAccessIfNamed, requestScope, skillScope | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| GET | `/v1/admin/skills/cloud-readiness` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| GET | `/v1/admin/skills/pipelines` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| POST | `/v1/admin/skills/pipelines` | `requireAuthOrApiKey` | adminOrApiKey | checked | assertTargetProjectAccess, checkProjectAccessIfNamed, claimTenantRateLimit, skillScope | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| DELETE | `/v1/admin/skills/pipelines/:id` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| GET | `/v1/admin/skills/pipelines/:id` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| POST | `/v1/admin/skills/pipelines/:runId/start` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| POST | `/v1/admin/skills/pipelines/:runId/steps/:stepIndex/checkin` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| GET | `/v1/admin/skills/sources` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, callerProjectIds, checkProjectAccessIfNamed, shapeSharedSource, sharedSourcesFor, skillScope, writable, writableApps, writableProjectIds | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| POST | `/v1/admin/skills/sources` | `requireAuthOrApiKey` | adminOrApiKey | checked | assertTargetProjectAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| DELETE | `/v1/admin/skills/sources/:id` | `requireAuthOrApiKey` | adminOrApiKey | checked | assertTargetProjectAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| POST | `/v1/admin/skills/sources/:id/sync` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| GET | `/v1/admin/skills/stats` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed, skillScope | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
+| GET | `/v1/admin/skills` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, callerProjectIds, checkProjectAccessIfNamed, enumerateAccessibleProjectIds, listScope, requestScope, skillScope | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| GET | `/v1/admin/skills/:slug` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, callerProjectIds, checkProjectAccessIfNamed, requestScope, skillScope | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| GET | `/v1/admin/skills/cloud-readiness` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| GET | `/v1/admin/skills/pipelines` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| POST | `/v1/admin/skills/pipelines` | `requireAuthOrApiKey` | adminOrApiKey | checked | assertTargetProjectAccess, checkProjectAccessIfNamed, claimTenantRateLimit, skillScope | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| DELETE | `/v1/admin/skills/pipelines/:id` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| GET | `/v1/admin/skills/pipelines/:id` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| POST | `/v1/admin/skills/pipelines/:runId/start` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| POST | `/v1/admin/skills/pipelines/:runId/steps/:stepIndex/checkin` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| GET | `/v1/admin/skills/sources` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, callerProjectIds, checkProjectAccessIfNamed, shapeSharedSource, sharedSourcesFor, skillScope, writable, writableApps, writableProjectIds | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| POST | `/v1/admin/skills/sources` | `requireAuthOrApiKey` | adminOrApiKey | checked | assertTargetProjectAccess, checkProjectAccessIfNamed | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| DELETE | `/v1/admin/skills/sources/:id` | `requireAuthOrApiKey` | adminOrApiKey | checked | assertTargetProjectAccess, checkProjectAccessIfNamed | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| POST | `/v1/admin/skills/sources/:id/sync` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, checkProjectAccessIfNamed | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
+| GET | `/v1/admin/skills/stats` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed, skillScope | internal | api-work | `packages/server/supabase/functions/api/routes/skills.ts` |
 | GET | `/v1/admin/slack/link` | `jwtAuth` | jwt | token | Preview of a Slack account link by its one-time token | internal | api-loop | `packages/server/supabase/functions/api/routes/slack-link.ts` |
 | POST | `/v1/admin/slack/link` | `jwtAuth` | jwt | checked | auditOnWorkspaceApps, project_access_role | internal | api-loop | `packages/server/supabase/functions/api/routes/slack-link.ts` |
 | GET | `/v1/admin/slack/links` | `jwtAuth` | jwt | account | The caller's own Slack account links (listSlackLinks by user id) | internal | api-loop | `packages/server/supabase/functions/api/routes/slack-link.ts` |
@@ -1254,7 +1254,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `/v1/admin/metric-series/*` | api | `packages/server/supabase/functions/api/routes/anomalies.ts` |
 | `/v1/admin/migrations/*` | api | `packages/server/supabase/functions/api/index.ts` |
 | `/v1/admin/pdca/*` | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
-| `/v1/admin/skills/*` | api, api-ext | `packages/server/supabase/functions/api/index.ts`, `packages/server/supabase/functions/api/routes/skills.ts` |
+| `/v1/admin/skills/*` | api, api-ext, api-work | `packages/server/supabase/functions/api-ext/index.ts`, `packages/server/supabase/functions/api/index.ts`, `packages/server/supabase/functions/api/routes/skills.ts` |
 | `/v1/ingest/*` | api | `packages/server/supabase/functions/api/index.ts` |
 | `/v1/invitations/*` | api | `packages/server/supabase/functions/api/index.ts` |
 | `/v1/marketplace/*` | api | `packages/server/supabase/functions/api/index.ts` |
@@ -1734,7 +1734,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/setup-gaps` | api | api-ext |
 | ALL | `/v1/admin/signals/heat` | api, api-more | api-ext |
 | ALL | `/v1/admin/skill-runs` | api, api-ext | api-repo |
-| ALL | `/v1/admin/skills` | api | api-ext |
+| ALL | `/v1/admin/skills` | api, api-ext | api-work |
 | ALL | `/v1/admin/slack/link` | api | api-loop |
 | ALL | `/v1/admin/slack/links` | api | api-loop |
 | ALL | `/v1/admin/slack/links/:id` | api | api-loop |
