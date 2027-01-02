@@ -37,6 +37,9 @@ interface Props {
 
 type CheckItem = MushiCheckView['checks'][number]
 
+/** Line 0 is a hit on the whole file, or on a line that is gone: the file alone is the place. */
+const placeOf = (h: { file: string; line: number }): string => (h.line > 0 ? `${h.file}:${h.line}` : h.file)
+
 /** Plain names for what a failed item found; an item with no name here shows its own first words. */
 const FAIL_WORDS: Partial<Record<CheckItem['id'], string>> = {
   screens: 'Screen got worse',
@@ -171,7 +174,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, canCheck 
           <tbody className="divide-y divide-rule-subtle">
             {facts.slice(0, 30).map((f, i) => (
               <tr key={`${f.file}:${f.line}:${i}`}>
-                <td className="pr-2 align-top"><code className="text-fg">{f.file}:{f.line}</code></td>
+                <td className="pr-2 align-top"><code className="text-fg">{placeOf(f)}</code></td>
                 <td className="pr-2 align-top wrap-break-word">{f.before}</td>
                 <td className="align-top wrap-break-word text-fg">{f.after}</td>
               </tr>
@@ -183,7 +186,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, canCheck 
         <ul className="list-disc space-y-0.5 pl-4 text-fg-secondary" data-testid="mushi-check-hits">
           {hits.slice(0, 40).map((h, i) => (
             <li key={`${h.file}:${h.line}:${i}`}>
-              <code className="text-fg">{h.file}:{h.line}</code> {h.message}
+              <code className="text-fg">{placeOf(h)}</code> {h.message}
             </li>
           ))}
         </ul>
@@ -196,7 +199,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, canCheck 
           <ul className="list-disc space-y-0.5 pl-4">
             {noteHits.slice(0, 40).map((h, i) => (
               <li key={`${h.file}:${h.line}:${i}`}>
-                <code className="text-fg">{h.file}:{h.line}</code> {h.message}
+                <code className="text-fg">{placeOf(h)}</code> {h.message}
               </li>
             ))}
           </ul>
