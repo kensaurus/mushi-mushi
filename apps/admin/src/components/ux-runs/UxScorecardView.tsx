@@ -13,6 +13,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, ListRow, ListRows, Loading, PageColumns, PageEmpty, Sparkline, StatLine, ScoreBadge } from '../ui'
+import { pluralizeWithCount } from '../../lib/format'
 import { formatRelative } from '../ui/metrics'
 import { PageLoadError } from '../PageLoadError'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -35,6 +36,8 @@ import { HelpNote } from '../ui/HelpNote'
 const SEVERITY_TONE = { high: 'danger', medium: 'warn', low: 'info' } as const
 /** Viewports offered for the next run: desktop first (console apps), a laptop, a phone. */
 const VIEWPORTS = ['1440x900', '1280x800', '390x844'] as const
+
+const unscoredNames = (pages: NonNullable<UxScorecardData['unscored']>) => pages.map((u) => `${u.label}${u.note ? ` (${u.note})` : ''}`).join('; ')
 
 /** A native run's platform as a small phone glyph and its words; a web run shows nothing. */
 function PlatformBadge({ label }: { label: string }) {
@@ -160,7 +163,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
               >
                 {d.runs.map((r) => (
                   <option key={r.local_run_id} value={r.local_run_id}>
-                    {formatRelative(r.started_at)} · {r.counts?.scored ?? 0} pages{r.counts?.bands ? ` · ${screensBandsLine(r.counts.bands)}` : ''}
+                    {formatRelative(r.started_at)} · {pluralizeWithCount(r.counts?.scored ?? 0, 'page')}{r.counts?.bands ? ` · ${screensBandsLine(r.counts.bands)}` : ''}
                     {runPlatformLabel(r) ? ` · ${runPlatformLabel(r)}` : ''}
                   </option>
                 ))}
@@ -199,9 +202,12 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
             </dl>
             <ViewportSetting projectId={projectId} value={d.viewport} onSaved={q.reload} />
             {(d.unscored?.length ?? 0) > 0 && (
-              <p className="text-xs text-fg-muted">
-                Not scored: {d.unscored!.map((u) => `${u.label}${u.note ? ` (${u.note})` : ''}`).join('; ')}
-              </p>
+              // Few are named; 75 names were a wall of text, so more stand behind their number.
+              d.unscored!.length <= 5 ? (
+                <p className="text-xs text-fg-muted">Not scored: {unscoredNames(d.unscored!)}</p>
+              ) : (
+                <HelpNote label={`${d.unscored!.length} pages not scored`} className="text-xs">{unscoredNames(d.unscored!)}</HelpNote>
+              )
             )}
           </section>
         }
