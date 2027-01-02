@@ -28,7 +28,17 @@ export function staleDays(run: DevianceRun | null, now = Date.now()): number | n
   return Number.isFinite(days) && days > STALE_DAYS ? days : null
 }
 
-/** "Score 24 of 100", or why there is none. */
+/** Every finding the newest scan counted (stored rows are capped; `counts` holds the true numbers). */
+export function totalFindings(run: DesignPlaneResponse['deviance']['latest']): number | null {
+  if (!run) return null
+  const values = Object.values(run.counts ?? {}).filter((v): v is number => typeof v === 'number')
+  return values.length ? values.reduce((a, b) => a + b, 0) : run.storedFindings
+}
+
+/**
+ * "3 places off your design", or why there is no result. Not the score: one colour in a big app rounds to
+ * 0, and "Needs you · Score 0 of 100" read as the worst mark (2027-01-02). The pane shows the score.
+ */
 export function driftState(run: DevianceRun | null, running: boolean, now = Date.now()): CheckState {
   if (running) return { state: 'running', words: 'Scanning your code' }
   if (!run) return { state: 'not_checked', words: 'No check has run yet' }
@@ -36,10 +46,11 @@ export function driftState(run: DevianceRun | null, running: boolean, now = Date
   const old = staleDays(run, now)
   if (old !== null) return { state: 'not_checked', words: `The last check was ${pluralizeWithCount(old, 'day')} ago` }
   if (run.score === null) return { state: 'not_checked', words: 'Not scored' }
-  const words = `Score ${Math.round(run.score)} of 100`
+  const places = totalFindings(run) ?? 0
+  const words = places > 0 ? `${pluralizeWithCount(places, 'place')} off your design` : 'Nothing found'
   if (run.status === 'fail') return { state: 'blocks', words }
   if (run.status === 'warn') return { state: 'needs_you', words }
-  return run.truncated ? { state: 'not_checked', words: `${words}, from part of the code` } : { state: 'ok', words }
+  return run.truncated ? { state: 'not_checked', words: `${words} in the part that was read` } : { state: 'ok', words }
 }
 
 /** The files the tokens are read from: what is wrong in them, or why they could not be read. */

@@ -8,7 +8,7 @@
 
 import type { DesignPlaneResponse, DevianceFinding, RecipeIssue } from '../../lib/recipeTypes'
 import { issueCodeLabel } from '../recipe/recipeIssueLabels'
-import { driftState, staleDays } from './designStates'
+import { driftState, staleDays, totalFindings } from './designStates'
 
 export interface FileGroup {
   file: string
@@ -89,13 +89,6 @@ export function formatNotesPrompt(notes: readonly RecipeIssue[]): string {
     kinds.join('\n'),
     'Rewrite them in the DTCG 2025.10 format: a colour as {"colorSpace": "srgb", "components": [r, g, b]} (keep "hex" too), a size or duration as {"value": 16, "unit": "px"} / {"value": 200, "unit": "ms"}. Keep every value and name the same, so nothing in the app changes.',
   ].join('\n\n')
-}
-
-/** Every finding the newest scan counted (stored rows are capped; `counts` holds the true numbers). */
-export function totalFindings(run: DesignPlaneResponse['deviance']['latest']): number | null {
-  if (!run) return null
-  const values = Object.values(run.counts ?? {}).filter((v): v is number => typeof v === 'number')
-  return values.length ? values.reduce((a, b) => a + b, 0) : run.storedFindings
 }
 
 interface DesignLead {
