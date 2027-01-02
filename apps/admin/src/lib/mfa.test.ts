@@ -5,7 +5,7 @@ import { NO_ANSWER, NOT_SENT } from './connection'
 const mfa = vi.hoisted(() => ({ listFactors: vi.fn(), enroll: vi.fn(), unenroll: vi.fn(), challengeAndVerify: vi.fn() }))
 vi.mock('./supabase', () => ({ supabase: { auth: { mfa } } }))
 
-import { startEnrolment, verifyCode } from './mfa'
+import { removeFactor, startEnrolment, verifyCode } from './mfa'
 
 const refused = new AuthApiError('Invalid TOTP code entered', 422, 'mfa_verification_failed')
 const lost = new AuthRetryableFetchError('Failed to fetch', 0)
@@ -58,5 +58,13 @@ describe('startEnrolment', () => {
   it('keeps the reason of a refusal', async () => {
     mfa.enroll.mockResolvedValue({ data: null, error: new AuthApiError('Too many factors', 422, 'too_many_enrolled_mfa_factors') })
     expect(await startEnrolment()).toEqual({ ok: false, error: 'Too many factors' })
+  })
+})
+
+describe('removeFactor', () => {
+  it('says that there was no answer, and keeps the reason of a refusal', async () => {
+    mfa.unenroll.mockResolvedValueOnce({ data: null, error: lost }).mockResolvedValueOnce({ data: null, error: new AuthApiError('Factor not found', 404, 'mfa_factor_not_found') })
+    expect(await removeFactor('f1')).toEqual({ ok: false, error: NO_ANSWER })
+    expect(await removeFactor('f1')).toEqual({ ok: false, error: 'Factor not found' })
   })
 })
