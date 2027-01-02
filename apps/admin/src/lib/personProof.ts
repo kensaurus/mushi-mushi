@@ -18,6 +18,7 @@
 
 import { apiFetch, supabase, syncAccessToken } from './supabase'
 import { consoleDate } from './format'
+import { notAnswered } from './mfa'
 
 /** The server's code when an action needs a person's proof. */
 const PERSON_PROOF_REQUIRED = 'PERSON_PROOF_REQUIRED'
@@ -158,6 +159,8 @@ function isPasskeysRefused(err: unknown): boolean {
 
 /** A failed passkey or Supabase Auth call, in plain words. */
 function authErrorWords(err: unknown, fallback: string): string {
+  const unanswered = notAnswered(err as { name?: string } | null)
+  if (unanswered) return unanswered
   const e = err as { message?: unknown; code?: unknown; name?: unknown } | null
   const text = `${typeof e?.code === 'string' ? e.code : ''} ${typeof e?.name === 'string' ? e.name : ''} ${typeof e?.message === 'string' ? e.message : ''}`
   if (/NotAllowed|abort|cancel|timed? ?out/i.test(text)) return 'The passkey check was cancelled or timed out. Try again.'
@@ -250,7 +253,7 @@ export async function verifyItsYou(factor: Pick<PersonFactor, 'id' | 'type'>, co
       const clean = (code ?? '').replace(/\s+/g, '')
       if (!/^\d{6}$/.test(clean)) return { ok: false, error: 'Enter the 6-digit code from your authenticator app.' }
       const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: clean })
-      if (error) return { ok: false, error: 'That code did not work. Check the time on your phone and try the newest code.' }
+      if (error) return { ok: false, error: notAnswered(error) ?? 'That code did not work. Check the time on your phone and try the newest code.' }
     }
     await syncAccessToken()
     return { ok: true }
