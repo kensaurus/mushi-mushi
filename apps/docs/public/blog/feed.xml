@@ -6,7 +6,15 @@
     <description>Notes from building Mushi Mushi — the real numbers behind the funnel, open-source licensing, launches, and how AI-built apps get debugged in practice.</description>
     <language>en</language>
     <atom:link href="https://kensaur.us/mushi-mushi/docs/blog/feed.xml" rel="self" type="application/rss+xml"/>
-    <lastBuildDate>Mon, 21 Sep 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sat, 02 Jan 2027 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>How to check that an AI&apos;s fix really fixes the bug</title>
+      <link>https://kensaur.us/mushi-mushi/docs/blog/does-the-fix-fix-the-bug</link>
+      <guid isPermaLink="true">https://kensaur.us/mushi-mushi/docs/blog/does-the-fix-fix-the-bug</guid>
+      <description>A green test can be green for the wrong reason. Take the fix out, run the new test again, and see if it fails. The commands, and a real bug.</description>
+      <dc:creator>Kenji Sakuramoto</dc:creator>
+      <pubDate>Sat, 02 Jan 2027 00:00:00 GMT</pubDate>
+    </item>
     <item>
       <title>I shipped a bug tool for 5 months and got 9 signups. Here&apos;s what the data said.</title>
       <link>https://kensaur.us/mushi-mushi/docs/blog/nine-signups-what-the-data-said</link>

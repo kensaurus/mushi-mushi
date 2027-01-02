@@ -22,6 +22,8 @@ the likely cause in plain English with a prompt that fixes it.
 So this is not a like-for-like comparison, and on several things an agency
 cares about, the other three are ahead. This page says where.
 
+BugHerd's price, video and session replay were read again on 2027-01-02.
+
 ## Side by side
 
 ## What the other three have that Mushi Mushi does not
@@ -37,8 +39,8 @@ cares about, the other three are ahead. This page says where.
   Userback a kanban board. Mushi Mushi has a list with filters.
 - **Comments the client cannot see.** Marker.io, BugHerd and Userback each have
   them on some plan. Mushi Mushi does not.
-- **Video.** BugHerd takes video feedback, and Marker.io and Userback attach a
-  session replay on their higher plans. A Mushi Mushi report is a screenshot
+- **Video.** BugHerd takes video feedback, and all three attach a session replay
+  on their higher plans. A Mushi Mushi report is a screenshot
   and a timeline of what the person did.
 - **A SOC 2 report.** Marker.io lists SOC 2 Type II on every plan. Mushi Mushi
   has no SOC 2 report.
@@ -53,7 +55,7 @@ If collecting client feedback during a build is the job, pick one of them.
   pages lists a written diagnosis. A diagnosis is an AI's reading and can be
   wrong, so check it before you ship.
 - **Console and network logs on the free plan.** Marker.io includes them from
-  its Team plan and Userback from Business.
+  its Team plan, Userback from Business and BugHerd on Premium.
 - **Phone apps on the free plan.** React Native and Capacitor SDKs, on every
   plan. Userback's mobile SDK is on Business Plus.
 - **No vendor mark from $29.** Builder and Studio show no Mushi Mushi mark on

@@ -21,6 +21,8 @@ is really for.
 Mushi Mushi is on the list. We tried to describe the others in their own terms, and
 every number links to the page it came from.
 
+Rollbar and PostHog were read again on 2027-01-02.
+
 ## The table
 
 ## How to read it
@@ -49,11 +51,12 @@ no root cause analysis or fixes
 ([Sentry's pricing docs](https://docs.sentry.io/pricing/)).
 [Rollbar Resolve](https://rollbar.com/resolve) works out what is wrong,
 writes a fix, runs your tests in an isolated environment and opens a pull
-request; it runs on credits, and the Free plan includes none.
+request. It is on every plan and runs on credits, and the Free plan
+includes none.
 PostHog puts a "Fix with AI" prompt on every error issue, and its
-Self-driving beta opens draft pull requests for recurring errors, with a
-small free allowance each month and
-[a price per PR after that](https://posthog.com/docs/self-driving/pricing).
+Self-driving opens pull requests with a test and checks later that the fix
+held. It is [paid by use](https://posthog.com/docs/self-driving/pricing),
+with free credits in the first month only.
 Bugsnag's pricing page lists no AI feature; SmartBear's MCP server offers
 AI fix suggestions in the IDE. highlight.io's README lists none.
 Mushi Mushi's diagnosis and fix prompt run on every plan, including free and

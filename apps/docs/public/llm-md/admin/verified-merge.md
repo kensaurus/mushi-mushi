@@ -4,14 +4,14 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/verified-merge
 
 ---
 title: Verified merge
-description: Mushi Mushi merges a cloud agent's fix on its own only with proof, a test that fails without the fix and passes with it, run in your own CI.
+description: Mushi Mushi merges an agent's fix on its own only with proof, a test that fails without the fix and passes with it, run in your own CI.
 ---
 
 # Verified merge
 
 Your agents open more fix PRs than you can read. A green CI run does not
 prove a fix: an agent can make CI green by editing or skipping a test.
-Verified merge asks for proof instead. A cloud agent's fix PR merges on its own only when
+Verified merge asks for proof instead. An agent's fix PR merges on its own only when
 **a test fails without the fix and passes with it**, no test was weakened,
 the change is small, and two reviews from different model families raise no
 problem.
@@ -30,15 +30,16 @@ from zero. The fix card in the console shows the list, and so does
 | **Opus review** | The [Opus review](/concepts/agent-pr-review) of this commit says `merge` | Read the findings. `fix_first` and `hold` block. |
 | **CI** | Every check on the commit is green | A stopped test machine counts as waiting, never as a pass ([CI runners](/operating/ci-runners)). |
 | **Test proves the fix** | The **Mushi Mushi verify** check says `fail_to_pass` | Add the workflow below, or ask the agent for a test that reproduces the bug. |
-| **No tests weakened** | No test file deleted, no assertions removed, no `.skip`, `.only`, `@ts-ignore` or `eslint-disable` added, no CI config changed, no big snapshot update. A lockfile may change only for a dependency report, beside the manifest it comes from (`package.json` for `package-lock.json`…); for a [known-hole](../concepts/known-holes) report that manifest change must name the package | Undo the change to the test, or merge it yourself. |
+| **No tests weakened** | No test file deleted, no assertions removed, no `.skip`, `.only`, `@ts-ignore` or `eslint-disable` added, no CI config or test setup changed (`vitest.config.*`, `conftest.py`, the `test` script…), no big snapshot update. A lockfile may change only for a dependency report, beside the manifest it comes from (`package.json` for `package-lock.json`…); for a [known-hole](../concepts/known-holes) report that manifest change must name the package | Undo the change to the test, or merge it yourself. |
 | **Small change** | At most 3 source files and 150 changed lines (you can raise both) | A big change needs a person. |
 | **Second review** | A model from another family (OpenAI or OpenRouter, on your own key) says `merge` | It runs only after the other five pass. Without a key it reads **unavailable** and blocks automatic merge. |
 
 Each gate reads one of **Passed**, **Failed**, **Waiting**, **Unavailable** or
 **Not set up** (`pass`, `fail`, `pending`, `unavailable`, `not_set_up` in the API).
 
-A fix from your own local `mushi work` lane is checked only by its Opus review
-and its CI. The other gates run on cloud agents' pull requests.
+Every agent's fix gets these gates: cloud agents, the built-in fix writer, and your
+own `mushi work` lane or an agent over MCP
+([ADR 0083](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0083-proof-for-every-agent-kind.md)).
 
 ## Add the workflow
 
@@ -224,7 +225,7 @@ for the safe defaults.
 
 Automatic merge is **off** until you turn on **Merge proven fixes automatically**
 in **Settings → General → Fixes and CI → Verified merge**. When it is on and every
-gate passes, Mushi Mushi squash-merges the cloud agent's PR at its exact commit, up to a daily limit per app (5 by default). It never turns
+gate passes, Mushi Mushi squash-merges the agent's PR at its exact commit, up to a daily limit per app (5 by default). It never turns
 on GitHub's own auto-merge, which merges on green CI alone.
 
 You can still merge any PR yourself, from the console, GitHub or

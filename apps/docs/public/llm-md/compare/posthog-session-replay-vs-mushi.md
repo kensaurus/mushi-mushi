@@ -18,11 +18,12 @@ writes the diagnosis. They answer different questions, and this page is
 mostly about which question you have.
 
 Both now use AI on bugs. PostHog puts a "Fix with AI" prompt on every
-error-tracking issue, and its Self-driving beta opens a draft pull request
-for recurring high-impact errors, with a small free allowance each month and
-a price per PR after that (both in the table below). That path starts from
-the exceptions PostHog captured. Mushi Mushi starts from what a user reported and
-the screen they were on, writes a plain-English diagnosis on every plan, and
+error-tracking issue, and its Self-driving opens a pull request with a test
+and checks later that the fix held. It starts from errors, session recordings
+and support tickets, which is more than Mushi Mushi sees, and it is paid by
+use. Telling the customer is left to you. Mushi Mushi starts from what a user
+reported and the screen they were on, and asks that person whether the fix
+works. It writes a plain-English diagnosis on every plan, and
 hands the fix context to Cursor (now Grok Build) or Claude Code over MCP.
 
 ## What each one is
@@ -48,8 +49,8 @@ PostHog replacement and does not try to be. See the
 - You want replay for every session, not only reported ones, and product
   analytics, flags and surveys in the same place.
 - Your bugs are found by watching replays rather than by users telling you.
-- You want AI fix prompts, and beta draft pull requests, on the exceptions
-  PostHog already captures.
+- You want AI fix prompts and pull requests that start from the errors and
+  recordings PostHog already captures.
 
 ## Pick Mushi Mushi if [#pick-mushi-if]
 

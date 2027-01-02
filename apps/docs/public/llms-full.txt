@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 280
+Pages: 282
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -3475,7 +3475,7 @@ Source: https://kensaur.us/mushi-mushi/docs/compare
 
 ---
 title: Compare
-description: Honest, dated comparisons of Mushi Mushi with Sentry, Jam, PostHog and agency feedback tools. Every number links to its source.
+description: Honest, dated comparisons of Mushi Mushi with Sentry, Jam, PostHog, Gleap and agency feedback tools. Every number links to its source.
 ---
 
 # Compare Mushi Mushi with the tools you already know
@@ -3494,6 +3494,9 @@ together.
   an end user reporting one, and what each hands to your coding agent.
 - **[PostHog session replay vs Mushi Mushi](/compare/posthog-session-replay-vs-mushi)** —
   every session recorded versus the one where someone said it was broken.
+- **[Gleap vs Mushi Mushi](/compare/gleap-vs-mushi)** —
+  a support platform with a coding agent versus a bug report that explains
+  itself, and where Gleap is ahead.
 - **[Sentry alternatives for solo founders](/compare/sentry-alternatives-for-solo-founders)** —
   Sentry, Bugsnag, Rollbar, highlight.io, PostHog and Mushi Mushi: free caps,
   self-host, AI fixes, and a "pick this if" for each.
@@ -3512,6 +3515,8 @@ are not typed into the prose by hand; the few figures in the prose (dates,
 hardware minimums) link to their source. When a source page did not confirm a value, the row says
 "unverified — check before publishing" instead of guessing. The whole set is
 re-read quarterly; the date below is the last full pass.
+
+PostHog, Jam, Rollbar, BugHerd and Gleap were read on 2027-01-02.
 
 If a number here is wrong, [open an issue](https://github.com/kensaurus/mushi-mushi/issues)
 with the link and we will fix the row, not argue about it.
@@ -3542,6 +3547,8 @@ the likely cause in plain English with a prompt that fixes it.
 So this is not a like-for-like comparison, and on several things an agency
 cares about, the other three are ahead. This page says where.
 
+BugHerd's price, video and session replay were read again on 2027-01-02.
+
 ## Side by side
 
 ## What the other three have that Mushi Mushi does not
@@ -3557,8 +3564,8 @@ cares about, the other three are ahead. This page says where.
   Userback a kanban board. Mushi Mushi has a list with filters.
 - **Comments the client cannot see.** Marker.io, BugHerd and Userback each have
   them on some plan. Mushi Mushi does not.
-- **Video.** BugHerd takes video feedback, and Marker.io and Userback attach a
-  session replay on their higher plans. A Mushi Mushi report is a screenshot
+- **Video.** BugHerd takes video feedback, and all three attach a session replay
+  on their higher plans. A Mushi Mushi report is a screenshot
   and a timeline of what the person did.
 - **A SOC 2 report.** Marker.io lists SOC 2 Type II on every plan. Mushi Mushi
   has no SOC 2 report.
@@ -3573,7 +3580,7 @@ If collecting client feedback during a build is the job, pick one of them.
   pages lists a written diagnosis. A diagnosis is an AI's reading and can be
   wrong, so check it before you ship.
 - **Console and network logs on the free plan.** Marker.io includes them from
-  its Team plan and Userback from Business.
+  its Team plan, Userback from Business and BugHerd on Premium.
 - **Phone apps on the free plan.** React Native and Capacitor SDKs, on every
   plan. Userback's mobile SDK is on Business Plus.
 - **No vendor mark from $29.** Builder and Studio show no Mushi Mushi mark on
@@ -3614,13 +3621,72 @@ Moving off BugHerd completely? There is a
 
 ---
 
+## Gleap vs Mushi Mushi
+
+Source: https://kensaur.us/mushi-mushi/docs/compare/gleap-vs-mushi
+
+---
+title: Gleap vs Mushi Mushi
+description: Gleap vs Mushi Mushi in 2027. A support platform with a coding agent versus a bug report that explains itself, prices, and where Gleap is ahead.
+---
+
+# Gleap vs Mushi Mushi
+
+> **Never used Gleap?** You don't need it to use Mushi Mushi, so you can skip this page. [See what Mushi Mushi does](/what-is-mushi-mushi) instead.
+
+Pick Gleap if you answer customers all day and want the bugs fixed from the
+same inbox. Pick Mushi Mushi if you build an app on your own or with a few
+people, and want each bug explained in plain English in your AI editor, on a
+free plan or your own server.
+
+Of the tools on these pages, Gleap is the one closest to Mushi Mushi. Both take
+a report from inside your app, turn it into a pull request, and go back to the
+person who reported.
+
+## Side by side
+
+## Where Gleap is ahead
+
+- **It tries the fix in the running app.** Its agent records what it saw before
+  and after the change, with a screenshot or a short recording. Mushi Mushi
+  runs [a test in your own CI](/admin/verified-merge) and can compare
+  [pictures of the changed pages](/admin/fixes), but you have to set up both
+  first.
+- **It tries again by itself.** When a customer answers that it still fails, the
+  next fix starts at once. In Mushi Mushi you start it.
+- **It is a whole support desk.** Tickets, an AI that answers customers, and a
+  help center. Mushi Mushi has an optional Ask tab that answers from notes you
+  write, and no inbox or help center.
+- **Native phone apps.** It has SDK guides for iOS, Android and Flutter. Ours
+  are previews.
+
+## Where Mushi Mushi is ahead
+
+- **There is a free plan, and the diagnosis is included.** Three apps and 300
+  diagnoses a month, without a card. Gleap has no free plan, and its AI is paid
+  on top of every plan.
+- **Your editor gets the bug on every plan.** Gleap's MCP server starts with its
+  Team plan.
+- **You can run it yourself.** The server is AGPLv3 and the SDKs are MIT. We found
+  no such offer from Gleap.
+
+## What each one is
+
+## Frequently asked questions
+
+**Related:** [Jam vs Mushi Mushi](/compare/jam-vs-mushi) ·
+[Marker.io, BugHerd and Userback vs Mushi Mushi](/compare/agency-feedback-tools) ·
+[Verified merge](/admin/verified-merge)
+
+---
+
 ## Jam vs Mushi Mushi
 
 Source: https://kensaur.us/mushi-mushi/docs/compare/jam-vs-mushi
 
 ---
 title: Jam vs Mushi Mushi
-description: Jam.dev vs Mushi Mushi in 2026. A teammate recording a bug in the Jam extension versus a user reporting from your app, MCP handoff and free tiers.
+description: Jam.dev vs Mushi Mushi in 2026. A teammate recording a bug with Jam versus a user reporting from your app, MCP handoff and free tiers.
 ---
 
 # Jam vs Mushi Mushi
@@ -3629,7 +3695,7 @@ description: Jam.dev vs Mushi Mushi in 2026. A teammate recording a bug in the J
 
 Jam and Mushi Mushi both put console and network logs next to a bug so nobody has
 to ask "can you reproduce that?". The difference is who presses the button.
-With Jam, a person on or near your team records the bug in Chrome. With
+With Jam, a person on or near your team records the bug. With
 Mushi Mushi, the user who hit the bug reports it from inside your production app,
 and the report arrives with a diagnosis already written.
 
@@ -3666,8 +3732,8 @@ if you want a Jam link on a Mushi Mushi report, put it in the report's metadata.
 
 ## Pick Jam if
 
-- Your bugs are found by teammates, testers or support agents who can run a
-  Chrome extension.
+- Your bugs are found by teammates, testers or support agents who can install
+  a recorder.
 - A video is the artefact your tracker workflow expects.
 
 ## Pick Mushi Mushi if [#pick-mushi-if]
@@ -3705,11 +3771,12 @@ writes the diagnosis. They answer different questions, and this page is
 mostly about which question you have.
 
 Both now use AI on bugs. PostHog puts a "Fix with AI" prompt on every
-error-tracking issue, and its Self-driving beta opens a draft pull request
-for recurring high-impact errors, with a small free allowance each month and
-a price per PR after that (both in the table below). That path starts from
-the exceptions PostHog captured. Mushi Mushi starts from what a user reported and
-the screen they were on, writes a plain-English diagnosis on every plan, and
+error-tracking issue, and its Self-driving opens a pull request with a test
+and checks later that the fix held. It starts from errors, session recordings
+and support tickets, which is more than Mushi Mushi sees, and it is paid by
+use. Telling the customer is left to you. Mushi Mushi starts from what a user
+reported and the screen they were on, and asks that person whether the fix
+works. It writes a plain-English diagnosis on every plan, and
 hands the fix context to Cursor (now Grok Build) or Claude Code over MCP.
 
 ## What each one is
@@ -3735,8 +3802,8 @@ PostHog replacement and does not try to be. See the
 - You want replay for every session, not only reported ones, and product
   analytics, flags and surveys in the same place.
 - Your bugs are found by watching replays rather than by users telling you.
-- You want AI fix prompts, and beta draft pull requests, on the exceptions
-  PostHog already captures.
+- You want AI fix prompts and pull requests that start from the errors and
+  recordings PostHog already captures.
 
 ## Pick Mushi Mushi if [#pick-mushi-if]
 
@@ -3777,6 +3844,8 @@ is really for.
 Mushi Mushi is on the list. We tried to describe the others in their own terms, and
 every number links to the page it came from.
 
+Rollbar and PostHog were read again on 2027-01-02.
+
 ## The table
 
 ## How to read it
@@ -3805,11 +3874,12 @@ no root cause analysis or fixes
 ([Sentry's pricing docs](https://docs.sentry.io/pricing/)).
 [Rollbar Resolve](https://rollbar.com/resolve) works out what is wrong,
 writes a fix, runs your tests in an isolated environment and opens a pull
-request; it runs on credits, and the Free plan includes none.
+request. It is on every plan and runs on credits, and the Free plan
+includes none.
 PostHog puts a "Fix with AI" prompt on every error issue, and its
-Self-driving beta opens draft pull requests for recurring errors, with a
-small free allowance each month and
-[a price per PR after that](https://posthog.com/docs/self-driving/pricing).
+Self-driving opens pull requests with a test and checks later that the fix
+held. It is [paid by use](https://posthog.com/docs/self-driving/pricing),
+with free credits in the first month only.
 Bugsnag's pricing page lists no AI feature; SmartBear's MCP server offers
 AI fix suggestions in the IDE. highlight.io's README lists none.
 Mushi Mushi's diagnosis and fix prompt run on every plan, including free and
@@ -24213,6 +24283,73 @@ How many pull requests from an AI are waiting for you right now?
 
 ---
 
+## How to check that an AI's fix really fixes the bug
+
+Source: https://kensaur.us/mushi-mushi/docs/blog/does-the-fix-fix-the-bug
+
+---
+title: How to check that an AI's fix really fixes the bug
+description: A green test can be green for the wrong reason. Take the fix out, run the new test again, and see if it fails. The commands, and a real bug.
+date: 2027-01-02
+---
+
+# How to check that an AI's fix really fixes the bug
+
+*Jan 2, 2027 · Kenji Sakuramoto*
+
+A green test run says that nothing you test is broken. It doesn't say that the bug is gone. An AI agent usually writes the fix and the test together, so the test can be green for the wrong reason: it may never have looked at the bug.
+
+There is one question that settles it. Does the new test fail when the fix is taken out?
+
+## Do it by hand
+
+You need git and your own test command. Work on the branch of the fix, before it's merged, and commit first.
+
+```bash
+base=$(git merge-base main HEAD)         # "master" if that's your main branch
+git diff --name-only "$base" HEAD        # the files the fix touched
+
+npx vitest run src/header.test.ts        # has to pass
+
+git checkout "$base" -- src/header.ts    # every code file it changed, not the test
+git diff --cached --stat                 # has to list them. Empty? Stop here
+npx vitest run src/header.test.ts        # has to FAIL
+
+git checkout HEAD -- src/header.ts       # the fix is back
+```
+
+Three results are possible:
+
+- **Pass, then fail with the bug in the message.** The test watches this bug. Keep it.
+- **Pass, then pass.** The test doesn't notice whether the fix is there. Ask for another one.
+- **Pass, then an error that has nothing to do with the bug.** An import is missing, for example. Put back less code and try again.
+
+Only the code goes back, because the test has to stay. An empty list after the checkout means that the name is wrong or that the fix is already in main. If the fix added a new code file, don't name it in the first checkout, because the old commit doesn't have it. Delete it for the second run, and name it in the last command.
+
+## A real one
+
+In October a coding agent repaired our own console. The header said "All apps" while the page showed one. The build and the tests passed, and our AI reviewer still said "hold", because of an open product decision. It also found that the report named two pages and the new test opened only one.
+
+On 2 January we ran that test again on the same commit.
+
+With the fix: 9 of 9. Without it: one failure, `expected 'All apps' to contain 'yen-yen'`. Then we added the missing test for the second page. It passed with the fix and failed without. The code had been right all along, and now there was a reason to believe it.
+
+The fix is public: [53 lines](https://github.com/kensaurus/mushi-mushi/commit/2022d1915176bb3709bef444d368d7fc29ca7045).
+
+## Let Mushi Mushi do it
+
+Mushi Mushi can run both steps on the pull requests that your agents open. [Verified merge](/admin/verified-merge) explains how to set it up, and what it refuses.
+
+Few of our own fixes have this proof so far, and the switch that merges a fix on the strength of it is off in all our own apps.
+
+## After the merge
+
+A proven fix can still sit in a branch that nobody released. That's why a bug in Mushi Mushi is **Live** when people have the fix, and **Confirmed** when something shows that it works for them. [From live to confirmed](/quickstart/live-to-confirmed) has the details.
+
+The whole story of this bug, with the three holds, how they were overruled and what other tools do better, is on [kensaur.us](https://kensaur.us/notes/one-bug/en/).
+
+---
+
 ## Launch Week 1 — five features, five days
 
 Source: https://kensaur.us/mushi-mushi/docs/blog/launch-week-1
@@ -38707,14 +38844,14 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/verified-merge
 
 ---
 title: Verified merge
-description: Mushi Mushi merges a cloud agent's fix on its own only with proof, a test that fails without the fix and passes with it, run in your own CI.
+description: Mushi Mushi merges an agent's fix on its own only with proof, a test that fails without the fix and passes with it, run in your own CI.
 ---
 
 # Verified merge
 
 Your agents open more fix PRs than you can read. A green CI run does not
 prove a fix: an agent can make CI green by editing or skipping a test.
-Verified merge asks for proof instead. A cloud agent's fix PR merges on its own only when
+Verified merge asks for proof instead. An agent's fix PR merges on its own only when
 **a test fails without the fix and passes with it**, no test was weakened,
 the change is small, and two reviews from different model families raise no
 problem.
@@ -38733,15 +38870,16 @@ from zero. The fix card in the console shows the list, and so does
 | **Opus review** | The [Opus review](/concepts/agent-pr-review) of this commit says `merge` | Read the findings. `fix_first` and `hold` block. |
 | **CI** | Every check on the commit is green | A stopped test machine counts as waiting, never as a pass ([CI runners](/operating/ci-runners)). |
 | **Test proves the fix** | The **Mushi Mushi verify** check says `fail_to_pass` | Add the workflow below, or ask the agent for a test that reproduces the bug. |
-| **No tests weakened** | No test file deleted, no assertions removed, no `.skip`, `.only`, `@ts-ignore` or `eslint-disable` added, no CI config changed, no big snapshot update. A lockfile may change only for a dependency report, beside the manifest it comes from (`package.json` for `package-lock.json`…); for a [known-hole](../concepts/known-holes) report that manifest change must name the package | Undo the change to the test, or merge it yourself. |
+| **No tests weakened** | No test file deleted, no assertions removed, no `.skip`, `.only`, `@ts-ignore` or `eslint-disable` added, no CI config or test setup changed (`vitest.config.*`, `conftest.py`, the `test` script…), no big snapshot update. A lockfile may change only for a dependency report, beside the manifest it comes from (`package.json` for `package-lock.json`…); for a [known-hole](../concepts/known-holes) report that manifest change must name the package | Undo the change to the test, or merge it yourself. |
 | **Small change** | At most 3 source files and 150 changed lines (you can raise both) | A big change needs a person. |
 | **Second review** | A model from another family (OpenAI or OpenRouter, on your own key) says `merge` | It runs only after the other five pass. Without a key it reads **unavailable** and blocks automatic merge. |
 
 Each gate reads one of **Passed**, **Failed**, **Waiting**, **Unavailable** or
 **Not set up** (`pass`, `fail`, `pending`, `unavailable`, `not_set_up` in the API).
 
-A fix from your own local `mushi work` lane is checked only by its Opus review
-and its CI. The other gates run on cloud agents' pull requests.
+Every agent's fix gets these gates: cloud agents, the built-in fix writer, and your
+own `mushi work` lane or an agent over MCP
+([ADR 0083](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0083-proof-for-every-agent-kind.md)).
 
 ## Add the workflow
 
@@ -38927,7 +39065,7 @@ for the safe defaults.
 
 Automatic merge is **off** until you turn on **Merge proven fixes automatically**
 in **Settings → General → Fixes and CI → Verified merge**. When it is on and every
-gate passes, Mushi Mushi squash-merges the cloud agent's PR at its exact commit, up to a daily limit per app (5 by default). It never turns
+gate passes, Mushi Mushi squash-merges the agent's PR at its exact commit, up to a daily limit per app (5 by default). It never turns
 on GitHub's own auto-merge, which merges on green CI alone.
 
 You can still merge any PR yourself, from the console, GitHub or

@@ -27,6 +27,9 @@ const MUSHI_FACTS_REVIEWED_AT = '2026-10-29'
 export const NEXT_REVIEW_DUE = '2027-01-29'
 /** Sentry's prices changed on 2026-12-08, so its facts were read again on their own day. */
 export const SENTRY_FACTS_REVIEWED_AT = '2026-12-20'
+/** PostHog, Jam, Rollbar, BugHerd and Gleap were read again on their own day. */
+export const REREAD_FACTS_REVIEWED_AT = '2027-01-02'
+export const REREAD_NEXT_REVIEW_DUE = '2027-04-02'
 /** The agency feedback tools page (Marker.io, BugHerd, Userback) was read on its own day. */
 export const AGENCY_FACTS_REVIEWED_AT = '2026-11-11'
 export const AGENCY_NEXT_REVIEW_DUE = '2027-02-11'
@@ -38,7 +41,7 @@ interface Fact {
   value: string
   /** The page the fact was read from on `reviewedAt`. */
   sourceUrl: string
-  reviewedAt: typeof FACTS_REVIEWED_AT | typeof MUSHI_FACTS_REVIEWED_AT | typeof SENTRY_FACTS_REVIEWED_AT | typeof AGENCY_FACTS_REVIEWED_AT
+  reviewedAt: typeof FACTS_REVIEWED_AT | typeof MUSHI_FACTS_REVIEWED_AT | typeof SENTRY_FACTS_REVIEWED_AT | typeof AGENCY_FACTS_REVIEWED_AT | typeof REREAD_FACTS_REVIEWED_AT
   /** True when the source page did not confirm the value on `reviewedAt`. */
   unverified?: boolean
 }
@@ -57,6 +60,7 @@ export function signupUrl(slug: string): string {
 }
 
 const R = FACTS_REVIEWED_AT
+const N = REREAD_FACTS_REVIEWED_AT
 
 // ── Mushi (from the repo and the live pricing page) ────────────────────────
 
@@ -159,25 +163,31 @@ export const SENTRY_FAQ: readonly FaqEntry[] = [
 // ── Jam.dev ────────────────────────────────────────────────────────────────
 
 const JAM_PRICING = 'https://jam.dev/pricing'
+const JAM_MAC = 'https://jam.dev/docs/mac'
+const JAM_IOS = 'https://jam.dev/docs/ios'
+const JAM_CLI = 'https://jam.dev/docs/cli'
 
 export const JAM: Vendor = {
   name: 'Jam',
   url: 'https://jam.dev/',
   whatItIs:
-    'A Chrome extension a person uses to record a bug: video plus console, network, device metadata and user actions, sent to Jira or Linear. Recording Links let people outside your workspace record too.',
+    'A recorder a person uses to show a bug: video plus console, network, device metadata and user actions, sent to Jira or Linear. It is a Chrome extension, with a Mac app, an iOS app and a command line tool beside it. Recording Links let people outside your workspace record too.',
   facts: [
-    { claim: 'Free tier', value: '$0: 30 Jams/mo, recordings up to 5 min, 5 Recording Links/mo, 5 creator seats, MCP, webhooks, Jira/Linear', sourceUrl: JAM_PRICING, reviewedAt: R },
-    { claim: 'Team tier', value: '$14 per creator per month billed yearly: unlimited Jams, 15-min recordings, 150 Recording Links/mo, 200 AI summaries', sourceUrl: JAM_PRICING, reviewedAt: R },
-    { claim: 'Enterprise', value: 'Custom, yearly billing only: SAML/SSO, audit logs, automatic data deletion', sourceUrl: JAM_PRICING, reviewedAt: R },
-    { claim: 'Agent access', value: '"Debug Jams via MCP" is on the free tier', sourceUrl: JAM_PRICING, reviewedAt: R },
-    { claim: 'Self-host', value: 'Not offered on the pricing page', sourceUrl: JAM_PRICING, reviewedAt: R },
+    { claim: 'Free tier', value: '$0: 30 Jams/mo, recordings up to 5 min, 5 Recording Links/mo, 5 creator seats, 30 AI summaries/mo, MCP, webhooks, Jira/Linear', sourceUrl: JAM_PRICING, reviewedAt: N },
+    { claim: 'Team tier', value: '$14 per creator per month billed yearly: unlimited Jams, recordings up to 30 min, 150 Recording Links/mo, 200 AI summaries/mo, 50 creator seats', sourceUrl: JAM_PRICING, reviewedAt: N },
+    { claim: 'Enterprise', value: 'Custom, yearly billing only: SAML/SSO, audit logs, automatic data deletion', sourceUrl: JAM_PRICING, reviewedAt: N },
+    { claim: 'Agent access', value: '"Debug Jams via MCP" is on the free tier', sourceUrl: JAM_PRICING, reviewedAt: N },
+    { claim: 'Mac app', value: 'A screen recorder in the menu bar.', sourceUrl: JAM_MAC, reviewedAt: N },
+    { claim: 'iOS app', value: 'From the App Store.', sourceUrl: JAM_IOS, reviewedAt: N },
+    { claim: 'Command line tool', value: 'Runs on macOS, Linux and Windows.', sourceUrl: JAM_CLI, reviewedAt: N },
+    { claim: 'Self-host', value: 'Not offered on the pricing page', sourceUrl: JAM_PRICING, reviewedAt: N },
   ],
 }
 
 export const JAM_ROWS: readonly LandingComparisonRow[] = [
   {
     label: 'Who presses record',
-    foil: 'A teammate, tester or support agent with the extension, or an outsider via a Recording Link',
+    foil: 'A teammate, tester or support agent with the extension or an app, or an outsider via a Recording Link',
     mushi: 'Your end user, from the widget or a phone shake, inside the production app',
   },
   {
@@ -220,7 +230,7 @@ export const JAM_ROWS: readonly LandingComparisonRow[] = [
 export const JAM_FAQ: readonly FaqEntry[] = [
   {
     q: 'Is Jam a bug reporter for end users?',
-    a: 'Mostly for people on or near the team. Jam is a Chrome extension a teammate, tester or support agent uses to record a bug; Recording Links let someone outside the workspace record too. Mushi Mushi is an SDK inside your production app, so the person who hit the bug reports it without installing anything.',
+    a: 'Mostly for people on or near the team. Jam is a recorder (a Chrome extension, a Mac app, an iOS app) a teammate, tester or support agent uses; Recording Links let someone outside the workspace record too. Mushi Mushi is an SDK inside your production app, so the person who hit the bug reports it without installing anything.',
   },
   {
     q: 'Can I use Jam and Mushi Mushi together?',
@@ -232,7 +242,7 @@ export const JAM_FAQ: readonly FaqEntry[] = [
   },
   {
     q: 'What do the free tiers cover?',
-    a: 'Jam Free (2026-10-29): 30 Jams a month, recordings up to 5 minutes, 5 Recording Links, 5 creator seats. Mushi Mushi Free: three apps, 300 diagnoses a month, no card, unlimited reports.',
+    a: 'Jam Free (2027-01-02): 30 Jams a month, recordings up to 5 minutes, 5 Recording Links, 5 creator seats. Mushi Mushi Free: three apps, 300 diagnoses a month, no card, unlimited reports.',
   },
 ]
 
@@ -240,7 +250,11 @@ export const JAM_FAQ: readonly FaqEntry[] = [
 
 const POSTHOG_PRICING = 'https://posthog.com/pricing'
 const POSTHOG_ERROR_TRACKING = 'https://posthog.com/docs/error-tracking/surfaces/web-app'
+const POSTHOG_SELF_HOST = 'https://posthog.com/docs/self-host'
 const POSTHOG_SELF_DRIVING_PRICING = 'https://posthog.com/docs/self-driving/pricing'
+const POSTHOG_SELF_DRIVING_PR = 'https://posthog.com/docs/self-driving/anatomy-of-a-pr'
+const POSTHOG_SUPPORT = 'https://posthog.com/docs/support'
+const POSTHOG_SUPPORT_USES = 'https://posthog.com/docs/support/use-cases'
 
 export const POSTHOG: Vendor = {
   name: 'PostHog',
@@ -248,23 +262,36 @@ export const POSTHOG: Vendor = {
   whatItIs:
     'A product-analytics platform with session replay, error tracking, feature flags, surveys and more, priced per product with a monthly free allowance on each.',
   facts: [
-    { claim: 'Session replay free tier', value: '5K recordings per month', sourceUrl: POSTHOG_PRICING, reviewedAt: R },
-    { claim: 'Error tracking free tier', value: '100K exceptions per month', sourceUrl: POSTHOG_PRICING, reviewedAt: R },
-    { claim: 'Analytics free tier', value: '1M events per month', sourceUrl: POSTHOG_PRICING, reviewedAt: R },
-    { claim: 'Free plan limits', value: 'No credit card; 1 project; 1-year data retention', sourceUrl: POSTHOG_PRICING, reviewedAt: R },
-    { claim: 'Open source', value: 'An MIT-licensed open-source product is available (pricing page FAQ)', sourceUrl: POSTHOG_PRICING, reviewedAt: R },
-    { claim: 'AI free tier', value: '500 PostHog AI credits per month (worth $5) and 3 pull requests per month from the Inbox (beta)', sourceUrl: POSTHOG_PRICING, reviewedAt: R },
+    { claim: 'Session replay free tier', value: '5K recordings per month', sourceUrl: POSTHOG_PRICING, reviewedAt: N },
+    { claim: 'Error tracking free tier', value: '100K exceptions per month', sourceUrl: POSTHOG_PRICING, reviewedAt: N },
+    { claim: 'Analytics free tier', value: '1M events per month', sourceUrl: POSTHOG_PRICING, reviewedAt: N },
+    { claim: 'Free plan limits', value: 'No credit card; 1 project; 1-year data retention', sourceUrl: POSTHOG_PRICING, reviewedAt: N },
+    { claim: 'Open source', value: 'Yes. The self-hosted Docker Compose deployment is free under an MIT license; paid-plan features are only on PostHog Cloud', sourceUrl: POSTHOG_SELF_HOST, reviewedAt: N },
+    { claim: 'AI free tier', value: '500 PostHog AI credits per month', sourceUrl: POSTHOG_PRICING, reviewedAt: N },
+    { claim: 'Self-driving free tier', value: '1,000 credits (worth $10) in the first month, and no recurring free tier after that', sourceUrl: POSTHOG_SELF_DRIVING_PRICING, reviewedAt: N },
     {
       claim: 'AI on errors',
       value: 'In the web app you can ask PostHog AI to search your issues and work out the root cause from the stack trace. Every error-tracking issue has a "Fix with AI" button that writes a fix or explain prompt for PostHog AI or a coding assistant.',
       sourceUrl: POSTHOG_ERROR_TRACKING,
-      reviewedAt: R,
+      reviewedAt: N,
     },
     {
       claim: 'AI pull requests',
-      value: 'Self-driving (open beta) turns recurring high-impact errors into Inbox reports and, when a code fix is possible, opens a draft pull request for you to review. The first 3 PRs each month are free, then $15 per PR.',
-      sourceUrl: POSTHOG_SELF_DRIVING_PRICING,
-      reviewedAt: R,
+      value: 'Self-driving writes the fix with a test that reproduces the failure and opens a pull request for you to review and merge. Later it checks again that the fix held. Pull requests are off until you turn them on, and are paid by use in AI credits.',
+      sourceUrl: POSTHOG_SELF_DRIVING_PR,
+      reviewedAt: N,
+    },
+    {
+      claim: 'Support inbox',
+      value: 'One inbox for customer conversations: a widget, email, Slack, GitHub and an API, with Microsoft Teams in beta. Bugs that come back in tickets can become Self-driving pull requests.',
+      sourceUrl: POSTHOG_SUPPORT,
+      reviewedAt: N,
+    },
+    {
+      claim: 'Telling the customer',
+      value: 'Left to you: "Self-driving does not answer the customer for you."',
+      sourceUrl: POSTHOG_SUPPORT_USES,
+      reviewedAt: N,
     },
   ],
 }
@@ -292,7 +319,7 @@ export const POSTHOG_ROWS: readonly LandingComparisonRow[] = [
   },
   {
     label: 'Draft pull requests',
-    foil: 'Self-driving (open beta) opens one for recurring high-impact errors: 3 free a month, then $15 per PR',
+    foil: 'Self-driving opens one, with a test, and checks later that the fix held. Paid by use; 1,000 free credits in the first month',
     mushi: 'Optional agent-drafted PR from any report',
   },
   {
@@ -302,12 +329,12 @@ export const POSTHOG_ROWS: readonly LandingComparisonRow[] = [
   },
   {
     label: 'Free tier',
-    foil: '5K replays + 100K exceptions/mo, 500 AI credits, 3 AI PRs, no card, 1 project',
+    foil: '5K replays + 100K exceptions/mo, 500 AI credits, no card, 1 project',
     mushi: '3 apps, 300 diagnoses/mo, 1 seat, 30-day retention, no card',
   },
   {
     label: 'Self-host',
-    foil: 'MIT open-source product available',
+    foil: 'Free, MIT; paid-plan features are only on PostHog Cloud',
     mushi: 'Free, AGPLv3 server, MIT SDKs',
   },
 ]
@@ -319,7 +346,7 @@ export const POSTHOG_FAQ: readonly FaqEntry[] = [
   },
   {
     q: 'Does PostHog fix errors with AI?',
-    a: 'Yes, in two ways. Every error-tracking issue has a "Fix with AI" button that writes a fix or explain prompt for PostHog AI or a coding assistant, and PostHog AI can search errors and find their root cause. Self-driving, in open beta, turns recurring high-impact errors into Inbox reports and opens a draft pull request when a code fix is possible: 3 a month free, then $15 per PR. Both are on PostHog\'s free plan (500 AI credits and 3 PRs a month). The difference with Mushi Mushi is where it starts: PostHog works from the exceptions it captured; Mushi Mushi starts from what a user reported, with their screenshot, writes a plain-English diagnosis (300 a month on Free, unlimited self-hosted with your own key), and pulls the fix context into Cursor or Claude Code over MCP.',
+    a: 'Yes, in two ways. Every error-tracking issue has a "Fix with AI" button that writes a fix or explain prompt for PostHog AI or a coding assistant, and PostHog AI can search errors and find their root cause. Self-driving writes a fix with a test, opens a pull request for you to review, and checks later that the fix held. Its pull requests are off until you turn them on and are paid by use: 1,000 free credits in the first month, no recurring free tier after that. PostHog starts from more than Mushi Mushi does: errors, session recordings and support tickets. Mushi Mushi starts from what a user reported, with their screenshot, writes a plain-English diagnosis (300 a month on Free, unlimited self-hosted with your own key), and pulls the fix context into Cursor or Claude Code over MCP.',
   },
   {
     q: 'Can I run PostHog and Mushi Mushi together?',
@@ -331,7 +358,7 @@ export const POSTHOG_FAQ: readonly FaqEntry[] = [
   },
   {
     q: 'What do the free tiers cover?',
-    a: 'PostHog (2026-10-29): 5K session recordings, 100K exceptions and 1M analytics events a month, 500 PostHog AI credits (worth $5) and 3 Inbox pull requests a month, no card, one project, one-year retention. Mushi Mushi: three apps and 300 diagnoses a month, no card; self-hosting is free.',
+    a: 'PostHog (2027-01-02): 5K session recordings, 100K exceptions and 1M analytics events a month, 500 PostHog AI credits a month, no card, one project, one-year retention. Mushi Mushi: three apps and 300 diagnoses a month, no card; self-hosting is free.',
   },
 ]
 
@@ -393,7 +420,7 @@ export const ALTERNATIVES: readonly AlternativeRow[] = [
     url: 'https://rollbar.com/',
     freeTier: 'Free: 5,000 occurrences + 1,000 session replays/mo, 0 included credits',
     selfHost: 'No, cloud-only',
-    aiFix: 'Rollbar Resolve: works out what is wrong, writes a fix, runs your tests in an isolated environment, then opens a PR. It runs on credits; the Free plan includes none',
+    aiFix: 'Rollbar Resolve: works out what is wrong, writes a fix, runs your tests in an isolated environment, then opens a PR. It never merges. It is on every plan and runs on credits; the Free plan includes none',
     pickIf: 'Your volume is low, you want a small replay allowance for free, cloud-only is fine, and you would pay for AI credits to get fix PRs.',
     sourceUrl: ROLLBAR_PRICING,
     moreSources: [
@@ -418,12 +445,14 @@ export const ALTERNATIVES: readonly AlternativeRow[] = [
     vendor: 'PostHog',
     url: 'https://posthog.com/',
     freeTier: '5K replays + 100K exceptions + 1M events/mo, 500 AI credits, no card, 1 project',
-    selfHost: 'MIT open-source product available',
-    aiFix: '"Fix with AI" prompt on every error issue; Self-driving (open beta) opens draft PRs for recurring errors, 3 free/mo then $15 per PR',
+    selfHost: 'Yes, free, MIT (Docker Compose); paid-plan features are only on PostHog Cloud',
+    aiFix: '"Fix with AI" prompt on every error issue; Self-driving opens PRs with a test and checks later that the fix held, paid by use (1,000 free credits in the first month)',
     pickIf: 'You already want product analytics and replay, and error tracking can ride along.',
     sourceUrl: POSTHOG_PRICING,
     moreSources: [
       { label: 'Fix with AI', url: POSTHOG_ERROR_TRACKING },
+      { label: 'Self-driving', url: POSTHOG_SELF_DRIVING_PR },
+      { label: 'Self-hosting', url: POSTHOG_SELF_HOST },
       { label: 'PR pricing', url: POSTHOG_SELF_DRIVING_PRICING },
     ],
   },
@@ -445,7 +474,7 @@ export const ALTERNATIVES_FAQ: readonly FaqEntry[] = [
   },
   {
     q: 'Which of these explain the bug instead of showing a stack trace?',
-    a: 'Most now have something. Sentry\'s Seer comes with every paid plan and is billed by use, with $5 of credit included per billing cycle; it is not on the free plan. Rollbar Resolve works out what is wrong, writes a fix, runs your tests in an isolated environment and opens a pull request, using credits the Free plan does not include. PostHog has a "Fix with AI" prompt on every error issue and, in open beta, draft pull requests for recurring errors: 3 a month free, then $15 each. Bugsnag\'s pricing page lists no AI feature; SmartBear\'s MCP server offers AI fix suggestions in the IDE. Mushi Mushi writes a plain-English diagnosis on every plan: up to 300 a month on Free (a hard stop; later reports are kept but not diagnosed until next month), 1,000 included on Builder, and unlimited self-hosted with your own LLM key. Like the others, it is an AI reading and can be wrong. The report it starts from is what a user said and saw, not only what threw.',
+    a: 'Most now have something. Sentry\'s Seer comes with every paid plan and is billed by use, with $5 of credit included per billing cycle; it is not on the free plan. Rollbar Resolve works out what is wrong, writes a fix, runs your tests in an isolated environment and opens a pull request, using credits the Free plan does not include. PostHog has a "Fix with AI" prompt on every error issue and Self-driving, which opens pull requests with a test and is paid by use after the first month\'s free credits. Bugsnag\'s pricing page lists no AI feature; SmartBear\'s MCP server offers AI fix suggestions in the IDE. Mushi Mushi writes a plain-English diagnosis on every plan: up to 300 a month on Free (a hard stop; later reports are kept but not diagnosed until next month), 1,000 included on Builder, and unlimited self-hosted with your own LLM key. Like the others, it is an AI reading and can be wrong. The report it starts from is what a user said and saw, not only what threw.',
   },
   {
     q: 'Do I have to rip out Sentry to try Mushi Mushi?',
@@ -453,7 +482,7 @@ export const ALTERNATIVES_FAQ: readonly FaqEntry[] = [
   },
   {
     q: 'How current is this page?',
-    a: 'Every number was read on 2026-10-29 from the vendor\'s own pages, linked under each tool\'s name. Sentry\'s were read again on 2026-12-20, after it changed its prices. A value that cannot be confirmed on a review date is marked unverified or removed instead of guessed. The next scheduled review is 2027-01-29.',
+    a: 'Every number was read on 2026-10-29 from the vendor\'s own pages, linked under each tool\'s name. Sentry\'s were read again on 2026-12-20, after it changed its prices, and Rollbar\'s and PostHog\'s on 2027-01-02. A value that cannot be confirmed on a review date is marked unverified or removed instead of guessed. The next scheduled review is 2027-01-29.',
   },
 ]
 
@@ -467,6 +496,7 @@ const A = AGENCY_FACTS_REVIEWED_AT
 const MARKER_PRICING = 'https://marker.io/pricing'
 const MARKER_GUEST_ACCESS = 'https://help.marker.io/en/articles/9617051-issue-page-access'
 const BUGHERD_PRICING = 'https://bugherd.com/pricing'
+const BUGHERD_REPLAY = 'https://bugherd.com/feature/session-replay'
 const BUGHERD_CLIENT_INVITES = 'https://support.bugherd.com/en/articles/11424313-get-feedback-from-clients-on-websites-and-files'
 const USERBACK_PRICING = 'https://userback.io/pricing/'
 const MUSHI_AGENCY_PAGE = 'https://kensaur.us/mushi-mushi/docs/use-cases/agency-client-apps'
@@ -494,11 +524,12 @@ export const BUGHERD: Vendor = {
   whatItIs:
     'A website feedback tool built around pinning comments to the page and a task board, for agencies collecting feedback from clients.',
   facts: [
-    { claim: 'Price', value: 'Standard $50/mo ($42 billed annually) · Studio $80/mo ($67) · Premium $150/mo ($125) · Custom on request. No free plan; a 7-day free trial with no card.', sourceUrl: BUGHERD_PRICING, reviewedAt: A },
+    { claim: 'Price', value: 'Standard $50/mo ($42 billed annually) · Studio $80/mo ($67) · Premium $150/mo ($125) · Custom on request. No free plan; there is a free trial.', sourceUrl: BUGHERD_PRICING, reviewedAt: N },
     { claim: 'Team seats and projects', value: 'Standard 5 members, Studio 10, Premium 25. Unlimited projects on every plan. Extra members $8 each per month.', sourceUrl: BUGHERD_PRICING, reviewedAt: A },
     { claim: 'Clients', value: 'Unlimited guests (clients and stakeholders) on every plan. Guests are invited to a project.', sourceUrl: BUGHERD_CLIENT_INVITES, reviewedAt: A },
     { claim: 'Client task board and member-only comments', value: 'Premium and above: a guest task board, member-only commenting, and a choice of whether guests see member feedback.', sourceUrl: BUGHERD_PRICING, reviewedAt: A },
-    { claim: 'Video feedback', value: 'On every plan.', sourceUrl: BUGHERD_PRICING, reviewedAt: A },
+    { claim: 'Video feedback', value: 'On every plan.', sourceUrl: BUGHERD_PRICING, reviewedAt: N },
+    { claim: 'Session replay and console logs', value: 'Premium: up to 40 seconds before the report, with the console output, kept for 30 days.', sourceUrl: BUGHERD_REPLAY, reviewedAt: N },
     { claim: 'Custom branding', value: 'Premium and above.', sourceUrl: BUGHERD_PRICING, reviewedAt: A },
     { claim: 'Security', value: 'Single sign-on and a 99.9% uptime SLA on the Custom plan. The pricing page does not mention SOC 2.', sourceUrl: BUGHERD_PRICING, reviewedAt: A },
     { claim: 'AI', value: 'MCP and automatic titles on every plan (beta); automatic tagging and similar-task detection on Premium (beta).', sourceUrl: BUGHERD_PRICING, reviewedAt: A },
@@ -570,12 +601,12 @@ export const AGENCY_ROWS: readonly LandingComparisonRow[] = [
   },
   {
     label: 'Video or session replay',
-    foil: 'BugHerd: video feedback on every plan. Marker.io: session replay from Team. Userback: session replay from Business',
+    foil: 'BugHerd: video feedback on every plan, session replay on Premium. Marker.io: session replay from Team. Userback: session replay from Business',
     mushi: 'No video. An optional replay setting in the web SDK, off by default',
   },
   {
     label: 'Console and network logs',
-    foil: 'Marker.io from Team; Userback from Business. BugHerd lists "technical data" (browser, OS, screen size) on every plan',
+    foil: 'Marker.io from Team; Userback from Business. BugHerd: console logs on Premium, "technical data" (browser, OS, screen size) on every plan',
     mushi: 'On every plan, Free included',
   },
   {
@@ -629,6 +660,110 @@ export const AGENCY_FAQ: readonly FaqEntry[] = [
   {
     q: 'How current is this page?',
     a: 'Every number was read on 2026-11-11 from the vendor\'s own pricing or help page, linked in each row. A value that cannot be confirmed on a review date is marked unverified or removed.',
+  },
+]
+
+// ── Gleap ──────────────────────────────────────────────────────────────────
+// Read on REREAD_FACTS_REVIEWED_AT: pricing, the post on AI bug fixing, and the docs.
+
+const GLEAP_PRICING = 'https://www.gleap.ai/pricing'
+const GLEAP_FIXING = 'https://www.gleap.ai/blog/ai-bug-fixing'
+const GLEAP_AGENTS = 'https://docs.gleap.ai/en/articles/688-coding-agents-the-parts-and-how-they-connect'
+const GLEAP_MCP = 'https://docs.gleap.ai/en/articles/712-connect-the-gleap-mcp-server'
+const GLEAP_DOCS = 'https://docs.gleap.ai/llms.txt'
+
+export const GLEAP: Vendor = {
+  name: 'Gleap',
+  url: 'https://www.gleap.ai/',
+  whatItIs:
+    'A customer support platform with bug reports inside the app: a widget, tickets, an AI that answers customers, a help center, and a coding agent that opens pull requests.',
+  facts: [
+    { claim: 'Price', value: 'Hobby $29/mo billed yearly ($35 monthly), 1 seat, 1 project · Team $149 ($179) · Pro $299 ($359) · Enterprise from $999 ($1,199). Seats and projects are unlimited from Team. No free plan; a 7-day trial that needs a card.', sourceUrl: GLEAP_PRICING, reviewedAt: N },
+    { claim: 'AI use', value: 'Paid on top from an AI balance: "No plan includes AI". The trial includes $50 of AI credit.', sourceUrl: GLEAP_PRICING, reviewedAt: N },
+    { claim: 'Coding agent', value: 'Kai Code is on every plan. It runs in Gleap\'s cloud, billed by use, or on your own computer with your Claude Code, Codex or Cursor login.', sourceUrl: GLEAP_FIXING, reviewedAt: N },
+    { claim: 'Checks on a fix', value: 'It runs your type check, tests and lint. In the cloud it takes screenshots of your app before and after the change.', sourceUrl: GLEAP_AGENTS, reviewedAt: N },
+    { claim: 'Who merges', value: 'A person. "No setting lets an agent merge."', sourceUrl: GLEAP_AGENTS, reviewedAt: N },
+    { claim: 'After the fix is live', value: 'The customer gets a message. If they answer that it still fails, a new fix starts at once. After two fixes that did not hold, a person takes over.', sourceUrl: GLEAP_FIXING, reviewedAt: N },
+    { claim: 'Agent access (MCP)', value: 'From the Team plan. Your agent can read tickets, and also send replies and close them.', sourceUrl: GLEAP_MCP, reviewedAt: N },
+    { claim: 'Phone apps', value: 'SDK guides for iOS, Android, React Native, Flutter and Capacitor.', sourceUrl: GLEAP_DOCS, reviewedAt: N },
+    { claim: 'Self-host', value: 'Not on the pricing page. We found no page about it in the docs on 2027-01-02.', sourceUrl: GLEAP_PRICING, reviewedAt: N },
+  ],
+}
+
+export const GLEAP_ROWS: readonly LandingComparisonRow[] = [
+  {
+    label: 'Built for',
+    foil: 'A support team: tickets, answers to customers, a help center, and the bugs that come in with them',
+    mushi: 'One person or a small team fixing bugs in an app they built with AI',
+  },
+  {
+    label: 'What arrives with a report',
+    foil: 'Screenshot, console and network logs; session replay from Team',
+    mushi: 'Screenshot, the console/network tail, route and timeline; session replay is off until you turn it on',
+  },
+  {
+    label: 'Who writes the fix',
+    foil: 'Its own agent in the cloud, or your Claude Code, Codex or Cursor login',
+    mushi: 'Your AI editor with the fix prompt, or an agent you connect that opens the pull request',
+  },
+  {
+    label: 'Proof in the running app',
+    foil: 'The agent tries the change in your app and records what it saw before and after',
+    mushi: 'A test that fails without the fix and passes with it, run in your own CI once you add the workflow. Pictures of the changed pages for web apps you set up for it',
+  },
+  {
+    label: 'Who merges',
+    foil: 'Always a person',
+    mushi: 'A person, unless you turn on automatic merging',
+  },
+  {
+    label: 'When the customer says it still fails',
+    foil: 'A new fix starts at once; after two, a person takes over',
+    mushi: 'The bug is open again, and you start the next fix',
+  },
+  {
+    label: 'Support inbox and help center',
+    foil: 'Yes, that is the main product; the help center from Team',
+    mushi: 'No. Replies belong to a bug report, and an optional Ask tab answers from notes you write',
+  },
+  {
+    label: 'Phone apps',
+    foil: 'iOS, Android, React Native, Flutter, Capacitor',
+    mushi: 'React Native and Capacitor; iOS, Android and Flutter are previews',
+  },
+  {
+    label: 'Lowest price',
+    foil: '$29/mo billed yearly for 1 seat and 1 project, AI paid on top. No free plan',
+    mushi: 'Free: 3 apps, 300 diagnoses a month, no card. Then $29/mo with 1,000 diagnoses included',
+  },
+  {
+    label: 'Your agent over MCP',
+    foil: 'From Team, $149/mo billed yearly',
+    mushi: 'On every plan, Free included',
+  },
+  {
+    label: 'Self-host',
+    foil: 'We found no such offer',
+    mushi: 'Free, AGPLv3 server, MIT SDKs',
+  },
+]
+
+export const GLEAP_FAQ: readonly FaqEntry[] = [
+  {
+    q: 'Do both ask the customer whether the fix works?',
+    a: 'Both close the loop with the person who reported. Gleap sends a message when the fix is live and reads the answer; "It still fails" starts a new fix. Mushi Mushi tells the person in the widget that the fix is in the app and asks them to confirm it. If they say it is not fixed, the bug is open again, and the next fix is yours to start.',
+  },
+  {
+    q: 'Is Mushi Mushi cheaper than Gleap?',
+    a: 'For one person, yes, because there is a free plan and the diagnoses are included. On 2027-01-02, Gleap Hobby was $29 a month billed yearly for one seat and one project, with AI use paid on top; Mushi Mushi Builder is $29 a month for three apps and 1,000 diagnoses. A bigger support team should compare seats: Gleap has unlimited seats from Team, and Mushi Mushi Studio has 5.',
+  },
+  {
+    q: 'Can I run Gleap on my own server?',
+    a: 'We found no such offer on its pricing page or in its docs on 2027-01-02. Ask Gleap if you need it. Mushi Mushi can be self-hosted for free.',
+  },
+  {
+    q: 'Are there open-source tools like this?',
+    a: 'Yes. Tellfix (tellfix.app) is open source under AGPL-3.0, runs on your own Postgres or Convex, and hands the report to the coding agent you already use. Attest (github.com/Master07/attest, MIT) does one part: it checks that a bug happens without a fix and not with it, and tries to catch a wrong fix. It is a young hackathon project.',
   },
 ]
 
