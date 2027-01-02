@@ -24328,7 +24328,7 @@ Only the code goes back, because the test has to stay. An empty list after the c
 
 ## A real one
 
-In October a coding agent repaired our own console. The header said "All apps" while the page showed one. The build and the tests passed, and our AI reviewer still said "hold". Among other things, the report named two pages, and the new test opened only one of them.
+In October a coding agent repaired our own console. The header said "All apps" while the page showed one. The build and the tests passed, and our AI reviewer still said "hold", because of an open product decision. It also found that the report named two pages and the new test opened only one.
 
 On 2 January we ran that test again on the same commit.
 

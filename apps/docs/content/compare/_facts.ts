@@ -250,6 +250,7 @@ export const JAM_FAQ: readonly FaqEntry[] = [
 
 const POSTHOG_PRICING = 'https://posthog.com/pricing'
 const POSTHOG_ERROR_TRACKING = 'https://posthog.com/docs/error-tracking/surfaces/web-app'
+const POSTHOG_SELF_HOST = 'https://posthog.com/docs/self-host'
 const POSTHOG_SELF_DRIVING_PRICING = 'https://posthog.com/docs/self-driving/pricing'
 const POSTHOG_SELF_DRIVING_PR = 'https://posthog.com/docs/self-driving/anatomy-of-a-pr'
 const POSTHOG_SUPPORT = 'https://posthog.com/docs/support'
@@ -265,8 +266,9 @@ export const POSTHOG: Vendor = {
     { claim: 'Error tracking free tier', value: '100K exceptions per month', sourceUrl: POSTHOG_PRICING, reviewedAt: N },
     { claim: 'Analytics free tier', value: '1M events per month', sourceUrl: POSTHOG_PRICING, reviewedAt: N },
     { claim: 'Free plan limits', value: 'No credit card; 1 project; 1-year data retention', sourceUrl: POSTHOG_PRICING, reviewedAt: N },
-    { claim: 'Open source', value: 'Yes. The self-hosted Docker Compose deployment is free under an MIT license; paid-plan features are only on PostHog Cloud', sourceUrl: POSTHOG_PRICING, reviewedAt: N },
-    { claim: 'AI free tier', value: '500 PostHog AI credits per month. Self-driving has its own: 1,000 credits (worth $10) in the first month, and no recurring free tier after that', sourceUrl: POSTHOG_SELF_DRIVING_PRICING, reviewedAt: N },
+    { claim: 'Open source', value: 'Yes. The self-hosted Docker Compose deployment is free under an MIT license; paid-plan features are only on PostHog Cloud', sourceUrl: POSTHOG_SELF_HOST, reviewedAt: N },
+    { claim: 'AI free tier', value: '500 PostHog AI credits per month', sourceUrl: POSTHOG_PRICING, reviewedAt: N },
+    { claim: 'Self-driving free tier', value: '1,000 credits (worth $10) in the first month, and no recurring free tier after that', sourceUrl: POSTHOG_SELF_DRIVING_PRICING, reviewedAt: N },
     {
       claim: 'AI on errors',
       value: 'In the web app you can ask PostHog AI to search your issues and work out the root cause from the stack trace. Every error-tracking issue has a "Fix with AI" button that writes a fix or explain prompt for PostHog AI or a coding assistant.',
@@ -450,6 +452,7 @@ export const ALTERNATIVES: readonly AlternativeRow[] = [
     moreSources: [
       { label: 'Fix with AI', url: POSTHOG_ERROR_TRACKING },
       { label: 'Self-driving', url: POSTHOG_SELF_DRIVING_PR },
+      { label: 'Self-hosting', url: POSTHOG_SELF_HOST },
       { label: 'PR pricing', url: POSTHOG_SELF_DRIVING_PRICING },
     ],
   },
@@ -695,7 +698,7 @@ export const GLEAP_ROWS: readonly LandingComparisonRow[] = [
   },
   {
     label: 'What arrives with a report',
-    foil: 'Screenshot, session replay, console and network logs',
+    foil: 'Screenshot, console and network logs; session replay from Team',
     mushi: 'Screenshot, the console/network tail, route and timeline; session replay is off until you turn it on',
   },
   {
@@ -720,7 +723,7 @@ export const GLEAP_ROWS: readonly LandingComparisonRow[] = [
   },
   {
     label: 'Support inbox and help center',
-    foil: 'Yes, that is the main product',
+    foil: 'Yes, that is the main product; the help center from Team',
     mushi: 'No. Replies belong to a bug report, and an optional Ask tab answers from notes you write',
   },
   {
@@ -760,7 +763,7 @@ export const GLEAP_FAQ: readonly FaqEntry[] = [
   },
   {
     q: 'Are there open-source tools like this?',
-    a: 'Yes. Tellfix (tellfix.app) is open source under AGPL-3.0, runs on your own Postgres or Convex, and hands the report to the coding agent you already use. Attest (github.com/Master07/attest, MIT) does one part: it checks that a bug happens without a fix and not with it, and that a wrong fix is refused. It is a young hackathon project.',
+    a: 'Yes. Tellfix (tellfix.app) is open source under AGPL-3.0, runs on your own Postgres or Convex, and hands the report to the coding agent you already use. Attest (github.com/Master07/attest, MIT) does one part: it checks that a bug happens without a fix and not with it, and tries to catch a wrong fix. It is a young hackathon project.',
   },
 ]
 
