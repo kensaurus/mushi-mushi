@@ -79,7 +79,7 @@ describe('AntiGamingPage with no tracked device', () => {
     expect(host.querySelector('input[placeholder="Search devices…"]')).toBeNull()
     expect(host.querySelector('[aria-label="Group devices by"]')).toBeNull()
     expect(host.textContent).not.toContain('No flagged devices.')
-    expect(host.textContent).not.toContain('Cross-account')
+    expect(host.textContent).not.toContain('5 or more accounts')
     expect(host.querySelector('[data-testid="anti-gaming-not-checked"]')?.textContent).toContain('Not checked')
     expect(host.textContent).not.toContain('Waiting for SDK devices')
     // 2026-11-19: empty is said once, by the status card; the device and event cards wait for data.
