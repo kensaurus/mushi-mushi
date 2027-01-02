@@ -73,7 +73,7 @@ export function McpOverviewPanel({ stats, keys, onOpenExamples }: McpOverviewPan
                       <SpanBar span={{ first: e.madeAt, last: e.lastCallAt }} scale={scale} label={`${e.name}: made ${consoleDate(e.madeAt)}, last call ${call}`} />
                     )}
                   </span>
-                  <span className="flex shrink-0 justify-end gap-3 text-fg-secondary max-lg:w-full max-lg:justify-between whitespace-nowrap lg:w-80">
+                  <span className="flex shrink-0 justify-end gap-x-3 text-fg-secondary max-lg:w-full max-lg:flex-wrap max-lg:justify-between whitespace-nowrap lg:w-80">
                     <span>{e.canWrite ? 'Reads and fixes' : 'Reads only'}</span>
                     {e.lastCallAt ? <time dateTime={e.lastCallAt} className="text-fg">{call}</time> : <span>Not used yet</span>}
                   </span>

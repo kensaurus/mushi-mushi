@@ -29,7 +29,7 @@ export function CiWeekHeat({ hourly, hourlyFrom, now }: { hourly: CiHourly[] | u
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-fg">Jobs per hour</h3>
-          <span className="flex items-center gap-3">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="min-w-40 text-right text-2xs font-semibold text-fg tabular-nums" aria-live="polite">
               {point ?? 'Point at an hour'}
             </span>
@@ -112,8 +112,9 @@ export function CiWeekHeat({ hourly, hourlyFrom, now }: { hourly: CiHourly[] | u
                 }
               >
                 <span className="text-3xs font-semibold">{d.label}</span>
-                {/* One line at 390 too: a narrow glyph and a smaller number below the wide breakpoint ("▲ / 100%" wrapped, round 3). */}
-                <span className="text-2xs font-extrabold whitespace-nowrap tabular-nums sm:text-sm">
+                {/* One line at 390 too: a narrow glyph and a smaller number below the wide breakpoint ("▲ / 100%" wrapped, round 3).
+                    At 150 % text the tile is narrower than both: the glyph stands over the number. */}
+                <span className="text-2xs font-extrabold whitespace-nowrap tabular-nums max-[20rem]:flex max-[20rem]:flex-col max-[20rem]:items-center sm:text-sm">
                   {pct == null ? (
                     '–'
                   ) : (

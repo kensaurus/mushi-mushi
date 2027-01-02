@@ -414,8 +414,8 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                     <ul className="divide-y divide-edge-subtle text-xs" aria-busy="true" data-testid="portfolio-loading-apps">
                       {teamApps.map((app) => (
                         <li key={app.projectId} className="flex items-center justify-between gap-3 py-2">
-                          <span className="min-w-0 truncate font-medium text-fg">{app.name}</span>
-                          <span className="flex shrink-0 gap-1.5" aria-hidden="true">
+                          <span className="max-w-3/5 shrink-0 truncate font-medium text-fg">{app.name}</span>
+                          <span className="flex min-w-0 gap-1.5" aria-hidden="true">
                             {[0, 1, 2, 3, 4, 5].map((i) => (
                               <span key={i} className="h-3 w-10 rounded-sm bg-surface-overlay motion-safe:animate-pulse" />
                             ))}
