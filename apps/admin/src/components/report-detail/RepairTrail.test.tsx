@@ -101,7 +101,7 @@ describe('RepairTrail', () => {
   })
 
   it('a fix marked by the team and a close without a fix read in words with their day', () => {
-    render({ ...AI_FIX, initiator: 'owner', repairer: 'owner', path: 'owner_fix', visibility: null, decided_by: null, shipped_at: null, live_at: null, repaired_at: '2026-12-03T09:00:00Z' })
+    render({ ...AI_FIX, initiator: 'owner', repairer: 'owner', path: 'owner_fix', visibility: null, decided_by: null, shipped_at: null, live_at: null, repaired_at: '2026-12-03T09:00:00Z', told_merged_at: null, told_fixed_at: null })
     expect(byTestId('repair-noticed')!.textContent).toContain('Your team')
     expect(byTestId('repair-fixed')!.textContent).toContain('Closed by your team')
     expect(byTestId('repair-when')!.textContent).toBe('When3 Dec')
@@ -116,8 +116,24 @@ describe('RepairTrail', () => {
     expect(comprehensionProblems(container)).toEqual([])
   })
 
+  it('says who was asked if the fix works, or that nobody was and why', () => {
+    const asked = (over: Partial<ReportRepairView>) => (render({ ...AI_FIX, ...over }), byTestId('repair-asked')?.textContent ?? null)
+    expect(asked({})).toBe('Asked the person who reported it')
+    expect(asked({ initiator: null, visibility: null })).toBe('Asked the person who reported it')
+    expect(asked({ initiator: 'owner', visibility: null })).toBe('Asked your teammate who reported it')
+    // Merged, not in the app yet: nobody was asked so far.
+    expect(asked({ visibility: 'acknowledged', told_fixed_at: null })).toBeNull()
+    expect(asked({ initiator: 'agent', visibility: null, told_merged_at: null, told_fixed_at: null })).toBe('Filed by an agent, so nobody was asked')
+    // Older rows were sent to the agent's own device: still no person.
+    expect(asked({ initiator: 'agent', visibility: null })).toBe('Filed by an agent, so nobody was asked')
+    expect(asked({ initiator: 'system', visibility: null, told_fixed_at: null })).toBe('Found by an automatic check, so nobody was asked')
+    // Closed without a fix: there is nothing to try.
+    expect(asked({ initiator: 'agent', path: 'none', visibility: null })).toBeNull()
+    expect(comprehensionProblems(container)).toEqual([])
+  })
+
   it('leaves out who noticed when the report has no reporter kind', () => {
-    render({ ...AI_FIX, initiator: null, visibility: null })
+    render({ ...AI_FIX, initiator: null, visibility: null, told_merged_at: null, told_fixed_at: null })
     expect(byTestId('repair-noticed')).toBeNull()
     expect(byTestId('repair-told')).toBeNull()
     expect(byTestId('repair-fixed')).not.toBeNull()

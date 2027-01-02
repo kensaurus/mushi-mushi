@@ -43,6 +43,8 @@
  *     fix-verifier wrote from an acceptance check or a quiet signal
  *     (`resolution.kind` acceptance / signal, live-proof.ts) that the reporter
  *     has not confirmed: "fixed in the app, tap to confirm" is still news.
+ *   - only people (close-notice.ts hearsOfFix). When an agent filed the report, the people who follow
+ *     it are told and the agent is not.
  *   - not when a release already told them (`fixed_release_id` set).
  *   - not when a `fixed` row already exists for the report (a person marked it
  *     fixed by hand after a reopen, say).
@@ -59,6 +61,7 @@
  * as arguments: vitest imports this file directly.
  */
 
+import { hearsOfFix } from './close-notice.ts'
 import { reportPhonePlatform, updatesAfter, type PhoneUpdate } from './phone-update.ts'
 
 const HOUR = 3_600_000
@@ -121,6 +124,9 @@ export interface FixNoticeReport {
   reopened_at?: string | null
   /** Says whether it came from a phone app. */
   environment?: unknown
+  /** Who filed it (close-notice.ts hearsOfFix). */
+  reporter_kind?: string | null
+  source?: string | null
 }
 
 /**
@@ -156,6 +162,8 @@ export interface FixNotice {
   reporterTokenHash: string
   reason: FixNoticeReason
   reopenedAt?: string | null
+  /** No person filed the report: only its followers are told. */
+  followersOnly?: boolean
 }
 
 /**
@@ -228,12 +236,16 @@ export function planFixNotices(input: {
   const merged = new Set<string>()
   const fixed = new Set<string>()
   const owners = new Map(input.reports.map((r) => [r.id, r.reporter_token_hash]))
+  const nobody = new Set(input.reports.filter((r) => !hearsOfFix(r)).map((r) => r.id))
   for (const row of input.prior) {
     if (fromEarlierRound(row.created_at, reports.get(row.report_id)?.reopened_at)) continue
+    // An agent's own rows, from before only people were told, neither open nor close anything.
+    const own = row.reporter_token_hash === owners.get(row.report_id)
+    if (own && nobody.has(row.report_id)) continue
     if (row.notification_type === 'merged') merged.add(row.report_id)
     else if (
       row.notification_type === 'fixed' &&
-      row.reporter_token_hash === owners.get(row.report_id) &&
+      (own || nobody.has(row.report_id)) &&
       TOLD.has(row.status ?? '')
     ) fixed.add(row.report_id)
   }
@@ -251,7 +263,7 @@ export function planFixNotices(input: {
     if (!merged.has(report.id) || fixed.has(report.id)) continue
     const prev = byReport.get(report.id)
     if (prev && prev.reason === 'live') continue
-    byReport.set(report.id, { projectId: report.project_id, reportId: report.id, reporterTokenHash: report.reporter_token_hash, reason, ...(report.reopened_at ? { reopenedAt: report.reopened_at } : {}) })
+    byReport.set(report.id, { projectId: report.project_id, reportId: report.id, reporterTokenHash: report.reporter_token_hash, reason, ...(report.reopened_at ? { reopenedAt: report.reopened_at } : {}), ...(nobody.has(report.id) ? { followersOnly: true } : {}) })
   }
   return [...byReport.values()]
 }

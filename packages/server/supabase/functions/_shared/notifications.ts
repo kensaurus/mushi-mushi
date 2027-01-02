@@ -22,6 +22,7 @@ import {
   type ChannelSkipReason,
   type TemplatableType,
 } from './reporter-email.ts'
+import { hearsOfFix } from './close-notice.ts'
 import { CLOSING_STATUSES } from './report-close-runs.ts'
 import { fromEarlierRound } from './reporter-fix-notice.ts'
 import { reportRestricted } from './restricted-reports.ts'
@@ -928,6 +929,15 @@ export function followerDedupeKey(followerTokenHash: string, baseKey: string | n
   return baseKey ? `f:${followerTokenHash}:${baseKey}` : `f:${followerTokenHash}`
 }
 
+/** Of these reports, the ones no person filed. A failed read names none: a message too many beats a person left out. */
+async function reportsNobodyWrote(db: SupabaseClient, ids: ReadonlyArray<string | null | undefined>): Promise<Set<string>> {
+  const known = [...new Set(ids.filter((id): id is string => Boolean(id)))]
+  if (known.length === 0) return new Set()
+  const { data, error } = await db.from('reports').select('id, reporter_kind, source, custom_metadata').in('id', known)
+  if (error) notifLog.warn('followers_kind_read_failed', { error: errorForLog(error) })
+  return new Set(((data ?? []) as Array<{ id: string } & Parameters<typeof hearsOfFix>[0]>).filter((r) => !hearsOfFix(r)).map((r) => r.id))
+}
+
 /**
  * Send the same notification to every reporter following this report (their
  * own report was grouped under it or closed as its duplicate). Each follower
@@ -939,11 +949,12 @@ export async function notifyFollowers(
   reportId: string,
   type: NotificationType,
   payload: NotificationPayload,
-  options: CreateNotificationOptions = {},
+  /** `aboutFix`: news of a fix, which only people hear (close-notice.ts hearsOfFix), by the follower's own report. */
+  { aboutFix, ...options }: CreateNotificationOptions & { aboutFix?: boolean } = {},
 ): Promise<NotificationResult[]> {
   const { data, error } = await db
     .from('reporter_report_follows')
-    .select('reporter_token_hash')
+    .select('reporter_token_hash, source_report_id')
     .eq('report_id', reportId)
     .eq('project_id', projectId)
   if (error) {
@@ -951,7 +962,10 @@ export async function notifyFollowers(
     return []
   }
   const results: NotificationResult[] = []
-  for (const row of (data ?? []) as Array<{ reporter_token_hash: string }>) {
+  const follows = (data ?? []) as Array<{ reporter_token_hash: string; source_report_id?: string | null }>
+  const silent = aboutFix ? await reportsNobodyWrote(db, follows.map((f) => f.source_report_id)) : null
+  for (const row of follows) {
+    if (row.source_report_id && silent?.has(row.source_report_id)) continue
     results.push(
       await createNotification(db, projectId, reportId, row.reporter_token_hash, type, payload, {
         ...options,

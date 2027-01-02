@@ -27,7 +27,7 @@
  */
 
 import { silentClosedReason } from './report-close-reasons.ts'
-import { isReporterKind, reporterKindOf, type ReporterKindInput } from './reporter-kind.ts'
+import { isReporterKind, reportedByPerson, reporterKindOf, type ReporterKindInput } from './reporter-kind.ts'
 
 /** The longest reporter line a person may write (a notice, not a letter). */
 export const CLOSE_LINE_MAX = 280
@@ -108,6 +108,16 @@ export function reporterInputOf(row: { reporter_kind?: string | null; source?: s
 /** True for a report an end user of the app wrote: the reporter a close must answer. */
 export function isEndUserReport(report: ReporterKindInput): boolean {
   return (isReporterKind(report.reporter_kind) ? report.reporter_kind : reporterKindOf(report)) === 'end_user'
+}
+
+/**
+ * Whether whoever filed this report hears that its fix was merged and is asked if it works. Everybody
+ * who wrote one does: a user of the app, a paid tester, a member of the team. An agent's finding or an
+ * automatic capture has nobody to answer: until 2027-01-02 most of these questions went to agents, and
+ * the few answers looked like nobody cared. Not known who filed it: told, never silence by mistake.
+ */
+export function hearsOfFix(row: Parameters<typeof reporterInputOf>[0]): boolean {
+  return (!isReporterKind(row.reporter_kind) && !row.source) || reportedByPerson(reporterInputOf(row))
 }
 
 /**

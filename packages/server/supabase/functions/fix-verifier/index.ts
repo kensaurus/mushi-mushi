@@ -1479,7 +1479,7 @@ export function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
       return (data ?? []) as FixNoticeAttempt[]
     },
     readReports: async (ids) => {
-      const { data, error } = await db.from('reports').select('id, project_id, status, reporter_token_hash, fixed_release_id, custom_metadata, verified_at, reopened_at, environment').in('id', ids)
+      const { data, error } = await db.from('reports').select('id, project_id, status, reporter_token_hash, fixed_release_id, custom_metadata, verified_at, reopened_at, environment, reporter_kind, source').in('id', ids)
       if (error) throw new Error(error.message)
       return (data ?? []) as never
     },
