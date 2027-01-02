@@ -43,6 +43,7 @@ import type {
 } from '../../_shared/recipe-types.ts'
 import { RECIPE_ELEMENT_KEYS } from '../../_shared/recipe-types.ts'
 import { readAllPages } from '../../_shared/paged-read.ts'
+import { branchJobsQuery, ciFailingNow, type CiRunJob } from '../../_shared/ci-failing-now.ts'
 import { GATE_IDS } from '../../_shared/gate-ids.ts'
 import { RECIPE_PROJECT_COLUMNS, RECIPE_SETTINGS_COLUMNS, reportEnvsSince, type RecipePageReads, type RecipeRecent } from './recipe-page-reads.ts'
 
@@ -551,7 +552,15 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
     if (gh.ci.ok) {
       const { head, run } = gh.ci.value
       ciReadAt = gh.ci.at
-      ciInput = { key: 'ci', repoConnected: true, tokenAvailable: true, fetchError: null, run: run ? { status: run.status, conclusion: run.conclusion, updatedAt: run.updatedAt, name: run.name } : null, driftFindings: driftOf('ci_drift') }
+      // GitHub answers with one workflow's run. Home counts every workflow's newest one, so a green run alone is not
+      // "CI passed". A page of apps shows no CI reason, so it skips the read. A failed read keeps GitHub's answer.
+      let failing: string[] = []
+      if (!page && repo.ok && run?.conclusion === 'success') {
+        const { owner, repo: name } = repo.repo.ref
+        const { data: jobs } = await branchJobsQuery(db, projectId, `${owner}/${name}`, head.branch)
+        failing = ciFailingNow((jobs ?? []) as CiRunJob[], now).failing.map((j) => j.job_name)
+      }
+      ciInput = { key: 'ci', repoConnected: true, tokenAvailable: true, fetchError: null, run: run ? { status: run.status, conclusion: run.conclusion, updatedAt: run.updatedAt, name: run.name } : null, failing, driftFindings: driftOf('ci_drift') }
       ciDetail = { branch: head.branch, headSha: head.sha, run }
     } else {
       ciInput = { key: 'ci', repoConnected: true, tokenAvailable: true, fetchError: gh.ci.error, run: null }
@@ -626,7 +635,8 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
       [{ label: 'Front to back check (every check result)', to: '/fullstack-audit' }, { label: 'App weight', to: '/code-health' }]),
     ci: summary('ci', ciState, ciInput.key === 'ci' && !ciInput.fetchError ? ciReadAt : null,
       { branch: (ciDetail.branch as string | undefined) ?? null, conclusion: ciInput.key === 'ci' ? ciInput.run?.conclusion ?? null : null }, 0,
-      ciInput.key === 'ci' && (ciDetail.run as WorkflowRunSnapshot | null)?.htmlUrl ? [{ label: 'Workflow run', to: (ciDetail.run as WorkflowRunSnapshot).htmlUrl! }] : []),
+      // The run itself passed: what fails is on the CI page, as Home links it.
+      ciInput.key === 'ci' && ciInput.failing?.length ? [{ label: 'See what failed', to: '/ci' }] : ciInput.key === 'ci' && (ciDetail.run as WorkflowRunSnapshot | null)?.htmlUrl ? [{ label: 'Workflow run', to: (ciDetail.run as WorkflowRunSnapshot).htmlUrl! }] : []),
     // A release date is not a check: only a probe of a declared target is.
     deploy: summary('deploy', deployState, [...latestObs.values()].map((o) => o.observedAt).sort().pop() ?? null,
       { releases: releaseRows.length, latestRelease: releaseRows[0]?.version ?? null, versionsSeen: versions.size }, 0,
