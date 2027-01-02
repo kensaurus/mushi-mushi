@@ -721,7 +721,7 @@ export function ErrorAlert({
   const parsed = parsePageDataError(message)
   const shownCode = code ?? parsed?.code
   // The browser's own words name a server nobody knows. Ours say what to do.
-  const lost = /^(failed to fetch|load failed|networkerror)/i.test(message) ? humanizeApiError(message, shownCode ?? 'NETWORK_ERROR') : null
+  const lost = /^(failed to fetch|load failed|networkerror when attempting to fetch resource\.?)\s*(\(|$)/i.test(message) ? humanizeApiError(message, shownCode ?? 'NETWORK_ERROR') : null
   const captionParts = [
     shownCode ? `code: ${shownCode}` : null,
     endpoint ? `endpoint: ${endpoint}` : null,

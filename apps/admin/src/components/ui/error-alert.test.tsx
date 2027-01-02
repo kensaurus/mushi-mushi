@@ -35,5 +35,6 @@ describe('ErrorAlert', () => {
     expect(texts({ title: 'Mail', message: 'Failed to fetch (shop.test → API proxy) (NETWORK_ERROR)' })).toEqual([plain, 'code: NETWORK_ERROR'])
     expect(texts({ message: 'Load failed' })[0]).toBe(`Could not reach the Mushi Mushi API. ${plain}`)
     expect(texts({ message: 'Upload failed: too large' })).toEqual(['Upload failed: too large'])
+    expect(texts({ message: 'Failed to fetch upgrade status' })).toEqual(['Failed to fetch upgrade status'])
   })
 })
