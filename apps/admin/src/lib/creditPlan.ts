@@ -33,7 +33,7 @@ function hoursLeft(until: string | null | undefined, now: Date): number | null {
  * How long a person really has: whole hours under two days, else the whole days that are left. Rounding up
  * said "3 days" for two days and a few hours (2027-01-02). Null when unknown; 0 h once past.
  */
-export function timeLeft(until: string | null | undefined, now: Date): TimeLeft | null {
+function timeLeft(until: string | null | undefined, now: Date): TimeLeft | null {
   const hours = hoursLeft(until, now)
   if (hours == null) return null
   return hours < 48 ? { n: hours, unit: hours <= 1 ? 'hour' : 'hours' } : { n: Math.floor(hours / 24), unit: 'days' }
