@@ -459,7 +459,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     /* One icon line in the footer; the full sentence is its tooltip and the screen-reader text. */
     .mushi-privacy { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: 12px; color: var(--_muted); }
     .mushi-privacy .mushi-ico { width: 14px; height: 14px; }
-    .mushi-privacy-text { min-width: 0; line-height: 1.3; }
+    .mushi-privacy-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
     .mushi-submit .mushi-ico { width: 16px; height: 16px; stroke-width: 2.4; }
     .mushi-brand-footer { padding: 6px 12px 8px; text-align: center; font-size: 11px; color: var(--_muted); }
     .mushi-brand-link { color: inherit; text-decoration: none; }
