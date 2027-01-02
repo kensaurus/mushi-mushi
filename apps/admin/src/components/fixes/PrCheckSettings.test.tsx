@@ -149,7 +149,7 @@ describe('PrCheckSettings', () => {
       },
     }))
     const needs = host.querySelector('[data-testid="pr-check-needs"]')!.textContent!
-    expect(needs).toContain('Accept the new permission on GitHub so Mushi can post checks')
+    expect(needs).toContain('Accept the new permission on GitHub so Mushi Mushi can post checks')
     expect(needs).toContain('GitHub does not require “Mushi check” on kensaurus/glot.it (main)')
     expect(needs).toContain('set how your app is served locally')
     expect(host.querySelector('a[href="https://github.com/kensaurus/glot.it/settings/rules"]')).not.toBeNull()

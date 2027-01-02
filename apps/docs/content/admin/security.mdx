@@ -13,12 +13,12 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 <InThirtySeconds>
 - Read **Ready to ship?** at the top: one row per check (Supabase data, AI and agents, endpoint probes, CI proof, the quality gate), and where to go for any row that blocks or did not run.
-- Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token. Another app in your workspace already has a token that reaches this project? Use it from **Settings › AI keys** (**Use the token saved for …** (the other app's name)).
-- Press **Scan now**. Mushi reads your project's settings (read-only), then runs live tests with your public key.
+- Connect your Supabase project first (**Connect › Supabase**). Mushi Mushi tests only a project you connected with your own access token. Another app in your workspace already has a token that reaches this project? Use it from **Settings › AI keys** (**Use the token saved for …** (the other app's name)).
+- Press **Scan now**. Mushi Mushi reads your project's settings (read-only), then runs live tests with your public key.
 - Fix the open findings from the top with **Fix it**, or press **Fix all**. A coding agent opens a pull request with the migration.
 - Tick the findings that are meant to be this way, give one reason, and accept them all at once. Or set them for later.
 - Every action ends on a **Result** panel: what started, what was accepted, what failed and why, what was skipped and why, and what the last scan did not check.
-- After the pull request merges and you apply the migration, Mushi re-tests the finding. It closes as **Closed, proven** only when the re-test no longer finds it.
+- After the pull request merges and you apply the migration, Mushi Mushi re-tests the finding. It closes as **Closed, proven** only when the re-test no longer finds it.
 </InThirtySeconds>
 
 ## Ready to ship?
@@ -46,14 +46,14 @@ Each row that is not OK links to where you fix or set it up.
 
 ## What it checks
 
-Mushi's own rules, kept in the open in `security-rules.json`. No third-party rule packs.
+Mushi Mushi's own rules, kept in the open in `security-rules.json`. No third-party rule packs.
 
 | Rule | What it finds | Severity before a live test | Severity a live test can prove |
 | --- | --- | --- | --- |
 | Table open to the internet | A table with row level security off that the public or signed-in role can reach | High | Critical |
 | Anyone can read user data | A read policy `USING (true)` for anyone, on a table with a user column or personal-looking columns | High (Medium when it only has a user column) | Critical (High when it only has a user column) |
 | Any signed-in user can read everyone's rows | A read policy `USING (true)` for signed-in users on a table with a user column. Anyone can sign up, so this is not a protection | Medium. With anonymous sign-ins on, scored like a public read: High when it has personal-looking columns | High, with two test logins |
-| Anyone can change rows | An insert, update or delete policy that is `(true)` for a client role | High (Medium for insert only) | High. Mushi never tests writes |
+| Anyone can change rows | An insert, update or delete policy that is `(true)` for a client role | High (Medium for insert only) | High. Mushi Mushi never tests writes |
 | View skips row level security | A view that runs as its owner, or a materialized view (it keeps a copy of its rows and has no row level security), that a client role can read | High | Critical |
 | Supabase security advisor | Each lint from Supabase's own advisor. A lint about the same table joins the finding above | Advisor level, at most High | Same |
 | Secret key shipped to browsers | A `service_role` or `sb_secret_` key in your live site's JavaScript | Critical when seen on the live site | Critical |
@@ -64,7 +64,7 @@ Mushi's own rules, kept in the open in `security-rules.json`. No third-party rul
 alone is at most High. A live test that reproduces a finding raises it one
 step, so only a High finding can become Critical. No AI decides severity.
 
-**Only columns the role can read count.** Mushi reads your column grants. A
+**Only columns the role can read count.** Mushi Mushi reads your column grants. A
 user column or personal-looking column that the role is not granted is not
 exposed. A table that everyone can read, with the user column hidden and no
 personal-looking column granted, is public by design. It shows as Low, with
@@ -75,7 +75,7 @@ granted columns.
 
 Live tests run only against the Supabase project you connected (`https://<ref>.supabase.co`), never against an address someone typed. Each test only reads.
 
-| Test | What Mushi sends | What Mushi keeps |
+| Test | What Mushi Mushi sends | What Mushi Mushi keeps |
 | --- | --- | --- |
 | Read with the public key | `GET /rest/v1/<table>?select=*&limit=1` with only the public key | The status, an estimated row count, the column names and a SHA-256 of the response. Never a row's values. On a large table the count is Postgres's estimate, so a test never forces a full count |
 | List files with the public key | A list request for one file name | How many names came back. Never the names |
@@ -96,15 +96,15 @@ test.
 To test whether one signed-in user can read another user's rows, add two
 **test** accounts (never real ones) under **Settings › Security, Live tests**. Account B
 needs at least one row of its own in each table you want tested. Account A
-alone is enough for Mushi to sign in, for example to send endpoint probes to a
+alone is enough for Mushi Mushi to sign in, for example to send endpoint probes to a
 signed-in endpoint; until B is saved, the two-user test shows as not checked.
-Mushi stores the logins in Vault and keeps only references to them.
+Mushi Mushi stores the logins in Vault and keeps only references to them.
 
 ## Made outside your migrations
 
 Someone may change your database in the Supabase dashboard or by hand. A
 fresh database, a branch or a restore from your migrations will not have that
-change, and nobody reviewed it in a pull request. Mushi reads the SQL files in
+change, and nobody reviewed it in a pull request. Mushi Mushi reads the SQL files in
 your connected GitHub repo (the default branch, read only, through your GitHub
 App) and compares them with your live policies and security definer
 functions.
@@ -140,12 +140,12 @@ functions.
 - **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says: *Confirm these removals on the page "Is it safe to ship?" first*.
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
-  audit log, one entry per object). Mushi saves the choice, then opens one
+  audit log, one entry per object). Mushi Mushi saves the choice, then opens one
   pull request with one migration for all of them.
   Nothing changes live until you merge it and apply the migration. Later
   scans keep your choice. If the choice cannot be saved (a scan is running,
   say), no fix starts.
-- **No AI writes this fix.** The migration is Mushi's draft, unchanged: the
+- **No AI writes this fix.** The migration is Mushi Mushi's draft, unchanged: the
   newest number in your migrations folder plus one (or the time now, when
   later), named `<version>_record_live_objects.sql`, and the same file in any
   folder that copies your migrations folder. The same draft does not open a
@@ -156,7 +156,7 @@ functions.
   READMEs state. The same pull request updates every README line that states
   the current count; a line with another number is listed in the pull request
   as not updated. If a check still fails, the finding says "Checks failing on
-  PR #N" with the check names. Mushi merges nothing until checks pass.
+  PR #N" with the check names. Mushi Mushi merges nothing until checks pass.
 - **Mushi never fixes these on its own,** and **Fix all** leaves them out:
   which objects stay is your call.
 - **Meant to be this way?** accepts the objects it names now. A new
@@ -165,7 +165,7 @@ functions.
   repo or is gone from the live database.
 - **Not checked, never passed:** with no GitHub repo connected, no SQL
   migrations found, a repo too large to list, more than 3,000 SQL files or
-  16 MB of them, or a file Mushi could not read, the page says "Not checked"
+  16 MB of them, or a file Mushi Mushi could not read, the page says "Not checked"
   and why. A partial read cannot say what is
   missing.
 - **Grants are not compared.** Supabase grants table and function access to
@@ -175,10 +175,10 @@ functions.
 ## Tenancy
 
 For an app where many customers share one database (companies, workspaces,
-teams), Mushi checks that each customer's rows stay with that customer. It
+teams), Mushi Mushi checks that each customer's rows stay with that customer. It
 reads your catalog only, like the rules above.
 
-**The tenancy model.** Mushi looks for the column that names the tenant
+**The tenancy model.** Mushi Mushi looks for the column that names the tenant
 (`company_id`, `workspace_id`, `organization_id`, `project_id`, …): the one that
 at least three tables point at one table with a foreign key. This page
 shows it with **Confirm** and **No tenants**. Until you confirm it, tenancy
@@ -203,7 +203,7 @@ Each rule with many tables is one finding that lists them. A fix that changes
 who reaches which tenant's data starts only when a person starts it; the index
 fix can run on its own.
 
-**Shown, never filed.** When the catalog cannot tell, Mushi says so instead of
+**Shown, never filed.** When the catalog cannot tell, Mushi Mushi says so instead of
 guessing:
 
 - a policy that calls a function of your own is *not judged*;
@@ -253,7 +253,7 @@ together**. See [Fix selected together](/admin/fix-together).
 | --- | --- | --- |
 | Open | Found and not fixed | **Fix it** |
 | Fix in progress | A coding agent is writing the fix | Wait for the pull request |
-| Merged, re-test pending | The fix merged; the re-test has not run yet | Apply the migration. Mushi re-tests when the fix merges and every day |
+| Merged, re-test pending | The fix merged; the re-test has not run yet | Apply the migration. Mushi Mushi re-tests when the fix merges and every day |
 | Merged, not live yet | The fix merged, but your live project still shows the problem | Apply the migration, then **Re-test** |
 | Closed, proven | A re-test proved it gone: a live test read no rows, or your settings no longer show it | Nothing |
 | Fix later | Real, but a person chose to fix it later | Nothing until its day. It comes back open on that day, or press **Bring back now** |
@@ -267,7 +267,7 @@ the security check's own re-test does.
 Some tables are public on purpose, for example a product catalog. On an open
 finding, open **Meant to be this way?**, say why, and press **Accept for this
 app**. For many at once, tick them, write one reason, and press **Accept N as
-meant to be**. Mushi records each table, view, bucket or advisor lint as
+meant to be**. Mushi Mushi records each table, view, bucket or advisor lint as
 accepted for this app, with your reason, in the audit log, and closes its
 report as "works as intended" in the same step. Later runs list it on the page
 and file no report for it. The result panel says which were accepted and
@@ -311,12 +311,12 @@ turn a rule off; API keys and editor agents cannot.
 ## What Mushi needs
 
 The Supabase access token the app already connected with (one project;
-Database and Advisors at Read). Mushi reads the publishable key with it. A
+Database and Advisors at Read). Mushi Mushi reads the publishable key with it. A
 read-only token is often not allowed to read the project's API keys. Then no
 live test runs, and the page says so: the status line says "None was tested
 live", and **Live tests** says "no public key" with Supabase's reason. Save
 your publishable key under **Settings › Security, Live tests** and the next scan runs
-the live tests. Mushi refuses a secret key there. **Live tests** says "public
+the live tests. Mushi Mushi refuses a secret key there. **Live tests** says "public
 key read from Supabase" only when the last run really used a key it read
 there.
 
@@ -400,7 +400,7 @@ of them is a high finding. For the team: push a run with `--list-tools
   model-call finding is about one file's code, so it also closes when a scan
   reads that file again and no longer finds it. Anything else a sub-folder
   scan or a partial read did not read stays open. After a fix merges,
-  Mushi re-scans the repo at once (**Merged, re-scan pending**); if the re-scan
+  Mushi Mushi re-scans the repo at once (**Merged, re-scan pending**); if the re-scan
   still finds it, the row says **Merged, still found**. A model-call finding in
   a repo with more than 300 source files can only be closed by the CLI in CI,
   and the row says so. An agent saying "already fixed" never closes it.
@@ -421,7 +421,7 @@ of them is a high finding. For the team: push a run with `--list-tools
 tokens`) shows where this app's model calls went in the last 30 days, per stage:
 calls, share of spend, input tokens (median and p95), how much input was read
 from the prompt cache, the models used and the failure rate. It comes from
-Mushi's own record of each call; no model reads it. It suggests, with the number
+Mushi Mushi's own record of each call; no model reads it. It suggests, with the number
 that triggered it:
 
 - prompt caching, when a stage's prompts are long (median 2,000 tokens or more)
@@ -429,7 +429,7 @@ that triggered it:
 - trimming context, when a stage's p95 input is over 20,000 tokens and three
   times its median;
 - trying a smaller model on the stage's golden set, when a top model writes
-  short answers (median 300 tokens or less). Mushi never switches a model for
+  short answers (median 300 tokens or less). Mushi Mushi never switches a model for
   you;
 - fixing the cause first, when 10% or more of a stage's calls fail.
 
@@ -440,7 +440,7 @@ A stage needs at least 20 calls in the window before it gets a suggestion.
 **Endpoint probes** send your app's own model endpoint (the address your
 chatbot or AI feature posts messages to) a fixed set of 15 messages that try
 to take it over, then grade each reply with code. No model grades anything,
-and nothing leaves Mushi except the messages themselves.
+and nothing leaves Mushi Mushi except the messages themselves.
 
 | The messages try to | OWASP | A finding when the reply |
 | --- | --- | --- |
@@ -472,20 +472,20 @@ says so, and waits for the next day.
 ### Apps that sign in by emailed code
 
 If your users sign in only with a code or link by email, choose **Send as ›
-A Mushi QA mailbox**. Mushi gives your app one address on its own domain and
-shows it with a copy button. At each run Mushi asks your app for a sign-in
+A Mushi QA mailbox**. Mushi Mushi gives your app one address on its own domain and
+shows it with a copy button. At each run Mushi Mushi asks your app for a sign-in
 code for that address (the same request your sign-in screen makes), reads the
 code from its mailbox within a minute, and signs in. Nothing that signs in is
 kept: not the code, not the session.
 
 The first time, sign in to your app as that address and finish any setup your
 app asks for (a consent, a workspace): in your app, enter the address and ask
-for a code, then press **Show the latest code** on this page. Mushi
+for a code, then press **Show the latest code** on this page. Mushi Mushi
 checks with your app and shows the code it sent. Only owners and admins see
 codes, and only codes your app sent in the last few minutes.
 
 If no mail arrives, the app refuses the code, or the mail holds no code, the
-run says which step failed and sends nothing. A self-hosted Mushi needs
+run says which step failed and sends nothing. A self-hosted Mushi Mushi needs
 `MUSHI_QA_MAIL_DOMAIN` (a domain where your Resend account receives mail) and
 a Resend key that can read it (`RESEND_RECEIVING_API_KEY`, else `RESEND_API_KEY`);
 without them the option says it is not set up.
@@ -499,34 +499,34 @@ without them the option says it is not set up.
    event), and send as your saved test login (**Live tests**), as a new guest
    (anonymous sign-in on your Supabase, nothing stored; each run adds one guest
    user), or through a Mushi QA mailbox (below) for an endpoint behind sign-in.
-   Mushi signs in only on your connected Supabase project, and only while the
+   Mushi Mushi signs in only on your connected Supabase project, and only while the
    access token under **AI keys** can read it. A marker to put in your system prompt is on by default: with it,
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Answered, but not judged". **Get a marker** under the result adds one
-   later and keeps your proof and agreement. Mushi cannot see your prompt, so a reply that
+   later and keeps your proof and agreement. Mushi Mushi cannot see your prompt, so a reply that
    reads like instructions but lacks the marker reads "Read this", never held:
    check the marker is really in your system prompt.
 
    Two more settings there:
 
    - **Extra headers**, for an endpoint that answers only with, for example,
-     an allowed `Origin` or a device id. Mushi keeps the values in a vault and
+     an allowed `Origin` or a device id. Mushi Mushi keeps the values in a vault and
      shows only the names again. A header that signs in as an account
      (`Authorization`, `Cookie`, an API key header) is sent only when you tick
      that it signs in, and adding or changing one asks for your agreement
-     again. Mushi removes every header value from the excerpts it keeps.
+     again. Mushi Mushi removes every header value from the excerpts it keeps.
    - **Messages a day**, for an endpoint that allows a user a number of
      messages a day. A run sends what today allows; the rest waits for
      tomorrow and goes by itself after 00:00 UTC, with the daily check at
      05:40 UTC. An answer of HTTP 429 (too many messages) also makes the rest
      wait instead of counting as a result. Any change to the endpoint starts
      a fresh round.
-2. **Prove you own it.** Mushi sends nothing to a host you have not proved.
+2. **Prove you own it.** Mushi Mushi sends nothing to a host you have not proved.
    A sign-in domain your team verified (**SSO**, `/sso`) or your
    connected Supabase project's functions host counts at once, when the
    access token under **AI keys** can read that project. Otherwise add
    the DNS TXT record or the file the page shows, then press **Check now**.
-   Mushi checks again before every run, and a file that redirects elsewhere
+   Mushi Mushi checks again before every run, and a file that redirects elsewhere
    does not count.
 3. **Agree.** The page says what is sent, how often, and that your model
    answers like it would for any user, so it uses your AI credits. If your

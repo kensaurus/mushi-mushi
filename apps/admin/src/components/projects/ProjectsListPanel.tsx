@@ -729,7 +729,7 @@ function MetricTile({
         className={
           compactValue
             ? 'mt-0.5 min-w-0'
-            : `truncate text-lg font-semibold tabular-nums leading-tight ${styles.value}`
+            : `break-words text-lg font-semibold tabular-nums leading-tight ${styles.value}`
         }
       >
         {value}

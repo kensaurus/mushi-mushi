@@ -70,7 +70,7 @@ describe('one order for Home, the menu and All apps', () => {
     const setup = { ...SET_UP, openStep }
     const menu = menuNeeds(list({ items: [RED], setup }), setup)
     expect(menu.map((n) => n.id)).toEqual(['setup_step', 'ci_red'])
-    expect(menu[0]!.words).toMatch(/^Next: /)
+    expect(menu[0]!.words).not.toMatch(/^(Next|First): /) // the box itself writes "First: "
   })
 })
 

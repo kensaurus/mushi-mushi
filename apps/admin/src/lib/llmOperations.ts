@@ -1,5 +1,6 @@
 /**
- * LLM operation / function registry — colors, ELI5 copy, and cross-page links.
+ * LLM operation / function registry — colors, ELI5 copy, and cross-page links. The one list of names
+ * for an AI task: AI spend, its Breakdown and Health all read it (three names for one task, 2027-01-02).
  */
 
 import { CHIP_TONE } from './chipTone'
@@ -153,6 +154,24 @@ const NAMES: Record<string, string> = {
   'ci-job-explain': 'Why a CI job failed',
   embedding: 'Search index',
   embeddings: 'Search index',
+  'webhooks-github-indexer': 'Code index',
+  rag: 'Code search',
+  'reports-search': 'Bug search',
+  'library-modernizer': 'Library updates',
+  'prompt-auto-tune': 'Prompt tuning',
+  'fix-verifier': 'Check of a fix',
+  'nl-query': 'Questions about your data',
+  'repo-diagram': 'Repo diagram',
+}
+
+/** One step of a function that does more than one thing, by `function:stage`. */
+const STAGE_NAMES: Record<string, string> = {
+  'classify-report:vision': 'Screenshot read',
+  'fix-worker:fix': 'Auto-fix',
+  'judge-batch:judge': 'Judge batch',
+  'mistake-clusterer:cluster-coherence': 'How alike grouped reports are',
+  'api:ux-scorecard': 'Screen scores',
+  'api:ux-scorecard-group': 'Screen scores (groups)',
 }
 
 /** A step this list has no name for yet: its own name as words ("fix-dry-run" reads "Fix dry run"). */
@@ -161,19 +180,23 @@ function readable(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+/** "classify-report:embedding" is that function's search index. */
+function stageWords(key: string): string {
+  const stage = key.split(':').slice(1).join(':')
+  return stage === 'embedding' ? 'search index' : stage.replace(/[-_]+/g, ' ')
+}
+
 function fallback(key: string): OperationInfo {
   const base = key.split(':')[0] ?? key
   const fromFn = BY_FUNCTION[base]
   if (fromFn) {
     return {
       ...fromFn,
-      label: key.includes(':')
-        ? `${fromFn.label} (${key.split(':').slice(1).join(':')})`
-        : fromFn.label,
+      label: STAGE_NAMES[key] ?? (key.includes(':') ? `${fromFn.label} (${stageWords(key)})` : fromFn.label),
     }
   }
   return {
-    label: NAMES[base] ?? readable(key),
+    label: STAGE_NAMES[key] ?? NAMES[base] ?? readable(key),
     category: 'other',
     description: 'An AI step. Health lists its recent calls.',
     to: `/health?fn=${encodeURIComponent(base)}`,
@@ -186,6 +209,9 @@ export function resolveOperation(key: string): OperationInfo {
   if (!k) return fallback('unknown')
   return EXACT[k] ?? BY_FUNCTION[k] ?? fallback(k)
 }
+
+/** The name of an AI task, by function or by `function:stage`. */
+export const taskName = (key: string): string => resolveOperation(key).label
 
 export function operationLinkTo(info: OperationInfo): string {
   return info.to

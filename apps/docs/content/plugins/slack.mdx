@@ -59,19 +59,19 @@ small card.
 ### Buttons act as your Mushi account
 
 Every button that changes something (Dispatch fix, Resolve, Dismiss, Reply to
-reporter, Approve, Decline, the QA story and voice buttons) acts as the Mushi
+reporter, Approve, Decline, the QA story and voice buttons) acts as the Mushi Mushi
 member who pressed it, never as an anonymous Slack user:
 
-- The first time you press one, Mushi answers only to you with a one-time link
+- The first time you press one, Mushi Mushi answers only to you with a one-time link
   (it works once, for 15 minutes). Open it, check the Slack user it names, and
   press **Link my Slack account**. Then press the button again.
 - The button runs as you, on apps where your role allows it. Viewers, people
   who are not members of the app, and clicks from a Slack workspace the app is
   not connected to are refused, and nothing runs.
-- The audit log records your Mushi account on every action. Unlink a Slack
+- The audit log records your Mushi Mushi account on every action. Unlink a Slack
   account in **Settings → General → For every app → Slack buttons**.
 
-Self-hosted: set `ADMIN_BASE_URL` so Mushi can build the link.
+Self-hosted: set `ADMIN_BASE_URL` so Mushi Mushi can build the link.
 
 Resolve and Dismiss run the same transition contract as the console (plugin
 event, linked-issue resolution, and reporter notification), so acting from

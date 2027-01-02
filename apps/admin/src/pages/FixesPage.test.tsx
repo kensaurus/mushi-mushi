@@ -522,11 +522,13 @@ describe('FixesPage', () => {
     mocks.total = 2
     await render('/fixes')
     expect(document.querySelector('[data-testid="header"]')?.textContent).toContain('1 of 2 attempts')
+    expect(document.querySelector('[aria-label="Filter fix attempts by status"]')?.textContent).toMatch(/^Newest1/)
     click(buttons('Load 1 older')[0])
     await flush()
     expect(mocks.apiFetch.mock.calls.some(([p]) => String(p).includes('offset=1'))).toBe(true)
     // The whole list is loaded: the "All 2" filter says it, the header does not repeat it.
     expect(document.querySelector('[data-testid="header"]')?.textContent).not.toContain('attempts')
+    expect(document.querySelector('[aria-label="Filter fix attempts by status"]')?.textContent).toMatch(/^All2/)
   })
 
   describe('what the page shows first (journeys 2026-10-27)', () => {

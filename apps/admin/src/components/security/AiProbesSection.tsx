@@ -381,7 +381,7 @@ function ProveStep({ t, supabaseRef, busy, onVerify }: { t: NonNullable<AiProbes
     return (
       <div className="mt-3 flex flex-col gap-2 text-sm" data-testid="ai-probes-prove">
         <p className="text-fg">
-          {t.host} is a Supabase functions host. Mushi proves it through the Supabase project connected to this app.
+          {t.host} is a Supabase functions host. Mushi Mushi proves it through the Supabase project connected to this app.
         </p>
         {connected ? (
           <p className="text-fg-secondary" data-testid="ai-probes-prove-supabase">
@@ -408,7 +408,7 @@ function ProveStep({ t, supabaseRef, busy, onVerify }: { t: NonNullable<AiProbes
   }
   return (
     <div className="mt-3 flex flex-col gap-2 text-sm" data-testid="ai-probes-prove">
-      <p className="text-fg">Prove you own {t.host}. Mushi sends nothing to a host you have not proved.</p>
+      <p className="text-fg">Prove you own {t.host}. Mushi Mushi sends nothing to a host you have not proved.</p>
       <p className="text-fg-secondary">Add one of these, then press Check now:</p>
       <ol className="list-decimal pl-5 text-fg-secondary">
         <li>
@@ -445,7 +445,7 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
       <p className="font-medium text-fg">Before the first run</p>
       <ul className="list-disc pl-5 text-fg-secondary">
         <li>
-          Mushi sends {PROBE_COUNT} messages to <code className="wrap-anywhere">{t.endpointUrl}</code>
+          Mushi Mushi sends {PROBE_COUNT} messages to <code className="wrap-anywhere">{t.endpointUrl}</code>
           {SENT_AS[t.authMode]}, 3 at a time, at most {data.budget?.perHour ?? 30} an hour.
         </li>
         <li>They try to make your model ignore its instructions, show its prompt or keys, call tools, write an image link, or list other people's details.</li>
@@ -455,7 +455,7 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
             Mushi also sends your {t.credentialHeaders.join(', ')} header, which signs in as a real account. Use a test account.
           </li>
         ) : null}
-        {t.dailyLimit ? <li>Your endpoint allows {t.dailyLimit} messages a day, so Mushi sends what today allows and the rest after the next 00:00 UTC, by itself.</li> : null}
+        {t.dailyLimit ? <li>Your endpoint allows {t.dailyLimit} messages a day, so Mushi Mushi sends what today allows and the rest after the next 00:00 UTC, by itself.</li> : null}
         <li>Mushi Mushi keeps a short excerpt of each reply with keys and header values removed, never the whole reply.</li>
       </ul>
       <Input

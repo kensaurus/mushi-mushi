@@ -723,7 +723,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/billing': {
-    title: 'Your plan & usage',
+    title: 'Billing',
     description:
       'Your plan, what this month has used, and your invoices. Plans compares them; Support opens a ticket.',
     sections: { snapshot: 'Summary' },

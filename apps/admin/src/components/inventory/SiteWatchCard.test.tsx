@@ -155,10 +155,14 @@ describe('SiteWatchCard', () => {
     expect(line?.textContent).toBe('Last check did not run: The Firecrawl account is out of credits.')
     expect(line?.className).not.toContain('warn')
     expect(container.textContent).not.toMatch(/failed/i)
+    // The head said a green "On, checks once a day" over it (2027-01-02).
+    expect(container.textContent).toContain('On, but the last check did not run')
+    expect(container.textContent).not.toContain('checks once a day')
 
     mocks.data = { ...(mocks.data as object), watch: { ...WATCH, last_error: 'The last check failed: crawl timed out', last_run: { state: 'failed', reason: 'crawl timed out', ranAt: null } } }
     await render()
     expect(container.querySelector('[data-testid="site-watch-last-run"]')?.textContent).toBe('Last check failed: crawl timed out')
+    expect(container.textContent).toContain('On, but the last check failed')
   })
 
   it('shows a watch whose monitor is gone as needing attention, with the reason', async () => {

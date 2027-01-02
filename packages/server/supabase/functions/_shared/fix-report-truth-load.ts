@@ -19,6 +19,7 @@ import {
 } from './fix-report-truth.ts'
 import { isBugFix } from './upkeep-link.ts'
 import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
+import { readAllPages, type PageCount, type PageResult } from './paged-read.ts'
 import { reportTitle } from './report-display-title.ts'
 import type { AskStatus } from './person-changes-status.ts'
 import { loadAskStatuses } from './person-changes-db.ts'
@@ -49,13 +50,14 @@ export function fixTruthWindowStart(now: Date = new Date()): string {
 // Structural type: the Supabase builder is awaited after `.in()` (or after a
 // trailing `.limit()`), which keeps this module free of the client import.
 type QueryResult = PromiseLike<{ data: unknown[] | null; error?: unknown }>
+type WindowRow = { report_id: string; agent?: string | null }
 interface TruthDb {
   from: (table: string) => {
-    select: (cols: string) => {
+    select: (cols: string, opts?: { count?: PageCount }) => {
       in: (col: string, values: string[]) => QueryResult & {
         limit: (n: number) => QueryResult
         or: (filters: string) => {
-          order: (col: string, opts: { ascending: boolean }) => { limit: (n: number) => QueryResult }
+          order: (col: string) => { range: (from: number, to: number) => PromiseLike<PageResult<WindowRow>> }
         }
       }
     }
@@ -387,17 +389,23 @@ export async function loadRecentFixTruths(
   const since = fixTruthWindowStart(now)
   // Read only if the window has reports; never an unhandled rejection when it has none.
   keyHealth.load.catch(() => {})
-  const [{ data }, more] = await Promise.all([
-    db
-      .from('fix_attempts')
-      .select('report_id, agent')
-      .in('project_id', projectIds)
-      .or(`created_at.gte.${since},shipped_at.gte.${since}`)
-      .order('created_at', { ascending: false })
-      .limit(2000),
+  // Every page: one read stops at 1,000 attempts, so a page of ten apps said "stopped on 1 report" for an app
+  // whose own page said 24 (2027-01-02). Up to 1,000 attempts it is one round trip, as before.
+  const [{ rows }, more] = await Promise.all([
+    readAllPages<WindowRow>(
+      (from, to, count) => db
+        .from('fix_attempts')
+        .select('report_id, agent', { count })
+        .in('project_id', projectIds)
+        .or(`created_at.gte.${since},shipped_at.gte.${since}`)
+        .order('id')
+        .range(from, to),
+      { what: 'fix attempts', maxRows: 20_000 },
+      // As before: a failed window read leaves the fix counts empty, it does not take the page down.
+    ).catch(() => ({ rows: [] as WindowRow[] })),
     also ?? [],
   ])
-  const recent = ((data ?? []) as Array<{ report_id: string; agent?: string | null }>).filter(isBugFix).map((r) => r.report_id)
+  const recent = rows.filter(isBugFix).map((r) => r.report_id)
   const ids = [...new Set([...recent, ...more])]
   onReports?.(ids)
   return loadReportFixTruths(db, ids, { ...opts, keyHealth })

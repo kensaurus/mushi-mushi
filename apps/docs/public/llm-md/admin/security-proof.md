@@ -35,8 +35,8 @@ find as bugs.
    - `MUSHI_SECURITY_AI_REVIEW` = `true`, and the `ANTHROPIC_API_KEY` secret, turns on the
      AI review.
    - `MUSHI_SECURITY_TRUSTED_AUTHORS`: comma-separated GitHub logins whose PRs the AI
-     review may read. The default is the repo owner, plus Mushi's own fix-agent bot when
-     your Mushi has a GitHub App.
+     review may read. The default is the repo owner, plus Mushi Mushi's own fix-agent bot when
+     your Mushi Mushi has a GitHub App.
    - `MUSHI_STAGING_URL`: the site the weekly scan visits. Never your production URL.
 
 The template is in the repo at
@@ -65,7 +65,7 @@ root cause, at most 10 a day (most severe first). A dependency hole that **Known
 already tracks is linked to that bug, not filed twice. Low findings stay on the
 release's proof.
 
-Mushi never runs the scanners itself and never uses Semgrep registry or opengrep rules.
+Mushi Mushi never runs the scanners itself and never uses Semgrep registry or opengrep rules.
 The AI review is not hardened against prompt injection, so it never reads a fork or a
 stranger's PR.
 

@@ -11,7 +11,8 @@ import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import { Section } from '../ui'
 import { ModelChip, UsdAmount } from './CostDisplayChips'
-import { formatMs, stageTableRows, taskLabel, whereLabel, type AiStagesData } from './aiStagesView'
+import { taskName } from '../../lib/llmOperations'
+import { formatMs, stageTableRows, whereLabel, type AiStagesData } from './aiStagesView'
 
 export function AiStagesPanel({ projectId }: { projectId: string }) {
   const path = `/v1/admin/costs/stages?project_id=${projectId}`
@@ -47,7 +48,7 @@ function StageTable({ data }: { data: AiStagesData }) {
             {rows.map(({ key, stage }) => (
               <tr key={key} className="border-b border-edge-subtle align-top last:border-0">
                 <td className="py-1.5 pr-3">
-                  <span className="text-fg">{taskLabel(key)}</span>
+                  <span className="text-fg" title={key}>{taskName(key)}</span>
                 </td>
                 <td className="py-1.5 pr-3">
                   <span className="flex flex-wrap gap-1">{(stage.models ?? []).map((m) => <ModelChip key={m} model={m} />)}</span>

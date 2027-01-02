@@ -165,7 +165,7 @@ function needOf(task: HomeTask): MenuNeed {
 /** What the menu says needs you: Home's order, without what waits in another app. An open setup step leads, as on Home. */
 export function menuNeeds(list: Pick<HomeList, 'ordered'>, setup: SetupLead): MenuNeed[] {
   const first: MenuNeed[] = setup.openStep
-    ? [{ id: 'setup_step', count: null, words: `Next: ${plainSetupSteps([setup.openStep])[0]!.label}`, to: HOME }]
+    ? [{ id: 'setup_step', count: null, words: plainSetupSteps([setup.openStep])[0]!.label, to: HOME }]
     : setup.firstReport
       ? [{ id: 'first_report', count: null, words: 'Send your first bug report', to: HOME }]
       : []

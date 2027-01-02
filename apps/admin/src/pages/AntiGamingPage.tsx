@@ -28,7 +28,7 @@ import {
   type AntiGamingStats,
   type AntiGamingTabId,
 } from '../components/anti-gaming/AntiGamingStatsTypes'
-import { DeviceActions, DeviceFacts, DevicePane, DeviceSign, deviceTitle, type ReporterDevice } from '../components/anti-gaming/DevicePane'
+import { DeviceActions, DeviceFacts, DevicePane, DeviceSign, deviceTitle, MANY_ACCOUNTS, type ReporterDevice } from '../components/anti-gaming/DevicePane'
 import { EventLog, groupEvents, type AntiGamingEvent } from '../components/anti-gaming/EventLog'
 import { WithheldRedemptionRow, type WithheldRedemption } from '../components/anti-gaming/WithheldRedemptionRow'
 import { Btn, FilterSelect, InfoHint, Input, SegmentedControl, StatLine } from '../components/ui'
@@ -203,7 +203,7 @@ export function AntiGamingPage() {
     }
     const out: Array<{ key: string; label: string; sublabel?: string; count: number; devices: ReporterDevice[] }> = []
     if (buckets.cross.length > 0) {
-      out.push({ key: 'status:cross', label: 'Cross-account', sublabel: 'Tokens reused across distinct users, the strongest abuse signal', count: buckets.cross.length, devices: buckets.cross })
+      out.push({ key: 'status:cross', label: MANY_ACCOUNTS, sublabel: 'One device, five or more accounts: the strongest sign of abuse', count: buckets.cross.length, devices: buckets.cross })
     }
     if (buckets.flagged.length > 0) {
       out.push({ key: 'status:flagged', label: 'Flagged', sublabel: 'Looks suspicious, review before clearing', count: buckets.flagged.length, devices: buckets.flagged })
@@ -347,7 +347,7 @@ export function AntiGamingPage() {
         items={[
           { key: 'tracked', label: 'Tracked', value: stats.trackedDevices, detail: "Distinct devices the SDK has seen sending reports. A flat number can mean the SDK isn't installed widely." },
           { key: 'flagged', mark: <StatusGlyph tone={stats.flaggedDevices > 0 ? 'danger' : 'ok'} />, label: 'Flagged', value: stats.flaggedDevices, detail: 'Devices Mushi Mushi or you marked as abusive. Their reports are still saved, but no fix starts for them on its own.' },
-          { key: 'cross', label: 'Cross-account', value: stats.crossAccountDevices, detail: 'Devices that sent reports under more than one reporter token in the same window. A shared network can look the same.' },
+          { key: 'cross', label: MANY_ACCOUNTS, value: stats.crossAccountDevices, detail: 'Devices that sent reports under five or more accounts. Four on one device counts under Flagged. A shared network can look the same.' },
           { key: 'reports', label: REPORTS_RECEIVED.label, value: stats.totalReports, detail: REPORTS_RECEIVED.meaning },
         ]}
       />
@@ -544,7 +544,7 @@ export function AntiGamingPage() {
       {unflagTarget && (
         <ConfirmDialog confirmKind="save"
           title="Unflag this device?"
-          body="Its reports will count normally again and it can earn rewards. This also clears its cross-account flag. Only unflag after checking it was a false alarm (shared office network, a test account)."
+          body="Its reports will count normally again and it can earn rewards. This also clears its many-accounts flag. Only unflag after checking it was a false alarm (shared office network, a test account)."
           confirmLabel="Unflag device"
           tone="danger"
           loading={busy === unflagTarget}

@@ -107,7 +107,7 @@ describe('Health', () => {
   const fn = (calls: number, errors: number) => ({ calls, errors }) as never
   it('puts what has errors first, and does not light a job nobody read', () => {
     const lamps = healthLamps(null, undefined, { api: fn(100, 5), rag: fn(10, 1), idle: fn(0, 0) })
-    expect(lamps.map((l) => [l.name, l.state])).toEqual([['rag', 'failed'], ['api', 'ok']])
+    expect(lamps.map((l) => [l.name, l.state])).toEqual([['Code search', 'failed'], ['Api', 'ok']])
     expect(healthLamps(null, {}, {}).every((l) => l.state === 'unread')).toBe(true)
   })
   it('names in its title what the lamps show, and what waits as something else', () => {
@@ -127,14 +127,14 @@ describe('Health', () => {
   })
   it('gives a red kind of AI call its row in the list, and a red job none: it has one', () => {
     const lamps = healthLamps(null, undefined, { rag: fn(10, 1), api: fn(100, 0) })
-    expect(failedCallLamps(lamps, '24h').map((p) => p.title)).toEqual(['Rag: 1 of 10 AI calls failed'])
+    expect(failedCallLamps(lamps, '24h').map((p) => p.title)).toEqual(['Code search: 1 of 10 AI calls failed'])
     expect(failedCallLamps([{ id: 'j', name: 'job', state: 'failed' }], '24h')).toEqual([])
   })
   it('gives a rare kind that always fails its lamp and its row, however many kinds are busier', () => {
     const busy = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`kind-${i}`, fn(100 - i, 0)]))
     const lamps = healthLamps(null, {}, { ...busy, 'fix-worker': fn(2, 2) })
     expect(lamps[0]).toMatchObject({ id: 'fix-worker', state: 'failed' })
-    expect(failedCallLamps(lamps, '24h', 500)).toMatchObject([{ title: 'Fix worker: 2 of 2 AI calls failed', detail: 'Among the newest 500 calls of the last 24h.', tone: 'danger' }])
+    expect(failedCallLamps(lamps, '24h', 500)).toMatchObject([{ title: 'Auto-fix: 2 of 2 AI calls failed', detail: 'Among the newest 500 calls of the last 24h.', tone: 'danger' }])
     const wide = layLamps(lamps, 1190)
     expect(wide.named).toBe(true)
     expect(wide.rest).toHaveLength(16)

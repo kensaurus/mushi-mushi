@@ -89,8 +89,8 @@ with no custom policy shows **Set a custom policy**.
 | **AI call logs** | 90 days | The record of every AI call. Lengthen it if you compare models over longer periods; at least 35 days are always kept |
 | **AI key changes** | 365 days | The log of AI keys added, replaced, tested and removed. Keep at 365 to show who changed a key |
 
-**Fix review records** (fixed windows, not configurable): Mushi records who decided each fix pull
-request (a person, a fold, Mushi itself, or someone else) and how much review it got: GitHub reviews
+**Fix review records** (fixed windows, not configurable): Mushi Mushi records who decided each fix pull
+request (a person, a fold, Mushi Mushi itself, or someone else) and how much review it got: GitHub reviews
 and how long a fix's detail stayed open in the console, as a range such as "under 1 minute", never
 the exact time and never who looked. These raw review rows become daily counts after **90 days**,
 and the GitHub account name on a decision is cleared after **90 days**. The nightly sweep does both

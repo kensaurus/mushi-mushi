@@ -187,7 +187,8 @@ export function Callout({ children, tone = 'neutral', label, icon, action, class
           {label && (
             <div className="flex items-center gap-1.5 text-xs font-semibold text-fg min-w-0">
               {glyphEl}
-              <span className="truncate">{label}</span>
+              {/* It says what is wrong: it wraps beside its button on a phone, it is never cut. */}
+              <span className="min-w-0 wrap-break-word">{label}</span>
             </div>
           )}
           {action && <div className="shrink-0">{action}</div>}

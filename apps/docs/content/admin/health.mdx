@@ -60,8 +60,8 @@ window:
 | **Error rate** | % of calls that returned an error |
 | **Speed avg / p95** | Average and 95th-percentile response time |
 
-Below the summary, a **per-function breakdown** table shows calls, avg/p95 latency, cost
-(USD), fallback count, errors, and last failure time for each edge function
+Below the summary, a **table by AI task** shows calls, avg/p95 latency, cost
+(USD), fallback count, errors, and last failure time for each task (its function name is in the hover text)
 (`fix-worker`, `classify-report`, `judge-batch`, `pdca-runner`, etc.).
 
 A **per-model breakdown** table shows calls, token count, and errors for each LLM model
@@ -116,7 +116,7 @@ is not running still shows as late.
 ## Recent LLM calls log
 
 The **Recent traces** tab lists the most recent `llm_invocations` rows for this project,
-with the time, function name, model, fallback and error badges, key source (when it is not
+with the time, task, model, fallback and error badges, key source (when it is not
 the server key), latency, token count, and a link to the Langfuse trace when one was recorded.
 
 Use the **Show** filter (`all / errors / fallbacks`) to isolate problem calls. The URL

@@ -85,16 +85,20 @@ export function unfinishedChecks(payload: GateFindingsPayload | null | undefined
 
 /**
  * Exported for tests; page modules are knip entries, so it carries no tag. The page's first sentence, from
- * the server's exact counts (fullstack-audit/stats), never from the capped findings list.
+ * the server's exact counts (fullstack-audit/stats), never from the capped findings list. `look`: the checks
+ * the list marks as needing a person; the counts leave out findings below a warning, so it is asked for too.
  */
-export function auditSentence(stats: FullstackAuditStats, unfinished: readonly string[] = [], everRan = true): string {
+export function auditSentence(stats: FullstackAuditStats, unfinished: readonly string[] = [], everRan = true, look: readonly string[] = []): string {
   if (stats.topPriority === 'unknown') {
     return `Mushi Mushi could not count the open findings${stats.readError ? `: ${stats.readError.replace(/\.$/, '')}.` : '.'} The list below may still load.`
   }
   if (!everRan) return 'No check has run for this app yet. That is not a pass.'
   const { errorCount: errors, warnCount: warnings, failedGateCount: failing } = stats
   const stuck = unfinished.length > 0 ? ` ${pluralizeWithCount(unfinished.length, 'check')} could not finish: ${unfinished.join(', ')}.` : ''
-  if (errors + warnings === 0) return `${failing > 0 ? `${pluralizeWithCount(failing, 'check')} failing.` : 'Nothing is open in the newest run of each check.'}${stuck}`
+  if (errors + warnings === 0) {
+    const nothing = look.length > 0 ? `${pluralizeWithCount(look.length, 'check')} ${look.length === 1 ? 'needs' : 'need'} you: ${look.join(', ')}.` : 'Nothing is open in the newest run of each check.'
+    return `${failing > 0 ? `${pluralizeWithCount(failing, 'check')} failing.` : nothing}${stuck}`
+  }
   const parts = [errors > 0 ? pluralizeWithCount(errors, 'error') : null, warnings > 0 ? pluralizeWithCount(warnings, 'warning') : null].filter(Boolean)
   return `${parts.join(' and ')} ${errors + warnings === 1 ? 'is' : 'are'} open.${stuck}`
 }
@@ -290,7 +294,7 @@ function Audit({ projectId }: { projectId: string }) {
     <div className="layout-nested flex shrink-0 flex-col bg-surface-raised">
       {stats.data ? (
         <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule-subtle px-4 py-1.5 text-sm" data-testid="audit-status">
-          <p className="ground-word min-w-0 flex-1 basis-64 text-fg">{auditSentence(stats.data, unfinishedChecks(findings.data), everRan)}</p>
+          <p className="ground-word min-w-0 flex-1 basis-64 text-fg">{auditSentence(stats.data, unfinishedChecks(findings.data), everRan, all.filter((r) => r.group === 'look' && (r.state === 'blocks' || r.state === 'needs_you')).map((r) => r.name))}</p>
           {everRan ? null : runButton('primary')}
           {/* The check in hand has the filled button of its own; on a phone's list this is the only one. */}
           {top && !topInHand ? <CopyFixPromptButton finding={top} variant={row ? 'tonal' : 'primary'} label="Copy fix prompt for the top finding" /> : null}

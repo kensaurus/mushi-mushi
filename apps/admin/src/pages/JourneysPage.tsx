@@ -28,7 +28,8 @@ import { RecordingCard, ScanBar } from '../components/journeys/JourneyControls'
 import { InfoHint } from '../components/ui/fields'
 import { StatusMark } from '../components/signal/StatusMark'
 import { FindingsSection, FirstPagesSection, FlowsSection, WorstFinding } from '../components/journeys/JourneyFindings'
-import { Btn, Callout, Card, ErrorAlert, PageColumns, PanelGroup, Section, SegmentedControl, Skeleton } from '../components/ui'
+import { Btn, Callout, Card, PageColumns, PanelGroup, Section, SegmentedControl, Skeleton } from '../components/ui'
+import { PageLoadError } from '../components/PageLoadError'
 import { useCountVisitsOff } from '../lib/countVisits'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageData } from '../lib/usePageData'
@@ -106,7 +107,7 @@ function JourneysBody({ projectId }: { projectId: string }) {
   }, [scanRunning, watching, reload])
 
   if (loading && !data) return <JourneysSkeleton />
-  if (error && !data) return <ErrorAlert title="Couldn't load journeys" message={error} onRetry={reload} />
+  if (error && !data) return <PageLoadError resource="journeys" error={error} onRetry={reload} />
   if (!data) return null
 
   const { map } = data

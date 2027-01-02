@@ -907,7 +907,7 @@ mushi security tokens --days 30            # where this app's model tokens went,
 ```
 
 A repo's own MCP servers start only with `--trust-repo-servers`. Only a run at
-the repo root, with no file limit hit, can close a finding in Mushi.
+the repo root, with no file limit hit, can close a finding in Mushi Mushi.
 
 ## Store listings
 

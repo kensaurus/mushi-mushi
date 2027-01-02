@@ -232,6 +232,9 @@ describe('reconciliation', () => {
         finding('f1', { related_report_id: 'rep-1' }),
         finding('f2', { related_report_id: 'rep-2' }),
         finding('f3'),
+        // An older suggestion for f3's package, and one that is no upgrade: neither is listed.
+        finding('f4', { dep_name: 'pkg-f3', suggested_version: '1.2.1' }),
+        finding('f5', { suggested_version: '1.0.0' }),
       ],
       { reports: [{ id: 'rep-1', project_id: P, status: 'fixed' }, { id: 'rep-2', project_id: P, status: 'fixing' }] },
     )

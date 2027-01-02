@@ -235,7 +235,7 @@ function Standing({ f }: { f: SecFindingView }) {
       )}
       {f.prChecks && (
         <p className="text-warn wrap-anywhere" data-testid="security-pr-checks">
-          Checks failing on PR #{f.prChecks.prNumber}{f.prChecks.failing.length ? `: ${f.prChecks.failing.join(', ')}` : ''}. Mushi merges nothing until they pass.{' '}
+          Checks failing on PR #{f.prChecks.prNumber}{f.prChecks.failing.length ? `: ${f.prChecks.failing.join(', ')}` : ''}. Mushi Mushi merges nothing until they pass.{' '}
           {f.fixPrUrl && (
             <a href={f.fixPrUrl} target="_blank" rel="noreferrer" className={LINK_ACCENT}>
               See the checks

@@ -1189,7 +1189,8 @@ export function FixesPage() {
               scrollable
               ariaLabel="Filter fix attempts by status"
               value={statusBucket}
-              options={STATUS_BUCKETS.map((b) => ({ id: b.id, label: b.label, count: bucketCounts[b.id] }))}
+              // "All 200" of 703 attempts was not all of them: until the rest is loaded it is the newest ones.
+              options={STATUS_BUCKETS.map((b) => ({ id: b.id, label: b.id === 'all' && fixesTotal != null && fixesTotal > fixes.length ? 'Newest' : b.label, count: bucketCounts[b.id] }))}
               onChange={setStatusBucket}
             />
             <TryLine fixes={scopedFixes} openId={expanded} onOpen={showTry} />

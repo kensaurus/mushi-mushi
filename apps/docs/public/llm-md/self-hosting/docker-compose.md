@@ -15,7 +15,7 @@ Two ways to run every service in containers, with no Supabase account:
 | --- | --- | --- |
 | Command | `sh install.sh --email you@…` | `docker compose -f deploy/docker-compose.yml up --build` |
 | Supabase services | [Supabase's self-host kit](https://supabase.com/docs/guides/self-hosting/docker) (pinned `self-hosted/v0.8.4`): Postgres 17, Auth, REST, **Realtime**, Storage, Studio, pooler, gateway | Postgres, Auth, REST, Storage (no Realtime, no Studio) |
-| Mushi images | Pulled from GHCR (amd64, arm64) | Built on your machine |
+| Mushi Mushi images | Pulled from GHCR (amd64, arm64) | Built on your machine |
 | Console | Configured at start, any domain | URL baked in at build |
 | Secrets and first account | Generated; sign-up closed, admin created | Generated; first sign-up owns the instance |
 | Backups, updates, HTTPS | `sh mushi.sh backup`, `update`, `https <domain>` | By hand |
@@ -38,7 +38,7 @@ curl -fsSL https://raw.githubusercontent.com/kensaurus/mushi-mushi/master/deploy
 sh install.sh --email you@example.com
 ```
 
-It creates `./mushi` with Supabase's kit and Mushi's layer, generates every
+It creates `./mushi` with Supabase's kit and Mushi Mushi's layer, generates every
 secret (database password, JWT secret, API keys, the internal caller secret,
 the Studio password), pulls `ghcr.io/kensaurus/mushi-mushi-{edge,admin,migrate}`,
 starts the stack, applies the migrations and creates your admin account. It
@@ -122,7 +122,7 @@ than that it takes turns, and a notice can come a few minutes later.
 
 Any OpenAI-compatible endpoint works, with any model it serves: your own
 server (Ollama, vLLM, LM Studio, llama.cpp) or a hosted one (NVIDIA NIM,
-OpenRouter, Groq, DeepSeek, Together, a company gateway). Mushi names no model
+OpenRouter, Groq, DeepSeek, Together, a company gateway). Mushi Mushi names no model
 and lists no provider: models change every few weeks, so you pick, and switch
 later with the same command.
 
@@ -254,7 +254,7 @@ mushi/
 | --- | --- |
 | `db`, `auth`, `rest`, `realtime`, `storage`, `imgproxy`, `meta`, `supavisor`, `studio` | Supabase's kit |
 | `api-gw` | The kit's gateway (`/rest/v1`, `/auth/v1`, `/functions/v1`, `/storage/v1`, `/realtime/v1`) |
-| `functions` | `mushi-mushi-edge`: every Mushi function, one worker each |
+| `functions` | `mushi-mushi-edge`: every Mushi Mushi function, one worker each |
 | `mushi-migrate` | `deploy/db/migrate.sh`: new migrations, this install's internal URL, no plan limits; exits |
 | `mushi-admin` | `mushi-mushi-admin`: the console, configured at start |
 | `mushi-caddy` | The one origin on port 3000 (or 80/443 with `https`) |
@@ -264,7 +264,7 @@ with another copy of the kit.
 
 ## Build from source
 
-**Use this when** you want to build the Mushi images from your own checkout. One
+**Use this when** you want to build the Mushi Mushi images from your own checkout. One
 Compose file in the repo runs Supabase's Postgres, Auth, PostgREST and Storage
 images, every edge function in one `supabase/edge-runtime` container, the
 console and Caddy. It was proved end to end on a clean machine on 2026-11-19:

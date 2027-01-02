@@ -18,7 +18,7 @@ Five findings that belong together should ship as one change: one pull request, 
 1. Tick the findings on Bugs, then press **Fix selected together** on the bar above the list.
 2. Pick who fixes them:
    - **Your worker: _lane name_**: one of your own worker lanes for this app (`mushi work --daemon`). It takes the fix after what it is working on now.
-   - **Mushi cloud**: Mushi's cloud fix starts it now. It looks up the code for each finding on its own, by that finding's words and page, so every finding's files are in front of the agent. It reads up to 4 more files for each extra finding, 16 at most.
+   - **Mushi cloud**: Mushi Mushi's cloud fix starts it now. It looks up the code for each finding on its own, by that finding's words and page, so every finding's files are in front of the agent. It reads up to 4 more files for each extra finding, 16 at most.
 3. Press **Start the fix**.
 
 On **Is it safe to ship?**, **Fix N together** and **Fix all** start at once and use your worker when one can take it, else Mushi cloud.
@@ -34,7 +34,7 @@ When Mushi cloud fixes this app with a Cursor agent, each finding gets an agent 
 - A run gets up to 60 minutes. Several findings take longer than before, because the runs wait for each other.
 - If the Cursor account runs out in the middle, the fixes that are done still ship.
 
-A worker lane, Mushi's own fixer and GitHub's agent fix all the findings in one run. So does Cursor when the app's setting asks for a branch without a pull request, or when the first finding already has an open pull request to continue.
+A worker lane, Mushi Mushi's own fixer and GitHub's agent fix all the findings in one run. So does Cursor when the app's setting asks for a branch without a pull request, or when the first finding already has an open pull request to continue.
 
 ## The result
 
@@ -53,13 +53,13 @@ The same dialog turns into the result:
   | No GitHub repository | Link one in Settings first. |
   | Its code is in another repository | Its earlier fix went to another of the app's repositories. Fix it on its own. |
 
-- **Not started**: a fix Mushi could not queue or start, with the reason. Try again.
+- **Not started**: a fix Mushi Mushi could not queue or start, with the reason. Try again.
 
 **Open Fixes** shows the run. Each finding's page shows the pull request too.
 
 ## How many go in one pull request
 
-At most 6 findings go in one pull request, so the agent gives each its full attention and the review stays readable. Pick more, and Mushi makes the fewest pull requests of about equal size, and says so. One request takes up to 20 findings.
+At most 6 findings go in one pull request, so the agent gives each its full attention and the review stays readable. Pick more, and Mushi Mushi makes the fewest pull requests of about equal size, and says so. One request takes up to 20 findings.
 
 ## What happens to each finding
 

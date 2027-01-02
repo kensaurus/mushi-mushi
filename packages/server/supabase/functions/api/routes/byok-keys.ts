@@ -18,6 +18,7 @@ import { requireFeature } from '../../_shared/entitlements.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { invalidateSetupGapsForKey, type KeyOwner as SetupGapKeyOwner } from '../../_shared/setup-gap-invalidate.ts';
 import { dbError, isOneAppKey, resolveOwnedProject } from '../shared.ts';
+import { readAllPages } from '../../_shared/paged-read.ts';
 import { prepareByokSecret } from '../../_shared/byok-key-rules.ts';
 import { parseByokExpiry } from '../../_shared/byok-expiry.ts';
 import { loadCursorReach, reachSummary, refreshCursorReach } from '../../_shared/cursor-repo-reach.ts';
@@ -94,6 +95,15 @@ function openAiCompatibleHostAllowlist(): string[] {
     .split(',')
     .map((host) => host.trim())
     .filter(Boolean);
+}
+
+/** One AI call, as the 30-day spend by provider adds it up. */
+interface SpendRow {
+  used_model: string | null;
+  cost_usd: number | string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  key_source: string | null;
 }
 
 export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -1168,15 +1178,20 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
         .select(withOwnerUserColumn('id, provider_slug, key_hint, label, base_url, vault_secret_id, status, project_id', await ownerUserColumnReady(db)))
         .or(keyOwnerFilter(await appKeyOwner(db, project)))
         .in('status', ['active', 'quota_exhausted']),
-      db
-        .from('llm_invocations')
-        .select('used_model, cost_usd, input_tokens, output_tokens, key_source')
-        .eq('project_id', project.id)
-        .gte('created_at', since)
-        .limit(20000),
+      // Page by page: one read stops at 1,000 rows, and its sum stood here as the month's spend.
+      readAllPages<SpendRow>(
+        (from, to, count) => db
+          .from('llm_invocations')
+          .select('used_model, cost_usd, input_tokens, output_tokens, key_source', { count })
+          .eq('project_id', project.id)
+          .gte('created_at', since)
+          .order('id')
+          .range(from, to),
+        { what: 'AI calls', maxRows: 20_000 },
+      ).catch((err: unknown) => ({ error: { message: (err as Error).message } })),
     ]);
     if (keysRes.error) return dbError(c, keysRes.error);
-    if (spendRes.error) return dbError(c, spendRes.error);
+    if ('error' in spendRes) return dbError(c, spendRes.error);
 
     const creditsViewer = c.get('authMethod') === 'jwt' ? (c.get('userId') as string | undefined) : undefined;
     const keys = await Promise.all(
@@ -1208,7 +1223,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     );
 
     const byProvider = new Map<string, { provider: string; calls: number; costUsd: number; unpricedCalls: number; inputTokens: number; outputTokens: number; byokCalls: number }>();
-    for (const row of spendRes.data ?? []) {
+    for (const row of spendRes.rows) {
       // A vendor-prefixed id (`openai/gpt-5.4`) is what Mushi sends to OpenRouter.
       const usedModel = (row.used_model as string | null) ?? '';
       const provider = usedModel.includes('/') ? 'openrouter' : providerFromModel(usedModel);

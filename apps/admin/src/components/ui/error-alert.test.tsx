@@ -29,4 +29,12 @@ describe('ErrorAlert', () => {
     expect(texts({ message: 'Pick a date (UTC).' })).toEqual(['Pick a date (UTC).'])
     expect(texts({ message: 'Not saved (try again)' })).toEqual(['Not saved (try again)'])
   })
+
+  it('says a lost connection in our words, never the browser\'s with the name of a server', () => {
+    const plain = 'Check your network connection. If you are online, the API may be briefly down — retry in a moment.'
+    expect(texts({ title: 'Mail', message: 'Failed to fetch (shop.test → API proxy) (NETWORK_ERROR)' })).toEqual([plain, 'code: NETWORK_ERROR'])
+    expect(texts({ message: 'Load failed' })[0]).toBe(`Could not reach the Mushi Mushi API. ${plain}`)
+    expect(texts({ message: 'Upload failed: too large' })).toEqual(['Upload failed: too large'])
+    expect(texts({ message: 'Failed to fetch upgrade status' })).toEqual(['Failed to fetch upgrade status'])
+  })
 })

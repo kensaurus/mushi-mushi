@@ -1,13 +1,14 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/ci-failing-now.ts
  * PURPOSE: Which code checks fail on an app's default branch now: THE number of "3 code checks fail" on Home and in
- *          the menu (project-home.ts), and the jobs the CI page lists behind it (ci-overview.ts). One function, so
- *          the number and the list cannot disagree (ADR 0176).
+ *          the menu (project-home.ts), the jobs the CI page lists behind it (ci-overview.ts), and the CI card of
+ *          "What it is built from" (recipe-compose.ts). One function, so they cannot disagree (ADR 0176).
  *
  *          The newest run counts, and so does each other workflow's newest run of the last 7 days: a nightly scan
  *          that failed is not healed by the next push of another workflow.
  */
 
+import type { getServiceClient } from './db.ts'
 import { testsLiveCode } from './ci-live-code.ts'
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
@@ -23,6 +24,18 @@ export interface CiRunJob {
   /** The machine stopped (ADR 0033): not a failure of the code. */
   infra: boolean
   gh_created_at: string
+}
+
+/** The newest jobs of one repo's default branch, as `ciFailingNow` reads them. `repo` is "owner/name". */
+export function branchJobsQuery(db: ReturnType<typeof getServiceClient>, projectId: string, repo: string, branch: string) {
+  return db
+    .from('ci_jobs')
+    .select('run_id, run_attempt, workflow_name, event, job_name, status, conclusion, infra, gh_created_at, completed_at')
+    .eq('project_id', projectId)
+    .eq('repo', repo)
+    .eq('head_branch', branch)
+    .order('gh_created_at', { ascending: false })
+    .limit(500)
 }
 
 /** The latest attempt of each job in the newest run (a re-run replaces it). */

@@ -75,7 +75,7 @@ afterEach(async () => {
 it('opens the first device beside the list, and moves with a click and with j and k', async () => {
   await open()
   expect(pane()?.getAttribute('data-device')).toBe('a')
-  expect(pane()?.textContent).toContain('Cross-account')
+  expect(pane()?.textContent).toContain('5 or more accounts')
   await press(host.querySelector('[data-pane-row="c"] a'))
   expect(pane()?.getAttribute('data-device')).toBe('c')
   await key('k')

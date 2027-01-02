@@ -18,6 +18,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { BuiltNavItem } from '../../lib/buildNav'
 import type { BugCounts } from '../../lib/bugCounts'
+import { pluralizeWithCount } from '../../lib/format'
 import { DAY_PAGES, JOURNEY_STEPS, NAV_PARENTS, type JourneyStepId, type NavParentId } from '../../lib/navRegistry'
 import { useStepWalk } from '../../lib/stepWalk'
 import { IconChevronRight } from '../icons'
@@ -77,14 +78,18 @@ function More({ groups, ...rows }: RowProps & { groups: PlaceGroup[] }) {
   const pages = groups.flatMap((g) => g.items)
   const [open, setOpen] = useState(false)
   const here = open ? [] : pages.filter((p) => rows.isCurrent(p.path))
+  // The page you are on stands above the button, so the button does not count it.
+  const folded = pages.length - here.length
   const listId = `nav-more-${groups[0]!.id}`
   return (
     <>
       {here.length > 0 ? <Rows groups={[{ id: `${groups[0]!.id}-here`, title: null, items: here }]} inStep {...rows} /> : null}
-      <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)} className="nav-more tap" data-testid="nav-more">
-        <span className="min-w-0 flex-1">More: {pages.length} pages you open now and then</span>
-        <IconChevronRight className={`mt-1 size-3 shrink-0 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
-      </button>
+      {folded > 0 ? (
+        <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)} className="nav-more tap" data-testid="nav-more">
+          <span className="min-w-0 flex-1">More: {pluralizeWithCount(folded, 'page')} you open now and then</span>
+          <IconChevronRight className={`mt-1 size-3 shrink-0 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
+        </button>
+      ) : null}
       <div id={listId} hidden={!open}>{open ? <Rows groups={groups} inStep {...rows} /> : null}</div>
     </>
   )

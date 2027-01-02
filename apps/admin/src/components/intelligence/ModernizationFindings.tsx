@@ -63,10 +63,10 @@ export function ModernizationFindings({
     <Card className="overflow-hidden p-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-edge-subtle px-3 py-2">
         <h3 className="text-xs font-semibold text-fg-secondary">
-          Library modernization
+          Library updates
           <Badge tone="warn" className="ml-2">{findings.length}</Badge>
         </h3>
-        <span className="text-2xs text-fg-faint">Weekly cron · Firecrawl-augmented</span>
+        <span className="text-2xs text-fg-faint">Checked once a week</span>
       </div>
       {/* text walls round 3 (owner, 2026-12-15): findings for the same library are one row with a
           count; each finding is one line of marks, and the AI's rationale opens per finding ("Why"). */}

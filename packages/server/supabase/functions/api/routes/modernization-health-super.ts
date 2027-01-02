@@ -35,6 +35,7 @@ import {
   classifyBump,
   FIXED_REPORT_STATUSES,
   isGroupableBump,
+  openUpgrades,
   repoLabel,
   selectMinorGroup,
   shadowedByGroup,
@@ -105,12 +106,14 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
       .select(FINDING_COLUMNS)
       .in('project_id', projectIds)
       .order('detected_at', { ascending: false })
-      .limit(100);
-    if (status !== 'all') q = q.eq('status', status);
+      .limit(1000);
+    // Waiting upgrades are judged against the ones already started or dismissed, so those are read too.
+    if (status !== 'all' && status !== 'pending') q = q.eq('status', status);
 
     const { data, error } = await q;
     if (error) return dbError(c, error);
-    return c.json({ ok: true, data: { findings: data ?? [] } });
+    const rows = (data ?? []) as unknown as ModernizationFindingRow[];
+    return c.json({ ok: true, data: { findings: (status === 'pending' ? openUpgrades(rows) : rows).slice(0, 100) } });
   });
 
   /**

@@ -1,8 +1,8 @@
 /**
  * FILE: apps/admin/src/components/cost/aiStagesView.ts
- * PURPOSE: Pure rules behind the Costs page's AI stages tab: plain names for
- *          each AI task and one row per task, costliest first. Facts only: no
- *          model writes these words. Tests: aiStagesView.test.ts.
+ * PURPOSE: Pure rules behind the Costs page's AI stages tab: one row per
+ *          task, costliest first. Facts only: no model writes these words. The
+ *          names are in lib/llmOperations.ts. Tests: aiStagesView.test.ts.
  */
 
 /** @internal Exported for tests. */
@@ -23,31 +23,9 @@ export interface AiStagesData {
   stages: StageRow[]
 }
 
-const TASK_NAMES: Record<string, string> = {
-  'fast-filter:stage1': 'Quick check',
-  'classify-report:stage2': 'Classify',
-  'classify-report:vision': 'Screenshot read',
-  'judge-batch:judge': 'Judge',
-  'agent-pr-review:pr_review': 'PR review',
-  'fix-worker:fix': 'Fix',
-  'mistake-clusterer:cluster-coherence': 'Cluster check',
-  'intelligence-report:digest': 'Weekly digest',
-  'api:ux-scorecard': 'Screen scores',
-  'api:ux-scorecard-group': 'Screen scores (groups)',
-}
-
 /** The task key the server uses: `function:stage`. */
 function taskKey(row: Pick<StageRow, 'function_name' | 'stage'>): string {
   return `${row.function_name}:${row.stage}`
-}
-
-/** A person's name for a task; embeddings say whose they are. */
-export function taskLabel(key: string): string {
-  const named = TASK_NAMES[key]
-  if (named) return named
-  const [fn, stage] = key.split(':')
-  if (stage === 'embedding') return `Embeddings (${fn})`
-  return key
 }
 
 /** Milliseconds as a short duration: 840 ms, 4.1 s, 2 min. */

@@ -493,8 +493,8 @@ function TokenUse({ projectId }: { projectId: string }) {
   return (
     <div className="mt-2 text-sm" data-testid="ai-scan-tokens">
       <HelpNote>
-        The model calls Mushi made for this app (diagnosis, fixes, reviews) in the last {data.days} days: {data.calls} calls, ${data.costUsd.toFixed(2)}
-        {data.sampled ? ' (the newest 10,000 calls)' : ''}. From Mushi's own record of each call; no model reads it.
+        The model calls Mushi Mushi made for this app (diagnosis, fixes, reviews) in the last {data.days} days: {data.calls} calls, ${data.costUsd.toFixed(2)}
+        {data.sampled ? ' (the newest 10,000 calls)' : ''}. From Mushi Mushi's own record of each call; no model reads it.
       </HelpNote>
       <HelpNote className="mt-1">These are Mushi Mushi's stages, paid by your AI key. Mushi Mushi tunes them from these numbers; a smaller model replaces one only after it passes that stage's golden set.</HelpNote>
       {data.suggestions.length > 0 ? (

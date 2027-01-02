@@ -77,6 +77,8 @@ export type ElementInput =
       tokenAvailable: boolean
       fetchError: string | null
       run: { status: string | null; conclusion: string | null; updatedAt: string | null; name: string | null } | null
+      /** Names of the checks that fail on the default branch now (ci-failing-now.ts), when `run` passed but another workflow did not. */
+      failing?: string[]
       /** Open ci_drift findings from the connector collector (Phase 2); undefined = not collected. */
       driftFindings?: number
     }
@@ -226,6 +228,11 @@ export function deriveElementState(input: ElementInput, now: Date = new Date()):
       if (!input.run) return { state: 'unknown', reason: 'No CI build ran for your latest commit on the main branch.' }
       if (input.run.status !== 'completed') return { state: 'unknown', reason: `CI is ${input.run.status ?? 'in an unknown state'} on the latest commit.` }
       if (input.run.conclusion === 'success') {
+        if (input.failing && input.failing.length > 0) {
+          const n = input.failing.length
+          const named = [...new Set(input.failing)].slice(0, 3)
+          return { state: 'drift', reason: `${plural(n, 'code check')} ${n === 1 ? 'fails' : 'fail'} on your main branch: ${named.join(', ')}${n > named.length ? ' and more' : ''}.` }
+        }
         if (input.driftFindings && input.driftFindings > 0) return { state: 'drift', reason: `CI passed, but ${plural(input.driftFindings, 'workflow setting')} to fix (timeouts, concurrency, cost). Open each one for its fix.` }
         return { state: 'ok', reason: 'CI passed on your latest commit.' }
       }

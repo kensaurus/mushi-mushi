@@ -100,6 +100,11 @@ describe('auditSentence', () => {
     expect(auditSentence({ ...STATS, errorCount: 0, warnCount: 0, topPriority: 'healthy' }, [], false)).toBe('No check has run for this app yet. That is not a pass.')
   })
 
+  it('never says nothing is open while the list marks a check "Needs you"', () => {
+    expect(auditSentence({ ...STATS, errorCount: 0, warnCount: 0 }, [], true, ['Known holes in your dependencies'])).toBe('1 check needs you: Known holes in your dependencies.')
+    expect(auditSentence({ ...STATS, errorCount: 0, warnCount: 0 })).toBe('Nothing is open in the newest run of each check.')
+  })
+
   it('names each check that could not finish, and never calls a failing check unfinished', () => {
     expect(auditSentence({ ...STATS, errorCount: 0, warnCount: 0 }, ['API contract'])).toContain('1 check could not finish: API contract.')
     // failedGateCount counts `fail` runs: failing checks, not unfinished ones (2026-11-18).

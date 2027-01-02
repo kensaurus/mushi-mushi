@@ -5,11 +5,12 @@
 /**
  * FILE: apps/admin/src/components/Layout.appNotOpen.test.tsx
  * PURPOSE: An app this person can't open: the frame says so in place of the page, and asks nothing about it.
+ *          And the frame opens every page at its top (lib/useKeptScroll.ts).
  */
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({ isOperator: true, needs: null, needsAsked: [] as Array<string | null> }))
@@ -93,4 +94,17 @@ describe('Layout with an app that can\'t be opened', () => {
     act(() => markOpenable(id))
     expect(container!.querySelector('[data-testid="menu-ask-mushi"]')).not.toBeNull()
   })
+})
+
+it('opens a page at its top, and Back returns to where the last one was read', () => {
+  let go!: ReturnType<typeof useNavigate>
+  const Page = () => { go = useNavigate(); return null }
+  act(() => root!.render(createElement(MemoryRouter, { initialEntries: ['/releases'] }, createElement(Layout, null, createElement(Page)))))
+  const main = container!.querySelector('main')!
+  main.scrollTop = 900
+  act(() => { main.dispatchEvent(new Event('scroll')) })
+  act(() => go('/portfolio'))
+  expect(main.scrollTop).toBe(0)
+  act(() => go(-1))
+  expect(main.scrollTop).toBe(900)
 })

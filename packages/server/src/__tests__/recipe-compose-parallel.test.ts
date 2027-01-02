@@ -97,6 +97,20 @@ describe('composeRecipe: the GitHub reads run side by side', () => {
     }
   })
 
+  it('the CI card names a check of another workflow that fails now, though the run GitHub answers with passed', async () => {
+    const pid = '30000001-0000-4000-8000-0000000000c1'
+    const { deps } = setup(pid)
+    const job = (run_id: number, workflow_name: string, job_name: string, conclusion: string) => ({ project_id: pid, repo: 'acme/app', head_branch: 'main', run_id, run_attempt: 1, workflow_name, event: 'push', job_name, status: 'completed', conclusion, infra: false, gh_created_at: '2026-12-03T02:00:00Z', completed_at: '2026-12-03T02:10:00Z' })
+    const db = makeFakeDb({
+      projects: [{ id: pid, slug: 'app', organization_id: null }],
+      project_settings: [{ project_id: pid }],
+      ci_jobs: [job(2, 'ci', 'build', 'success'), job(1, 'nightly', 'scan', 'failure')],
+    })
+    const { ci } = (await compose.composeRecipe(db as never, deps as never, pid)).response.elements
+    expect(ci.reason).toBe('1 code check fails on your main branch: scan.')
+    expect(ci.links).toEqual([{ label: 'See what failed', to: '/ci' }])
+  })
+
   it('reads the deploy checks while GitHub has not answered', async () => {
     const pid = '30000001-0000-4000-8000-000000000005'
     let answerHead!: (h: { branch: string; sha: string }) => void
