@@ -34,4 +34,5 @@ jobs:
       - uses: EndBug/label-sync@52074158190acb45f3077f9099fea818aa43f97a  # v2.3.3
         with:
           config-file: .github/labels.yml
-          delete-other-labels: true
+          # Our own tools and Dependabot add labels that are not in the file (needs-review, mushi-autofix).
+          delete-other-labels: false
