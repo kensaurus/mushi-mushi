@@ -8,11 +8,13 @@
  *
  * BEFORE = capture-time evidence (screenshot, severity/category, error count,
  * reported time). AFTER = the fix outcome (PR state + link, files/lines
- * changed, CI conclusion, judge verdict, close time). No new data — this
+ * changed, CI conclusion, judge verdict, close time) and, when it was merged over a hold, why and what the
+ * AI review still asked for. No new data — this
  * composes fields already on `ReportDetail`.
  */
 
 import { RelativeTime, Badge } from '../ui'
+import { Details } from '../ui/Details'
 import { ActionPill, InlineProof } from './ReportSurface'
 import type { ReportDetail, ReportFixAttempt } from './types'
 import { prStateTone } from '../../lib/chipTone'
@@ -20,6 +22,24 @@ import { shippedInPr } from '../../lib/shippedIn'
 import { foldForAttempt, foldTrailText } from '../../lib/foldView'
 import { useFreshScreenshot } from '../../lib/useFreshScreenshot'
 import { fixAgentInSentence } from '../../lib/fixAgentName'
+
+type OpenPoint = NonNullable<NonNullable<ReportFixAttempt['merge_override']>['points']>[number]
+
+const POINT_WORD: Record<OpenPoint['kind'], string> = { decision: 'Needed a decision', blocker: 'Blocker', major: 'Major', minor: 'Minor', removes: 'Takes away' }
+
+/** What the AI review still asked for when somebody merged over it: one or two in the open, more behind one press. */
+function OpenPoints({ points }: { points: readonly OpenPoint[] }) {
+  const title = points.length === 1 ? '1 point of the AI review was still open' : `${points.length} points of the AI review were still open`
+  const list = (
+    <ul className="space-y-1 text-xs text-fg-secondary" aria-label={title}>
+      {points.map((p, i) => (
+        <li key={i} className="wrap-break-word"><span className="font-medium text-fg">{POINT_WORD[p.kind]}:</span> {p.text}</li>
+      ))}
+    </ul>
+  )
+  if (points.length > 2) return <Details summary={title} className="mt-1 text-xs" testId="merge-override-points">{list}</Details>
+  return <div className="mt-1 text-xs" data-testid="merge-override-points"><p className="mb-1 text-fg-secondary">{title}</p>{list}</div>
+}
 
 interface Props {
   report: ReportDetail
@@ -143,6 +163,7 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
               {`: ${fix.merge_override.reason ?? 'no reason was stored.'}`}
             </p>
           ) : null}
+          {fix.merge_override?.points?.length ? <OpenPoints points={fix.merge_override.points} /> : null}
           <div className="mt-1.5">
             <InlineProof>
               {fix.files_changed?.length
