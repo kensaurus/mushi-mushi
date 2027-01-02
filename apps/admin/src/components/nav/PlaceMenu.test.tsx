@@ -76,7 +76,10 @@ describe('the pages of a step', () => {
     expect(pages()).toEqual(['/reports', '/signals'])
     expect(box.querySelector('a[href="/signals"]')!.getAttribute('aria-current')).toBe('page')
     expect(more()!.getAttribute('aria-expanded')).toBe('false')
+    // "More: 6 pages" over five, with the sixth above it (2027-01-02).
+    const said = Number(/\d+/.exec(more()!.textContent!)![0])
     act(() => more()!.click())
+    expect(pages()).toHaveLength(said + 2)
     expect(pages().filter((p) => p === '/signals')).toHaveLength(1)
     // Opened by hand, it stays open while you go from page to page of the step.
     draw('catch', { at: '/notifications' })
