@@ -406,7 +406,7 @@ export const REVIEW_EVIDENCE_RULES = `- Follow the reported case through the cod
 - fixes_report is true only when you can point to where the change stops the reported problem. A change that is sensible by itself, but that nothing ties to the reported error, does not fix the report.
 - If the code on base already does everything the report asks, set possibly_already_fixed to true, name the file and the line in already_fixed_evidence, and leave undone_part null: nothing the reporter needs is left. When base does only a part of it, possibly_already_fixed is false.
 - When the change acts on another control, screen, error or code path than the one the report points to, say so in undone_part ("The report is about the pager's Prev button; this changes the audio bar's"). That is a no, not an open question about the cause.
-- Do not raise as a finding, ask the developer to check, or put in cause_proof_step anything a file you can read answers: look it up and state the answer.
+- Do not raise as a finding, ask the developer to check, or put in cause_proof_step anything a file you can read answers: look it up and state the answer with the file and the line that show it. "I checked" without them counts as not looked up.
 - cause_shown is unknown only when the answer lies outside the repository: a log, a device, a dashboard, or what a person meant. Name that in cause_proof_step. With the verdict merge, cause_shown is yes.`
 
 /** Added to the API review's system prompt only when the block is there. */

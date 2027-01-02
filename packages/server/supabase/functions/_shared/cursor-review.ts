@@ -59,7 +59,7 @@ export const CURSOR_REVIEW_FIELDS = `{
   "removes_behavior": ["each behaviour users have today that the diff deletes, disables or bypasses"],
   "scope_creep": true | false,
   "scope_files": ["each file with a change the report did not ask for"] | null,
-  "needs_human_decision": "a product or design decision the agent took on its own" | null,
+  "needs_human_decision": "a product or design decision the agent took on its own, then the answer you suggest and why, so the owner can agree in one line" | null,
   "fixes_report": true | false,
   "possibly_already_fixed": true | false,
   "already_fixed_evidence": "what shows the change may already be in place" | null,
@@ -73,7 +73,7 @@ export const CURSOR_REVIEW_FIELDS = `{
   "hypothesis_tested": "yes" | "no" | "unknown",
   "hides_useful_seam": true | false,
   "cause_shown": "yes" | "no" | "unknown",
-  "cause_proof_step": "the one check that would prove or disprove the cause" | null,
+  "cause_proof_step": "the one check that would prove or disprove the cause: the exact step, and the result that closes it" | null,
   "undone_part": "what the report asks for that the diff leaves out" | null,
   "removals_asked": ["yes" | "no" | "unknown", one per removes_behavior entry, same order]
 }`
