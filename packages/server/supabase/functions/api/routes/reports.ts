@@ -95,6 +95,8 @@ import { loadSecurityFindings, parseAuditFiledFilter, parseFixStateFilter, UNSOR
 import { withSentryQuiet, type SentryLinkState } from '../../_shared/fix-queue.ts';
 import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readFirstVisit, readSentryLinks, SENTRY_LINKS_MAX } from '../../_shared/live-proof.ts';
 import { readRows } from '../../_shared/paged-read.ts';
+import { loadMergeOverride } from '../../_shared/merge-override.ts';
+import { auditReaderOf } from './audit-trail.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
@@ -1429,6 +1431,13 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       // Silence proves the fix only if somebody used the app since (ADR 0139, amendment 2027-01-02).
       firstVisitAt: liveAt && (sentryLinksRes.data ?? []).length > 0 ? await readFirstVisit(db as never, data.project_id as string, liveAt) : null,
     }));
+    // The newest fix merged past a gate: who and why, for who may read the app's audit log.
+    const mergedFix = fixRows[0]?.merged_at ? fixRows[0] : null;
+    if (mergedFix) {
+      mergedFix.merge_override = await auditReaderOf(c, db, userId, data.project_id as string)
+        .then((reader) => loadMergeOverride(db, { projectId: data.project_id as string, attemptIds: [mergedFix.id as string], mergedAt: mergedFix.merged_at as string }, reader))
+        .catch(() => null);
+    }
     // One status for the bug page header (ADR 0075 §4); the Fix offer reads the kinds (ADR 0134).
     const strata = await loadFixOutcomeStrata(db as never);
     const bug_state = deriveBugState({
