@@ -157,9 +157,10 @@ describe('Bugs counts leave the sample out; the Bugs list keeps it', () => {
     expect(filterCalls(body)).toBe(2)
   })
 
-  it('/reports/severity-stats: the row scan and the exact all-apps counts', () => {
+  it('/reports/severity-stats: the one read that every number comes from', () => {
     const body = between(reportsSrc, "app.get('/v1/admin/reports/severity-stats'", "app.get('/v1/admin/reports'")
-    expect(filterCalls(body)).toBe(2)
+    expect(body.split(".from('reports')").length - 1).toBe(1)
+    expect(filterCalls(body)).toBe(1)
   })
 
   it('the Bugs list itself does not filter the sample', () => {

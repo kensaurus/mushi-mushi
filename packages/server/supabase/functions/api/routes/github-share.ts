@@ -50,7 +50,7 @@ const MAX_PROBES = 6
 const SHARES_PER_HOUR = 10
 /** A refused read is not "no repo" and not "no access": it is said as what it is. */
 const UNREAD = 'unread' as const
-const UNREAD_TEXT = "Mushi Mushi could not read the apps' GitHub settings. Try again."
+const SAFE_UNREAD_TEXT = "Mushi Mushi could not read the apps' GitHub settings. Try again."
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -151,12 +151,12 @@ export function registerGithubShareRoutes(app: Hono<{ Variables: Variables }>): 
     const access = await callerCanAccessProject(c, db, userId, projectId)
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
     const target = await targetRepo(db, projectId)
-    if (target === UNREAD) return jsonError(c, 'DB_ERROR', UNREAD_TEXT, 500)
+    if (target === UNREAD) return jsonError(c, 'DB_ERROR', SAFE_UNREAD_TEXT, 500)
     const repo = target ? `${target.ref.owner}/${target.ref.repo}` : null
     // Only someone who may change this app's access is offered the button.
     if (!target || (access.role !== 'owner' && access.role !== 'admin')) return c.json({ ok: true, data: { repo, candidate: null } })
     const sources = await managedSources(c, db, userId, projectId)
-    if (sources === UNREAD) return jsonError(c, 'DB_ERROR', UNREAD_TEXT, 500)
+    if (sources === UNREAD) return jsonError(c, 'DB_ERROR', SAFE_UNREAD_TEXT, 500)
     const found = await firstWorking(db, usableFor(sources, target), target.ref)
     return c.json({
       ok: true,
@@ -182,11 +182,11 @@ export function registerGithubShareRoutes(app: Hono<{ Variables: Variables }>): 
     const rate = await claimTenantRateLimit(db, `project:${projectId}:github_share`, SHARES_PER_HOUR, 3600)
     if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, jsonError(c, 'RATE_LIMITED', `At most ${SHARES_PER_HOUR} tries an hour.`, 429))
     const target = await targetRepo(db, projectId)
-    if (target === UNREAD) return jsonError(c, 'DB_ERROR', UNREAD_TEXT, 500)
+    if (target === UNREAD) return jsonError(c, 'DB_ERROR', SAFE_UNREAD_TEXT, 500)
     if (!target) return jsonError(c, 'NO_REPO', "Link this app's GitHub repo first (Integrations, GitHub).", 409)
 
     const sources = await managedSources(c, db, userId, projectId)
-    if (sources === UNREAD) return jsonError(c, 'DB_ERROR', UNREAD_TEXT, 500)
+    if (sources === UNREAD) return jsonError(c, 'DB_ERROR', SAFE_UNREAD_TEXT, 500)
     // The App first (short-lived tokens, nothing copied), then a stored token; only one that reaches this repo.
     const usable = usableFor(sources.filter((s) => s.projectId === sourceId), target)
     const found = await firstWorking(db, usable, target.ref)
