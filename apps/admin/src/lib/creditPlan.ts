@@ -30,6 +30,24 @@ function hoursLeft(until: string | null | undefined, now: Date): number | null {
 }
 
 /**
+ * How long a person really has: whole hours under two days, else the whole days that are left. Rounding up
+ * said "3 days" for two days and a few hours (2027-01-02). Null when unknown; 0 h once past.
+ */
+export function timeLeft(until: string | null | undefined, now: Date): TimeLeft | null {
+  const hours = hoursLeft(until, now)
+  if (hours == null) return null
+  return hours < 48 ? { n: hours, unit: 'h' } : { n: Math.floor(hours / 24), unit: 'days' }
+}
+
+export interface TimeLeft {
+  n: number
+  unit: 'h' | 'days'
+}
+
+/** "47 h", "5 days", "under 1 h". */
+export const timeLeftWords = (t: TimeLeft): string => (t.n === 0 ? 'under 1 h' : `${t.n} ${t.unit}`)
+
+/**
  * "crsr_7cb4a9e...e96d" → "crsr_…e96d": the long hint wrapped mid-key in the card title
  * (2026-11-19). Hints in another shape are kept.
  */
@@ -117,6 +135,11 @@ function shortDate(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : consoleDate(d, { timeZone: 'UTC' })
 }
 
+/** "4 Jan 16:38" in the reader's own time, or "the end of 4 Jan" when only a day was typed (kept as its last second, UTC). */
+function endWords(iso: string): string {
+  return iso.slice(11, 16) === '23:59' ? `the end of ${shortDate(iso)}` : consoleDate(iso, { time: true })
+}
+
 /**
  * When a Cursor key's credit ends: the server's date, which rolls one typed for a past month to
  * Cursor's own reset, else the typed one. On 2026-12-20 a key being spent read "until 21 Nov" here
@@ -174,10 +197,11 @@ export interface CreditCountdown {
   id: string
   provider: 'cursor' | 'firecrawl'
   name: string
+  /** Calendar days it still touches, rounded up: 0 once past. For the sums; a person reads `left`. */
   daysLeft: number
-  /** Whole hours left, for a card under two days: it then says "32 h", like the worker flag. */
-  hoursLeft?: number | null
-  /** "Oct 31" */
+  /** "32 h" under two days, like the worker flag; then whole days. */
+  left: TimeLeft
+  /** "4 Jan 16:38", "the end of 4 Jan", or for Firecrawl "31 Oct" */
   date: string
   verb: 'expires' | 'resets'
   /** The bar: how much of `of` is used. Cursor counts today's fixes against the daily limit. */
@@ -234,13 +258,13 @@ export function creditCountdowns(input: {
         provider: 'cursor',
         name: `Cursor${k.label ? ` · ${k.label}` : ''}${k.keyHint ? ` (${shortKeyHint(k.keyHint)})` : ''}`,
         daysLeft: days,
-        hoursLeft: hoursLeft(end, input.now),
+        left: timeLeft(end, input.now)!,
         date: shortDate(end),
         verb: 'resets',
         used: 0,
         of: null,
         usedLine: 'Out of credits: Cursor refused the last fix runs.',
-        leftLine: `No fix can start on this key until ${shortDate(end)}.`,
+        leftLine: `No fix can start on this key until ${endWords(end)}.`,
         idle: false,
         tone: 'danger',
       })
@@ -254,8 +278,8 @@ export function creditCountdowns(input: {
       provider: 'cursor',
       name: `Cursor${k.label ? ` · ${k.label}` : ''}${k.keyHint ? ` (${shortKeyHint(k.keyHint)})` : ''}`,
       daysLeft: days,
-      hoursLeft: hoursLeft(end, input.now),
-      date: shortDate(end),
+      left: timeLeft(end, input.now)!,
+      date: endWords(end),
       verb: 'expires',
       used: k.dispatchedToday,
       of: k.dailyLimit,
@@ -283,7 +307,7 @@ export function creditCountdowns(input: {
       provider: 'firecrawl',
       name: 'Firecrawl',
       daysLeft: fcDays,
-      hoursLeft: hoursLeft(fc.periodEnd, input.now),
+      left: timeLeft(fc.periodEnd, input.now)!,
       date: shortDate(fc.periodEnd),
       verb: 'resets',
       used,
@@ -301,10 +325,10 @@ export function creditCountdowns(input: {
   return out.sort((a, b) => a.daysLeft - b.daysLeft)
 }
 
-/** "expires Oct 28 (5 days)", "expired", or null without a date. */
+/** "expires 28 Oct (5 days)", "expires 4 Jan (47 h)", "expired", or null without a date. */
 export function expiryLabel(until: string | null | undefined, now: Date, verb = 'expires'): string | null {
   const days = daysLeft(until, now)
   if (days == null || !until) return null
   if (days === 0) return verb === 'expires' ? 'expired' : `${verb} today`
-  return `${verb} ${shortDate(until)} (${days} day${days === 1 ? '' : 's'})`
+  return `${verb} ${shortDate(until)} (${timeLeftWords(timeLeft(until, now)!)})`
 }

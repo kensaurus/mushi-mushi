@@ -226,6 +226,19 @@ export function creditsEndFor(creditsExpireAt: string | null | undefined, u: Cur
   return creditsExpireAt
 }
 
+/**
+ * The same end, as a person reads it. A typed date is kept as the last second of that day (UTC), and the
+ * meter knows the time: when both name one day, the meter's reset is the end. A key that ended within two days
+ * read "3 days" (2027-01-02). For words only: spend-down keeps creditsEndFor, so an old reading never stops it.
+ */
+export function creditsEndShown(creditsExpireAt: string | null | undefined, u: CursorUsage | null, now: Date = new Date()): string | null {
+  const end = creditsEndFor(creditsExpireAt, u, now)
+  const reset = Date.parse(u?.resetAt ?? '')
+  const at = Date.parse(end ?? '')
+  const sameDay = reset > now.getTime() && reset < at && new Date(reset).toISOString().slice(0, 10) === new Date(at).toISOString().slice(0, 10)
+  return sameDay ? u!.resetAt : end
+}
+
 /** What a key's usage settings may change to; a message says what is wrong. */
 export interface UsageSettings {
   on?: boolean

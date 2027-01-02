@@ -100,6 +100,7 @@ describe('expiring credits status line', () => {
     provider,
     name: id,
     daysLeft,
+    left: { n: daysLeft, unit: 'days' as const },
     verb: (provider === 'firecrawl' ? 'resets' : 'expires') as 'expires' | 'resets',
   })
   const key = (id: string, state: 'off' | 'active' | 'expired' | 'not_started' | 'key_unusable', projects: unknown[] = []) => ({

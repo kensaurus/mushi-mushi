@@ -9,6 +9,7 @@ import { createFakeDb } from './__stubs__/fake-query-recorder.ts'
 import {
   capsOf,
   creditsEndFor,
+  creditsEndShown,
   keyRoom,
   orderCursorKeys,
   parseUsageSettings,
@@ -168,6 +169,20 @@ describe('spend-down per account (ADR 0109)', () => {
     expect(creditsEndFor(past, null, NOW)).toBe(past)
     expect(spendDownWindow(key({ credits_expire_at: past, usage_reading: usage({ resetAt: at(6 * DAY) }) }), NOW)).toMatchObject({ state: 'active', expiresAt: at(6 * DAY) })
     expect(spendDownWindow(key({ credits_expire_at: past }), NOW).state).toBe('expired')
+  })
+
+  // 2027-01-02: "3 days" for a key that ended in 47 hours. The typed day is kept as its last second; the meter knew the time.
+  it('a person sees the meter\'s time when it resets on the typed day; spend-down keeps the typed end', () => {
+    const now = new Date('2027-01-02T07:55:00Z')
+    const typed = '2027-01-04T23:59:59+00:00'
+    const reset = (resetAt: string) => usage({ resetAt })
+    expect(creditsEndShown(typed, reset('2027-01-04T07:38:22.000Z'), now)).toBe('2027-01-04T07:38:22.000Z')
+    expect(creditsEndFor(typed, reset('2027-01-04T07:38:22.000Z'), now)).toBe(typed)
+    // Another day, a reset that has passed, no meter, no date: as creditsEndFor says it.
+    expect(creditsEndShown(typed, reset('2027-01-03T07:38:22.000Z'), now)).toBe(typed)
+    expect(creditsEndShown(typed, reset('2027-01-04T07:38:22.000Z'), new Date('2027-01-04T08:00:00Z'))).toBe(typed)
+    expect(creditsEndShown(typed, null, now)).toBe(typed)
+    expect(creditsEndShown(null, null, now)).toBeNull()
   })
 
   // 2026-12-13: a key's model bills one pool, so the other (5.6% and 0% used) expired unspent.

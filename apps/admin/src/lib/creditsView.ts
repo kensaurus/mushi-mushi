@@ -16,7 +16,7 @@
  */
 
 import type { RunStatus } from '../components/signal/StatusMark'
-import type { CreditCountdown } from './creditPlan'
+import { timeLeftWords, type CreditCountdown } from './creditPlan'
 import { codingLanes, laneNow, type WorkLanesData } from './workers'
 
 type Tone = CreditCountdown['tone']
@@ -96,12 +96,8 @@ export function spendDownPaying(k: Pick<KeyLike, 'state' | 'projects' | 'otherAp
   return k.state === 'active' && (k.projects.length > 0 || (k.otherApps ?? 0) > 0)
 }
 
-type ExpiringCard = Pick<CreditCountdown, 'id' | 'provider' | 'name' | 'daysLeft' | 'verb'>
+type ExpiringCard = Pick<CreditCountdown, 'id' | 'provider' | 'name' | 'daysLeft' | 'left' | 'verb'>
 type ExpiringKey = Pick<KeyLike, 'state' | 'projects' | 'otherApps' | 'idleNote'> & { id: string }
-
-function dayCount(days: number): string {
-  return `${days} ${days === 1 ? 'day' : 'days'}`
-}
 
 function joinClauses(parts: string[]): string {
   if (parts.length <= 1) return parts[0] ?? ''
@@ -109,9 +105,9 @@ function joinClauses(parts: string[]): string {
   return `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`
 }
 
-function soonestLine(pool: readonly Pick<CreditCountdown, 'name' | 'daysLeft' | 'verb'>[]): string {
+function soonestLine(pool: readonly Pick<CreditCountdown, 'name' | 'daysLeft' | 'left' | 'verb'>[]): string {
   const soonest = [...pool].sort((a, b) => a.daysLeft - b.daysLeft)[0]
-  return `The soonest, ${soonest.name}, ${soonest.verb} in ${dayCount(soonest.daysLeft)}.`
+  return `The soonest, ${soonest.name}, ${soonest.verb} in ${timeLeftWords(soonest.left)}.`
 }
 
 /**

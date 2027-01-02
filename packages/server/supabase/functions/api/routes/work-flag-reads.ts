@@ -9,6 +9,7 @@
 
 import type { getServiceClient } from '../../_shared/db.ts'
 import { ownerUserColumnReady, withOwnerUserColumn } from '../../_shared/byok-scope.ts'
+import { creditsEndShown, storedUsage } from '../../_shared/cursor-usage.ts'
 import { keyProjectLimit } from '../../_shared/key-project-scope.ts'
 import { laneConfigFromRow } from '../../_shared/work-lanes.ts'
 import { loadAgentCredits } from '../../_shared/agent-credits-load.ts'
@@ -86,7 +87,7 @@ async function readKeyExpiries(db: Db, userId: string, projectIds: readonly stri
       db.from('projects').select('id, organization_id').in('id', [...projectIds].slice(0, 500)),
       ownerUserColumnReady(db).then((ready) => db
         .from('byok_keys')
-        .select(withOwnerUserColumn('id, label, project_id, organization_id, credits_expire_at', ready))
+        .select(withOwnerUserColumn('id, label, project_id, organization_id, credits_expire_at, usage_reading', ready))
         .eq('provider_slug', 'cursor')
         .gt('credits_expire_at', now.toISOString())
         .lte('credits_expire_at', until.toISOString())
@@ -95,10 +96,10 @@ async function readKeyExpiries(db: Db, userId: string, projectIds: readonly stri
     const orgs = new Set(((projects ?? []) as Array<{ organization_id: string | null }>).map((p) => p.organization_id).filter((x): x is string => !!x))
     const apps = new Set(projectIds)
     if (error) return out
-    for (const k of (data ?? []) as unknown as Array<{ label: string | null; project_id: string | null; organization_id: string | null; owner_user_id?: string | null; credits_expire_at: string }>) {
+    for (const k of (data ?? []) as unknown as Array<{ label: string | null; project_id: string | null; organization_id: string | null; owner_user_id?: string | null; credits_expire_at: string; usage_reading?: unknown }>) {
       const visible = (k.project_id && apps.has(k.project_id)) || (k.organization_id && orgs.has(k.organization_id)) || (k.owner_user_id && k.owner_user_id === userId)
       const named = k.project_id || !keyProjectLimit(userId)
-      if (visible) out.push({ label: named ? `Cursor key "${(k.label ?? 'unnamed').slice(0, 60)}"` : 'A shared Cursor key', expiresAt: k.credits_expire_at })
+      if (visible) out.push({ label: named ? `Cursor key "${(k.label ?? 'unnamed').slice(0, 60)}"` : 'A shared Cursor key', expiresAt: creditsEndShown(k.credits_expire_at, storedUsage(k.usage_reading), now) ?? k.credits_expire_at })
     }
   } catch {
     // A failed read leaves out the keys; the lanes' stop dates still count.
