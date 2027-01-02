@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2027-01-02-only-people-are-asked-if-a-fix-works",
+      "date": "2027-01-02",
+      "title": "Only people are asked if a fix works",
+      "summary": "\"Does it work for you?\" goes to the person who sent the bug, not to an agent or an automatic check. The bug's page says who was asked, or why nobody was. It also says how a fix was confirmed: by a person, by a test, or because the error stayed away for three days. A merge past a hold shows when it was and why. Plans counts all your team's apps. Sums over more than 1,000 rows are whole, so some numbers are higher than before. A page you open from a link has its row in the menu.",
+      "upgrade": {
+        "change": "Reports that an agent or an automatic check filed no longer get \"We merged a fix\" and \"Does it work for you?\". People who follow such a report still do. Limits and alerts that add up more than 1,000 rows now count them all, so one can be reached earlier than before.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off. The bug's page in the console shows when a fix was merged, whoever filed the report. If a limit is reached earlier now, you can raise it where you set it."
+      }
+    },
+    {
       "id": "2027-01-02-numbers-add-up-and-pages-open-at-the-top",
       "date": "2027-01-02",
       "title": "Numbers add up, and pages open at the top",
