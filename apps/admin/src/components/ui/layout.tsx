@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ConfigHelp } from '../ConfigHelp';
-import { isDevFacingHint } from '../../lib/devHintCopy';
 import {
   BADGE_DOT,
   BADGE_DOT_LABEL,
@@ -18,7 +17,6 @@ import {
   type ChipToneKey,
 } from '../../lib/chipTone';
 import { PanelErrorBoundary } from '../PanelErrorBoundary';
-import { ContainedBlock } from '../report-detail/ReportSurface';
 import { InsideCardContext, useInsideCard } from '../../lib/insideCard';
 import { flattenLayoutClasses } from '../../lib/flatLayout';
 import { InfoHint } from './fields';
