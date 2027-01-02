@@ -8,6 +8,7 @@ import { dbError, callerProjectIds, callerReachableProjectIds, resolveOwnedProje
 import { sanitizeRenderedHtml } from '../../_shared/html-sanitize.ts';
 import { log } from '../../_shared/logger.ts';
 import { isJobFailureSuperseded, jobFailureSentence } from './intelligence-priority.ts';
+import { openUpgrades, UPGRADE_COLUMNS, type ModernizationFindingRow } from '../../_shared/modernization-dispatch.ts';
 import { readWorkerResult } from '../../_shared/worker-result.ts';
 
 /**
@@ -182,9 +183,10 @@ export function registerIntelligenceSyntheticRoutes(app: Hono<{ Variables: Varia
         .limit(20),
       db
         .from('modernization_findings')
-        .select('id, severity, status')
+        .select(UPGRADE_COLUMNS)
         .eq('project_id', pid)
-        .eq('status', 'pending'),
+        .order('detected_at', { ascending: false })
+        .limit(1000),
       db
         .from('project_settings')
         .select('benchmarking_optin')
@@ -194,7 +196,8 @@ export function registerIntelligenceSyntheticRoutes(app: Hono<{ Variables: Varia
 
     const reports = reportsRes.data ?? [];
     const jobs = jobsRes.data ?? [];
-    const findings = findingsRes.data ?? [];
+    // The list on the page shows these (modernization-health-super.ts), so the number counts these.
+    const findings = openUpgrades((findingsRes.data ?? []) as unknown as ModernizationFindingRow[]);
     const latestReport = reports[0] ?? null;
     const latestJob = jobs[0] ?? null;
     const activeJobs = jobs.filter((j) => j.status === 'queued' || j.status === 'running');

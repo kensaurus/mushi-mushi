@@ -117,6 +117,39 @@ export function selectMinorGroup(
   return [...best.values()].sort((x, y) => x.dep_name.localeCompare(y.dep_name)).slice(0, max)
 }
 
+/** The columns `openUpgrades` reads, for a caller that only counts. */
+export const UPGRADE_COLUMNS = 'id, project_id, repo_id, dep_name, current_version, suggested_version, severity, status, related_report_id'
+
+type UpgradeRow = Pick<ModernizationFindingRow, 'project_id' | 'repo_id' | 'dep_name' | 'current_version' | 'suggested_version' | 'severity' | 'status' | 'related_report_id'>
+
+/**
+ * The upgrades a person can still choose, from findings of ANY status: the list on Weekly insights and its number.
+ * One per package and repo, the highest target (each weekly run adds a row, so one package stood there nine times).
+ * Left out: what is not an upgrade, a made-up version without a report (dispatch refuses both), and a target at or
+ * below one already started, dismissed or done. A security finding it stands in for keeps its word.
+ */
+export function openUpgrades<T extends UpgradeRow>(findings: readonly T[]): T[] {
+  const byPackage = new Map<string, T[]>()
+  for (const f of findings) {
+    const kind = classifyBump(f.current_version, f.suggested_version)
+    if (kind === 'not_upgrade' || (kind === 'unknown' && !f.related_report_id)) continue
+    const key = `${f.project_id}|${f.repo_id ?? ''}|${f.dep_name}`
+    byPackage.set(key, [...(byPackage.get(key) ?? []), f])
+  }
+  const higher = (a: T, b: T): number => {
+    const x = parseInstalledRange(String(a.suggested_version ?? ''))?.floor
+    const y = parseInstalledRange(String(b.suggested_version ?? ''))?.floor
+    return x && y ? compareSemver(x, y) : x ? 1 : y ? -1 : 0
+  }
+  return [...byPackage.values()].flatMap((rows) => {
+    const pending = rows.filter((f) => f.status === 'pending')
+    if (pending.length === 0) return []
+    const top = pending.reduce((best, f) => (higher(f, best) > 0 ? f : best))
+    if (rows.some((f) => f.status !== 'pending' && higher(f, top) >= 0)) return []
+    return [pending.some((f) => f.severity === 'security') ? { ...top, severity: 'security' } : top]
+  })
+}
+
 /** Findings of the same package that the group's pick for it stands in for (lower targets). */
 export function shadowedByGroup(group: ModernizationFindingRow[], candidates: ModernizationFindingRow[]): string[] {
   const picked = new Map(group.map((f) => [f.dep_name, f.id]))
