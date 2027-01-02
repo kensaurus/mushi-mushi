@@ -56,12 +56,12 @@ describe('BeforeAfterCard', () => {
     expect(p.getAttribute('title')).toBe(LONG)
   })
 
-  it('says a merge past a hold with who and why, and nothing when the reader may not see it', () => {
+  it('says a merge past a hold with when and why, and nothing when the reader may not see it', () => {
     const fix = { id: 'f1', pr_url: 'https://example.test/pr/51', pr_number: 51, pr_state: 'merged', agent: 'cursor_cloud', merged_at: '2026-10-25T06:04:31Z' }
     const withIt = (merge_override: unknown) => render({ ...report, fix_attempts: [{ ...fix, merge_override }] } as unknown as ReportDetail)
     const line = (host: HTMLElement) => host.querySelector('[data-testid="merge-override"]')?.textContent ?? null
-    expect(line(withIt({ said: 'Merged over a hold by Sam', reason: 'Checked by hand', at: fix.merged_at }))).toBe('Merged over a hold by Sam: Checked by hand')
-    expect(line(withIt({ said: 'Merged over a hold by Sam', reason: null, at: fix.merged_at }))).toBe('Merged over a hold by Sam: no reason was stored.')
+    expect(line(withIt({ said: 'Merged over a hold by an account with owner rights', reason: 'Checked by hand', at: fix.merged_at }))).toBe('Merged over a hold by an account with owner rights on 25 Oct 2026: Checked by hand')
+    expect(line(withIt({ said: 'Merged over a hold by an account with owner rights', reason: null, at: fix.merged_at }))).toBe('Merged over a hold by an account with owner rights on 25 Oct 2026: no reason was stored.')
     expect(line(withIt(null))).toBeNull()
   })
 

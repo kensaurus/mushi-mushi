@@ -1,16 +1,16 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/merge-override.ts
- * PURPOSE: "Merged over a hold by <who>: <reason>". The reason a person gave for merging past a gate is
- *          stored only in the audit log (gated-merge.ts writes it), so the bug and its fix timeline read it
+ * PURPOSE: "Merged over a hold by an account with owner rights: <reason>". It names nobody and shows no mail
+ *          address; the audit trail does. The reason a person gave for merging past a gate is stored only in the audit log (gated-merge.ts writes it), so the bug and its fix timeline read it
  *          from there, for whoever may read that audit log and nobody else (ADR 0090: owners and admins
  *          every row, other members their own).
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { resolveUserDisplays, NIL_UUID } from './user-display.ts'
+import { NIL_UUID } from './user-display.ts'
 
 export interface MergeOverride {
-  /** "Merged over a hold by Sam". */
+  /** "Merged over a hold by an account with owner rights". */
   said: string
   /** The reason as it was typed; null when none was stored. */
   reason: string | null
@@ -22,7 +22,6 @@ export type AuditReader = { rows: 'all' } | { rows: 'own'; actorId: string } | {
 
 export interface MergeAuditRow {
   actor_id: string | null
-  actor_email: string | null
   actor_type: string | null
   resource_id: string | null
   metadata: Record<string, unknown> | null
@@ -47,21 +46,19 @@ function wentPast(meta: Record<string, unknown>): string | null {
   return null
 }
 
-/** Who merged. Rows from before the way of signing in was stored cannot tell a person from their key. */
-function byWhom(row: MergeAuditRow, name: string | null): string {
-  const how = row.metadata?.auth_method
-  if (how === 'service' || row.actor_type === 'system' || row.actor_id === NIL_UUID) return 'by a rule of Mushi Mushi'
-  const who = name ?? 'someone who is not in this team now'
-  if (how === 'apiKey' || row.actor_type === 'api_key') return `by a key of ${who}`
-  return how === 'jwt' ? `by ${who}` : `in the name of ${who}`
+/** Who merged, by their rights. Only an owner or an admin gets past a gate (fix-review.ts overrideRefusal); anyone in the team may merge before the review. */
+function byWhom(row: MergeAuditRow): string {
+  const meta = row.metadata ?? {}
+  if (meta.auth_method === 'service' || row.actor_type === 'system' || row.actor_id === NIL_UUID) return ' by a rule of Mushi Mushi'
+  return meta.review_override === true || Array.isArray(meta.gate_overrides) ? ' by an account with owner rights' : ''
 }
 
-export function mergeOverrideOf(row: MergeAuditRow, name: string | null): MergeOverride | null {
+export function mergeOverrideOf(row: MergeAuditRow): MergeOverride | null {
   const past = wentPast(row.metadata ?? {})
   if (!past) return null
   const reason = row.metadata?.override_reason
   return {
-    said: `Merged ${past} ${byWhom(row, name)}`,
+    said: `Merged ${past}${byWhom(row)}`,
     reason: typeof reason === 'string' && reason.trim() ? reason.trim() : null,
     at: row.created_at,
   }
@@ -77,7 +74,7 @@ export async function loadMergeOverride(
   if (reader.rows === 'none' || !Number.isFinite(merged)) return null
   let q = db
     .from('audit_logs')
-    .select('actor_id, actor_email, actor_type, resource_id, metadata, created_at')
+    .select('actor_id, actor_type, resource_id, metadata, created_at')
     .eq('project_id', fix.projectId)
     .in('action', MERGE_ACTIONS)
     .gte('created_at', new Date(merged - AROUND_MERGE_MS).toISOString())
@@ -90,9 +87,5 @@ export async function loadMergeOverride(
     const ids = [r.resource_id, ...(Array.isArray(carried) ? carried : [])]
     return ids.some((id) => fix.attemptIds.includes(id as string)) && wentPast(r.metadata ?? {}) !== null
   })
-  if (!row) return null
-  const person = row.actor_id
-    ? (await resolveUserDisplays(db as unknown as Parameters<typeof resolveUserDisplays>[0], [row.actor_id])).get(row.actor_id)
-    : undefined
-  return mergeOverrideOf(row, person?.name ?? row.actor_email ?? person?.email ?? null)
+  return row ? mergeOverrideOf(row) : null
 }

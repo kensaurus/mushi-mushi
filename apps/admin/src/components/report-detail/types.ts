@@ -84,7 +84,7 @@ export interface ReportFixAttempt {
   error: string | null
   /** Set once the PR landed (webhook, console merge, or ci-sync poll). */
   merged_at?: string | null
-  /** It was merged past a gate: what, who and why. Only for who may read the audit log. */
+  /** It was merged past a gate: what, when and why. Only for who may read the audit log. */
   merge_override?: { said: string; reason: string | null; at: string } | null
   /** Its change reached the default branch: own merge or a batch (2026-12-05). */
   shipped_at?: string | null

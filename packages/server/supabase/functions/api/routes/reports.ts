@@ -1431,7 +1431,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       // Silence proves the fix only if somebody used the app since (ADR 0139, amendment 2027-01-02).
       firstVisitAt: liveAt && (sentryLinksRes.data ?? []).length > 0 ? await readFirstVisit(db as never, data.project_id as string, liveAt) : null,
     }));
-    // The newest fix merged past a gate: who and why, for who may read the app's audit log.
+    // The newest fix merged past a gate: what and why, for who may read the app's audit log.
     const mergedFix = fixRows[0]?.merged_at ? fixRows[0] : null;
     if (mergedFix) {
       mergedFix.merge_override = await auditReaderOf(c, db, userId, data.project_id as string)
