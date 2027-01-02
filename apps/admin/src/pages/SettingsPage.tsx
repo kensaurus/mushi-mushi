@@ -21,7 +21,7 @@ import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout';
-import { PageScopeHint, SegmentedControl, StatCard } from '../components/ui';
+import { SegmentedControl, StatCard } from '../components/ui';
 import { NumbersUnread } from '../components/ui/numbers-unread';
 import { PageHeaderBar } from '../components/PageHeaderBar';
 import { docsUrl } from '../lib/docsUrl';
@@ -254,12 +254,6 @@ function SettingsPageBody({
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-settings">
         <PageHeaderBar title={copy?.title ?? 'Settings'} strip={tabs(accountTabs)} />
-        <PageScopeHint
-          text={
-            copy?.description ??
-            'Per-project alerts, your AI keys, the bug widget, and developer options for the project you pick.'
-          }
-        />
         <div role="tabpanel" id={`settings-panel-${active}`} aria-labelledby={`settings-tab-${active}`} className={PAGE_CONTENT_STACK}>
           {active === 'general' || !accountTab ? <NoAppState purpose="change its settings" /> : null}
           {active === 'general' ? (

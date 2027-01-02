@@ -107,12 +107,9 @@ export function BillingPage() {
   const openRole = (activeProject?.organization_id && roles.get(activeProject.organization_id)?.role) || null
   const isGuest = openRole === GUEST_ROLE
   const canManage = mayManageActiveOrg(openRole)
-  // Apps this team watches: the plan's headline limit (docs/plan-pricing.md).
-  const teamAppCount = useMemo(() => {
-    const orgId = activeProject?.organization_id
-    if (!activeProject) return 0
-    return orgId ? projects.filter((p) => p.organization_id === orgId).length : 1
-  }, [projects, activeProject])
+  // Apps this team watches: the plan's headline limit (docs/plan-pricing.md). The server counts them: this page's
+  // answers are about the open app alone, so counting here said "1 app, Fits" to every team. Not known: no verdict.
+  const teamAppCount = stats.teamApps ?? null
   // Setup status drives the connectivity diagnostic empty state below the
   // active project's billing card. We only need it when the active project
   // has zero reports this period — otherwise React skips the render and
@@ -417,7 +414,7 @@ export function BillingPage() {
             needsApp={billing != null && projects.length === 0}
             busy={actioning === `checkout:${activeProject?.project_id ?? ''}`}
             currentUsage={
-              activeProject && !isGuest
+              activeProject && !isGuest && teamAppCount != null
                 ? {
                     diagnoses: activeProject.diagnoses_used ?? 0,
                     apps: teamAppCount,

@@ -70,7 +70,7 @@ const GUIDE: GuideItem[] = [
     bullets: [
       'Notice at ~$400 redeemed gift cards in a calendar year.',
       'Brief W-9 / W-8BEN form in Settings; TIN is HMAC-hashed, not stored raw.',
-      'Mushi Mushi Pro credit redemptions skip this gate.',
+      'Mushi Mushi credit redemptions skip this gate.',
     ],
     cta: { label: 'KYC in Settings', to: '/tester/settings#kyc' },
   },

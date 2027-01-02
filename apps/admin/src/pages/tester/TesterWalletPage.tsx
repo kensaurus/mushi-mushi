@@ -236,7 +236,7 @@ export function TesterWalletPage() {
           1,000 pts = $10 gift card · gift cards capped at ${wallet.kycCapUsd ?? 599}/yr before KYC.
         </span>
         <HelpNote>
-          1,000 pts = $10 gift card (Tremendous) or $13 Mushi Mushi Pro credit (1.3× premium).
+          1,000 pts = $10 gift card (Tremendous) or $13 Mushi Mushi credit (1.3× premium).
           {wallet.nextRedemptionEtaHours !== null && ` Gift card delivery: ~${wallet.nextRedemptionEtaHours}h based on recent orders.`}
         </HelpNote>
       </div>
@@ -284,7 +284,7 @@ export function TesterWalletPage() {
           <div data-first-section="">
             <Section title="Your points">
               <p className="text-sm text-fg">
-                <span className="font-semibold tabular-nums">{wallet.balance.toLocaleString()} pts</span> in your wallet. {anyOpen ? 'Use them for Mushi Mushi Pro credit (1.3× bonus) or a gift card via Tremendous.' : "Redeeming isn't open yet. Your points stay in your wallet."}
+                <span className="font-semibold tabular-nums">{wallet.balance.toLocaleString()} pts</span> in your wallet. {anyOpen ? 'Use them for Mushi Mushi credit (1.3× bonus) or a gift card via Tremendous.' : "Redeeming isn't open yet. Your points stay in your wallet."}
               </p>
               {/* Drawn only where the two parts make up what was earned. */}
               {redeemed > 0 && redeemed + wallet.balance === wallet.totalEarned ? (
@@ -318,7 +318,7 @@ export function TesterWalletPage() {
                       {wallet.pendingRedemptions.map((r) => (
                         <li key={r.id} className="py-2 first:pt-0 last:pb-0">
                           <p className="flex flex-wrap items-center justify-between gap-2 font-medium text-fg">
-                            {r.kind === 'mushi_pro_credit' ? 'Mushi Mushi Pro credit' : `Gift card — $${r.faceValueUsd?.toFixed(0) ?? '?'}`}
+                            {r.kind === 'mushi_pro_credit' ? 'Mushi Mushi credit' : `Gift card — $${r.faceValueUsd?.toFixed(0) ?? '?'}`}
                             <Badge tone={r.status === 'processing' ? 'info' : 'neutral'}>{r.status === 'processing' ? 'Processing' : 'Pending'}</Badge>
                           </p>
                           <p className="text-fg-secondary">

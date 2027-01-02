@@ -45,6 +45,11 @@ export interface BugState {
   agent_verdict?: string
   /** `live`: when the first production deploy containing the fix ran (ISO), from fix-live.ts. */
   live_since?: string
+  /**
+   * `merged`, and no deploy is waited for (server live-observation.ts noGoLiveReason): the app has no live
+   * site, the fix is older than the go-live dates, or 30 days of looking found no deploy with it.
+   */
+  no_go_live?: 'no_site' | 'not_recorded' | 'gave_up'
   /** The agent's reason in one sentence, quoted beside the decision on the bug page (R19). */
   agent_reason?: string | null
   /** The agent gave the same answer twice in a row, so Mushi Mushi stopped retrying (server repeated-verdict.ts). */
@@ -163,8 +168,8 @@ export function agentQuestion(state: Pick<BugState, 'line' | 'agent_verdict' | '
 }
 
 /**
- * The step to draw for this bug, as a stored status STATUS_TO_STEP knows; null for a closed bug, which is
- * on no step. The server's state decides, so the steps never say Live for a fix that only merged, or
+ * The step to draw for this bug, as a stored status STATUS_TO_STEP knows; null for a closed bug, and for a
+ * merged one that waits for no deploy: they are on no step. The server's state decides, so the steps never say Live for a fix that only merged, or
  * Classified while one is being written. Where the state does not say (a decision is waiting), the
  * stored status does.
  */
@@ -179,8 +184,10 @@ export function bugStepStatus(state: BugState | null | undefined, status: string
     case 'drafting':
     case 'ready_to_review':
     case 'fix_failed':
-    case 'merged':
       return 'fixing'
+    // Shipped, and no go-live date will come: nobody is fixing it, and nothing shows it live.
+    case 'merged':
+      return state.no_go_live ? null : 'fixing'
     case 'live':
       return status === 'verified' || state.label === CONFIRMED_WORD ? 'verified' : 'fixed'
     default:
@@ -233,4 +240,15 @@ export function fixInHeader({ bugState, hasCodeLocation = true, fixOffered, gith
 /** The steps already say it: a chip with the same word beside them would be a second status. */
 export function stepsSayIt(state: BugState, shownLabel: string): boolean {
   return (state.state === 'new' || state.state === 'diagnosed' || state.state === 'drafting') && !state.reopened && shownLabel === state.label
+}
+
+/** A merged fix below Live, in a few words: "not live yet" only while a deploy can still be found. */
+export function mergedWords(state: Pick<BugState, 'no_go_live'> & { label?: string }): string {
+  const word = state.label || 'Merged'
+  switch (state.no_go_live) {
+    case 'no_site': return `${word}, and done: no live site`
+    case 'not_recorded': return `${word}, go-live date not recorded`
+    case 'gave_up': return `${word}, no deploy seen with it`
+    default: return `${word}, not live yet`
+  }
 }

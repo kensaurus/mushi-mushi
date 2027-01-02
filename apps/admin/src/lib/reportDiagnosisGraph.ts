@@ -25,6 +25,7 @@
 import { LOW_CONFIDENCE, STAGE1_ONLY_DETAIL, type DiagnosisGraph, type DiagnosisNode } from './reportDiagnosisModel'
 import { causeNotDiagnosed, reportDiagnosisView } from './reportDiagnosis'
 import { isConfirmedLive } from './assessment'
+import { mergedWords } from './bugState'
 import { checkNodes, diagnosisNodes, evidenceNodes, fixNodes, signalNodes } from './reportDiagnosisNodes'
 import type { ReportDetail } from '../components/report-detail/types'
 
@@ -32,7 +33,7 @@ import type { ReportDetail } from '../components/report-detail/types'
 function doneVerdict(report: ReportDetail): DiagnosisGraph['verdict'] {
   const state = report.bug_state?.state
   if (state === 'live') return { tone: 'ok', label: 'Live, not confirmed' }
-  if (state === 'merged') return { tone: 'info', label: `${report.bug_state?.label ?? 'Merged'}, not in production yet` }
+  if (state === 'merged') return { tone: 'info', label: mergedWords(report.bug_state ?? {}) }
   if (state === 'closed') return { tone: 'ok', label: 'Closed, not confirmed' }
   return { tone: 'ok', label: 'Fix merged, not confirmed' }
 }

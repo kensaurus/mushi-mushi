@@ -40,6 +40,7 @@ import {
 import { jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { portfolioAccess } from './portfolio-access.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const alog = log.child('accounts-register')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -109,7 +110,7 @@ const ACCOUNT_EXISTS_MESSAGE = 'An account with that provider and name is alread
 async function loadRegister(db: Db, orgId: string, projectIds: readonly string[]) {
   const [res, uses] = await Promise.all([
     db.from('portfolio_resources').select(REGISTER_COLUMNS).eq('organization_id', orgId).in('kind', ['account', 'domain']).limit(1000),
-    projectIds.length ? db.from('portfolio_resource_uses').select('resource_id, project_id').in('project_id', [...projectIds]).limit(5000) : Promise.resolve({ data: [], error: null }),
+    projectIds.length ? readRows('portfolio_resource_uses', (count) => db.from('portfolio_resource_uses').select('resource_id, project_id', { count }).in('project_id', [...projectIds])) : Promise.resolve({ data: [], error: null }),
   ])
   if (res.error) throw new Error(`portfolio_resources: ${res.error.message}`)
   if (uses.error) throw new Error(`portfolio_resource_uses: ${uses.error.message}`)

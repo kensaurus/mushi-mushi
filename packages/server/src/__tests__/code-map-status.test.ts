@@ -29,7 +29,7 @@ beforeAll(async () => {
   routes = await import('../../supabase/functions/api/routes/project-codebase.ts')
 })
 
-/** A chain where every filter returns itself; heads give `count`, maybeSingle the row, limit the list. */
+/** A chain where every filter returns itself; heads give `count`, maybeSingle the row, limit or range the list. */
 function fakeDb(repo: Record<string, unknown>, files: Array<{ file_path: string; language: string }>, count: number) {
   return {
     from(table: string) {
@@ -40,6 +40,7 @@ function fakeDb(repo: Record<string, unknown>, files: Array<{ file_path: string;
       chain.select = (_c?: string, opts?: { head?: boolean }) => { head = !!opts?.head; return chain }
       chain.maybeSingle = async () => ({ data: table === 'project_repos' ? repo : table === 'project_settings' ? { codebase_index_enabled: true } : null, error: null })
       chain.limit = async () => ({ data: files, error: null })
+      chain.range = async () => ({ data: files, count: files.length, error: null })
       chain.then = (r: (v: unknown) => void) => r(result())
       return chain
     },

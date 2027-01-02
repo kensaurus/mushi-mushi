@@ -14,6 +14,7 @@
  */
 
 import { describeCiInfra, readFixCiInfra } from './ci-infra.ts'
+import type { MergeOverride } from './merge-override.ts'
 
 export type FixTimelineKind =
   | 'dispatched'
@@ -314,6 +315,15 @@ function ciInfraEvent(fix: TimelineFixRow): FixTimelineEvent | null {
     detail: ci.detail,
     status: 'pending',
   }
+}
+
+/** The merge event says what it went past, who did it and why. Added when the stored rows have no merge. */
+export function withMergeOverride(events: FixTimelineEvent[], override: MergeOverride | null): FixTimelineEvent[] {
+  if (!override) return events
+  const detail = override.reason ?? 'No reason was stored.'
+  const i = events.findIndex((e) => e.kind === 'pr_state_changed' && /^PR merged/.test(e.label))
+  if (i < 0) return sortTimeline([...events, { kind: 'pr_state_changed', at: override.at, label: override.said, detail, status: 'ok' }])
+  return events.map((e, n) => (n === i ? { ...e, label: override.said, detail } : e))
 }
 
 function sortTimeline(events: FixTimelineEvent[]): FixTimelineEvent[] {

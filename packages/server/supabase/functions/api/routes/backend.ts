@@ -33,6 +33,7 @@ import {
 } from '../../_shared/supabase-mcp-client.ts'
 import { dbError, resolveOwnedProject } from '../shared.ts'
 import type { Variables } from '../types.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const NO_PAT_RESPONSE = {
   ok: true,
@@ -79,12 +80,12 @@ async function getDbDepPrefixes(
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
 ): Promise<string[]> {
-  const { data } = await db
+  const { data } = await readRows('graph_nodes', (count) => db
     .from('graph_nodes')
-    .select('label, metadata')
+    .select('label, metadata', { count })
     .eq('project_id', projectId)
     .eq('node_type', 'db_dep')
-    .returns<Array<{ label: string; metadata: Record<string, unknown> | null }>>()
+    .returns<Array<{ label: string; metadata: Record<string, unknown> | null }>>())
 
   if (!data?.length) return []
 

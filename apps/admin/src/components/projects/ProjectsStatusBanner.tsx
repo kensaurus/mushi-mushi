@@ -40,7 +40,7 @@ export function ProjectsStatusBanner({ stats, activeTeamName, roleHint, onTab, a
     return (
       <StatusBannerShell
         tone="info"
-        title="No apps in this workspace yet"
+        title="No apps in this team yet"
         subtitle={roleHint ?? label}
         action={
           // A first-time user test (2026-10-29) clicked this twice on the

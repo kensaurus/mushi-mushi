@@ -15,6 +15,8 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
+import { plaintextHolder } from '../../_shared/key-holder.ts';
+import type { AuditReader } from '../../_shared/merge-override.ts';
 import { isMissingFunction } from '../../_shared/sentry-tenant.ts';
 import { callerProjectIds, dbError, isProjectAdmin, resolveOwnedProject, userCanAccessProject } from '../shared.ts';
 
@@ -50,6 +52,18 @@ export async function auditAdminProjectIds(
     readable,
     admin: readable.filter((_, i) => access[i]!.allowed && (access[i]!.role === 'owner' || access[i]!.role === 'admin')),
   };
+}
+
+/**
+ * Whose audit rows of one app the caller may read, by the rule of GET /v1/admin/audit. A key reads what the
+ * person who made it may read: its user id can be the app's owner. A key whose maker is not known reads none.
+ */
+export async function auditReaderOf(c: Context, db: Db, userId: string, projectId: string): Promise<AuditReader> {
+  const person = await plaintextHolder(c, db, userId);
+  if (!person) return { rows: 'none' };
+  const { allowed, role } = await userCanAccessProject(db, person, projectId);
+  if (!allowed) return { rows: 'none' };
+  return role === 'owner' || role === 'admin' ? { rows: 'all' } : { rows: 'own', actorId: person };
 }
 
 /** Organizations where the caller is an owner or admin. */

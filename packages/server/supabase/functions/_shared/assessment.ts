@@ -198,7 +198,7 @@ export function gradeOf(r: AssessableReport, opts: { reproduced?: boolean; liveC
  * Who proved the fix works in production:
  *   person     — the report's status is `verified`: the reporter tapped "it works" in the app, or
  *                someone on the team set it;
- *   check      — `verified` by a re-run of the check that found it (`ai_rescan`, `ai_probe`);
+ *   check      — `verified` by a re-run of the check that found it (`ai_rescan`, `ai_probe`, `security_recheck`);
  *   acceptance — an acceptance check made from this report (a QA story with `origin_report_id`),
  *                run by a cloud runner against a deployed address, passed after the fix went
  *                live, and has not failed since. A check made at triage from the report's
@@ -212,7 +212,7 @@ export function gradeOf(r: AssessableReport, opts: { reproduced?: boolean; liveC
  * fix-verifier writes `verified` with `resolution.kind` `acceptance` or `signal` once one of the last
  * two lands (live-proof.ts), and the route stays the same after that write.
  */
-type ConfirmedBy = 'person' | 'check' | 'acceptance' | 'signal'
+export type ConfirmedBy = 'person' | 'check' | 'acceptance' | 'signal'
 
 export interface LiveConfirmation {
   by: ConfirmedBy
@@ -244,7 +244,7 @@ function againstProduction(run: { provider?: string | null; target_url?: string 
 export interface LiveProofInput {
   status?: string | null
   verified_at?: string | null
-  /** `custom_metadata.resolution.kind` (ai_rescan, ai_probe, acceptance, signal, …). */
+  /** `custom_metadata.resolution.kind` (ai_rescan, ai_probe, security_recheck, acceptance, signal, …). */
   resolution_kind?: string | null
   /** `custom_metadata.resolution.at`: when the automatic proof landed (ISO). */
   resolution_at?: string | null
@@ -301,6 +301,26 @@ export function baselineFalsifies(baseline: AcceptanceProofRun['baseline'], live
   return Number.isFinite(at) && Number.isFinite(live) && at < live
 }
 
+/** `resolution.kind` values that say the check that found the bug ran again and passed. */
+const RECHECK_KINDS: ReadonlySet<string> = new Set(['ai_rescan', 'ai_probe', 'security_recheck'])
+
+/**
+ * Who confirmed a report whose status is `verified`. The one rule: the bug page, the lists, the
+ * counts and the MCP answers all read it, so none says a person saw it work when nobody did.
+ * (2027-01-02: Home said "Someone saw it work" for bugs whose error had only stayed away, and the
+ * bug page "A person confirmed it works" for those a security re-check closed.)
+ */
+export function confirmedBy(r: Pick<LiveProofInput, 'verified_at' | 'resolution_kind' | 'resolution_at'>): ConfirmedBy {
+  const kind = r.resolution_kind ?? ''
+  if (RECHECK_KINDS.has(kind)) return 'check'
+  if (kind !== 'acceptance' && kind !== 'signal') return 'person'
+  // fix-verifier wrote it (live-proof.ts) and left verified_at alone. A later verified_at is a
+  // person's own confirmation (the reporter's "it works" stamps it), after a reopen and a new fix.
+  const proved = ms(r.resolution_at)
+  const confirmed = ms(r.verified_at)
+  return Number.isFinite(confirmed) && (!Number.isFinite(proved) || confirmed > proved) ? 'person' : kind
+}
+
 /**
  * E4, or null. Kinds with no stop signal (lang, void, body, hab, most exp) reach it only through a
  * person or an acceptance check; a report with a stop signal also through the signal stopping.
@@ -313,17 +333,8 @@ export function baselineFalsifies(baseline: AcceptanceProofRun['baseline'], live
 export function liveConfirmation(input: LiveProofInput): LiveConfirmation | null {
   const status = (input.status ?? '').toLowerCase()
   if (status === 'verified') {
-    const kind = input.resolution_kind ?? ''
-    if (kind === 'ai_rescan' || kind === 'ai_probe') return { by: 'check', at: input.verified_at ?? null }
-    if (kind === 'acceptance' || kind === 'signal') {
-      // fix-verifier wrote it (live-proof.ts) and left verified_at alone. A later verified_at is a
-      // person's own confirmation (the reporter's "it works" stamps it), after a reopen and a new fix.
-      const proved = ms(input.resolution_at)
-      const confirmed = ms(input.verified_at)
-      if (Number.isFinite(confirmed) && (!Number.isFinite(proved) || confirmed > proved)) return { by: 'person', at: input.verified_at ?? null }
-      return { by: kind, at: input.resolution_at ?? null }
-    }
-    return { by: 'person', at: input.verified_at ?? null }
+    const by = confirmedBy(input)
+    return { by, at: (by === 'person' ? input.verified_at : by === 'check' ? (input.verified_at ?? input.resolution_at) : input.resolution_at) ?? null }
   }
   if (status !== 'fixed' && status !== 'resolved') return null
   const live = ms(input.live_at)
@@ -367,7 +378,7 @@ export const CONFIRMED_BY_LINE: Readonly<Record<ConfirmedBy, string>> = {
   person: 'A person confirmed it works.',
   check: 'The check that found it ran again and passed.',
   acceptance: 'Its acceptance check passed in production after the fix went live.',
-  signal: 'Sentry has not seen it since the fix went live, three days or more, and people used the app.',
+  signal: 'The error has not come back for 3 days since the fix went live, and people used the app.',
 }
 
 // ---- A person's correction ------------------------------------------------------------------

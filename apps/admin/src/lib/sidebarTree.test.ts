@@ -30,6 +30,7 @@ import {
   sidebarChildren,
   sidebarOperatorGroups,
   sidebarPlaces,
+  withOpenPage,
 } from './sidebarTree'
 
 const EVERYONE = { isOperator: true, isSuperAdmin: true }
@@ -46,6 +47,24 @@ const childPaths = (viewer = EVERYONE, choices = NONE) => new Set(sidebarChildPa
 const operatorPaths = (viewer = EVERYONE, choices = NONE) => new Set(sidebarOperatorGroups(viewer, choices).flatMap((g) => g.entries.map((e) => e.path)))
 const groupsOf = (parent: string, viewer = EVERYONE) => sidebarChildren(viewer, NONE)[parent] ?? []
 const pathsOf = (parent: string, viewer = EVERYONE) => groupsOf(parent, viewer).flatMap((g) => g.entries.map((e) => e.path))
+
+describe('the page you are on (ADR 0176)', () => {
+  it('has exactly one marked row, whoever you are and whatever you hid', () => {
+    const noStep = new Set<string>([...OPERATOR_NAV_PATHS, ...FOOTER_NAV_PATHS])
+    for (const isOperator of [false, true]) {
+      for (const choices of [NONE, Object.fromEntries(OPTIONAL_PAGES.map((p) => [p.id, false]))]) {
+        const places = sidebarPlaces({ isOperator, isSuperAdmin: false }, choices)
+        for (const e of NAV_REGISTRY) {
+          const [pathname, query] = e.path.split('?') as [string, string | undefined]
+          const search = query ? `?${query}` : ''
+          if (noStep.has(pathname)) continue
+          const marked = withOpenPage(places, pathname, search).flatMap((p) => p.groups.flatMap((g) => g.entries)).filter((r) => isSidebarRowCurrent(pathname, search, r.path))
+          expect(marked.length, e.path).toBe(1)
+        }
+      }
+    }
+  })
+})
 
 // ADR 0166 (owner, 2026-12-26: "steps are not logical, pages are not arranged logically too").
 describe('the places follow the work (ADR 0166)', () => {

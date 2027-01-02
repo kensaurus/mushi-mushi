@@ -38,7 +38,7 @@ export const OPERATION_CATEGORY_CLASS: Record<OperationCategory, string> = {
 
 const EXACT: Record<string, OperationInfo> = {
   'fast-filter:stage1': {
-    label: 'Fast filter',
+    label: 'Quick check',
     category: 'ingest',
     description: 'Cheap first read of every report. The ones it is sure about stop here; the rest get the full diagnosis.',
     to: '/reports',

@@ -19,6 +19,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { escapeMrkdwn } from './chat-text.ts'
 import type { TrippedStop } from './safety-stops.ts'
+import { readRows } from './paged-read.ts'
 
 export interface SafetyNotifyDeps {
   email: (to: string, subject: string, text: string) => Promise<void>
@@ -116,10 +117,10 @@ async function activeProjectIds(db: SupabaseClient, now: Date): Promise<string[]
   const since = new Date(now.getTime() - 7 * 86_400_000).toISOString()
   const ids = new Set<string>()
   const reads = await Promise.all([
-    db.from('fix_dispatch_jobs').select('project_id').gte('created_at', since).limit(5000),
-    db.from('work_claims').select('project_id').gte('claimed_at', since).limit(5000),
-    db.from('fix_regressions').select('project_id').gte('created_at', since).limit(5000),
-    db.from('llm_invocations').select('project_id').gte('created_at', new Date(now.getTime() - 86_400_000).toISOString()).limit(5000),
+    readRows('fix_dispatch_jobs', (count) => db.from('fix_dispatch_jobs').select('project_id', { count }).gte('created_at', since)),
+    readRows('work_claims', (count) => db.from('work_claims').select('project_id', { count }).gte('claimed_at', since)),
+    readRows('fix_regressions', (count) => db.from('fix_regressions').select('project_id', { count }).gte('created_at', since)),
+    readRows('llm_invocations', (count) => db.from('llm_invocations').select('project_id', { count }).gte('created_at', new Date(now.getTime() - 86_400_000).toISOString())),
   ])
   for (const r of reads) {
     if (r.error) throw new Error(`active apps read failed: ${r.error.message}`)
@@ -165,7 +166,7 @@ export async function runSafetySweep(db: SupabaseClient, deps: SafetyNotifyDeps,
 
   // 3. Drift: once a day per app, after the daily rollup (00:35 UTC).
   const yesterday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1)).toISOString().slice(0, 10)
-  const { data: rolled, error: rolledErr } = await db.from('agent_behaviour_daily').select('project_id').eq('day', yesterday).limit(5000)
+  const { data: rolled, error: rolledErr } = await readRows('agent_behaviour_daily', (count) => db.from('agent_behaviour_daily').select('project_id', { count }).eq('day', yesterday), { by: 'project_id' })
   if (rolledErr) {
     out.errors++
     return out

@@ -449,7 +449,8 @@ export function FixGitGraph({
                   </span>
                 </div>
                 {e.detail && (
-                  <div className="wrap-break-word text-2xs text-fg-muted sm:truncate" title={e.detail}>
+                  // Why a merge went past a hold is read whole, never cut.
+                  <div className={`wrap-break-word text-2xs text-fg-muted ${e.kind === 'pr_state_changed' ? '' : 'sm:truncate'}`} title={e.detail}>
                     {e.kind === 'pr_opened' && prUrl ? (
                       <a
                         href={prUrl}

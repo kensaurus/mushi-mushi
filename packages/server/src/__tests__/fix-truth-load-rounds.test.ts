@@ -158,6 +158,15 @@ describe('loadRecentFixTruths round trips', () => {
     expect(recent.truths.size).toBe(2)
   })
 
+  it('marks the fixes of an app with no live site, from the read it already makes', async () => {
+    const t = seed()
+    t.projects = t.projects!.map((p) => (p.id === P2 ? { ...p, no_live_site: true } : p))
+    const { rounds, result } = await roundTrips((db) => loadRecentFixTruths(db, [P1, P2], NOW), t)
+    expect(rounds).toBe(3)
+    expect(result.attemptsByReport.get(R2)![0]!.no_live_site).toBe(true)
+    expect(result.attemptsByReport.get(R1)![0]!.no_live_site).toBeUndefined()
+  })
+
   it('reads key health itself for a report in a project the caller did not list', async () => {
     // The report row sits in P2 while its attempt says P1: the early read (P1 only) cannot answer.
     // P2 has a working key for the provider that failed, so the answer changes the truth.

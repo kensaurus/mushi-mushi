@@ -158,7 +158,8 @@ export function PageStatus({
         // The numbers share the panel's width in fixed places, split by hairlines (ADR 0147): each one says
         // its own state with a mark and its colour.
         // A column is never narrower than its longest word: at 360 px "Working" broke into "Workin" and "g".
-        <dl className={`grid ${shown.length === 2 ? 'grid-cols-[repeat(2,minmax(min-content,1fr))]' : 'grid-cols-[repeat(3,minmax(min-content,1fr))]'} gap-x-2 gap-y-2 sm:gap-x-0 sm:divide-x sm:divide-rule-subtle ${sentence != null && !restates ? 'mt-3 border-t border-rule-subtle pt-3' : ''}`}>
+        // Two in a row on a phone at 150 %, where three pushed the page sideways.
+        <dl className={`grid ${shown.length === 2 ? 'grid-cols-[repeat(2,minmax(min-content,1fr))]' : 'grid-cols-[repeat(3,minmax(min-content,1fr))] max-[18rem]:grid-cols-[repeat(2,minmax(min-content,1fr))]'} gap-x-2 gap-y-2 sm:gap-x-0 sm:divide-x sm:divide-rule-subtle ${sentence != null && !restates ? 'mt-3 border-t border-rule-subtle pt-3' : ''}`}>
           {shown.map((m) => (
             <MetricItem key={m.label} metric={m} rows={shown.some((s) => s.visual) ? 'max-sm:row-span-3' : 'max-sm:row-span-2'} />
           ))}

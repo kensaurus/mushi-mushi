@@ -1,7 +1,8 @@
 /**
  * FILE: ChromeBreadcrumb.tsx
  * PURPOSE: The page's name in the frame's one bar, with the way back before it, following the sidebar
- *          the user sees (lib/sidebarTree.ts). The page's own title is for screen readers there:
+ *          the user sees (lib/sidebarTree.ts). It is the page's first-level heading, so a screen reader that
+ *          jumps to it hears where it is, not the brand:
  *            - a page of a step is one crumb, "Bugs" or "Robot tests": the menu already
  *              marks the step (ADR 0166);
  *            - a page listed under Home or Settings is "Parent › Page": "Settings", then "Team";
@@ -150,9 +151,12 @@ export function ChromeBreadcrumb() {
           <span aria-hidden className="text-fg-faint">›</span>
         </>
       ) : null}
-      <span className="truncate text-base font-semibold tracking-tight text-fg" aria-current="page" title={current}>
-        {current}
-      </span>
+      {/* The look stays on the span: a heading's own CSS (base-and-density.css) would let a long name wrap. */}
+      <h1 className="flex min-w-0">
+        <span className="truncate text-base font-semibold tracking-tight text-fg" aria-current="page" title={current}>
+          {current}
+        </span>
+      </h1>
     </nav>
   )
 }

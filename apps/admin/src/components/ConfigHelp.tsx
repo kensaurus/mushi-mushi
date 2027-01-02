@@ -60,7 +60,7 @@ interface ConfigHelpProps {
    *  which is what you want 99% of the time — the dictionary is the
    *  source of truth. Override only when the visible UI label is
    *  contextually shorter (e.g. "Threshold" inside a card already titled
-   *  "Stage 1 fast filter"). */
+   *  "Stage 1 quick check"). */
   ariaLabel?: string
 }
 

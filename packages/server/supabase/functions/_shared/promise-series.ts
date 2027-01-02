@@ -12,6 +12,7 @@
  *
  *          Small on purpose: retention-sweep and the api read it without the promise computation.
  */
+import { readRows } from './paged-read.ts'
 
 export const PROMISE_SERIES_PREFIX = 'promise.'
 export const PROMISE_SERIES_KEEP_DAYS = 400
@@ -62,14 +63,13 @@ type Db = any
 /** The last TREND_DAYS days per metric id, oldest first. Throws when the read fails. */
 export async function readPromiseTrends(db: Db, projectId: string, now: Date): Promise<Record<string, TrendPoint[]>> {
   const from = new Date(new Date(seriesDay(now)).getTime() - TREND_DAYS * DAY_MS).toISOString()
-  const { data, error } = await db
+  const { data, error } = await readRows('metric_series', (count) => db
     .from('metric_series')
-    .select('metric_name, ts, value')
+    .select('metric_name, ts, value', { count })
     .eq('project_id', projectId)
     .like('metric_name', `${PROMISE_SERIES_PREFIX}%`)
     .gte('ts', from)
-    .order('ts', { ascending: true })
-    .limit(5000)
+    .order('ts', { ascending: true }))
   if (error) throw new Error(`metric_series: ${error.message}`)
   const out: Record<string, TrendPoint[]> = {}
   for (const r of (data ?? []) as Array<{ metric_name: string; ts: string; value: number }>) {

@@ -515,6 +515,12 @@ export function SdkUpgradeCell({ project, bulk }: { project: BulkUpgradeProject;
           </span>
         </Tooltip>
       )}
+      {/* The chip's hint held the reason, and a phone has no pointer to open it. */}
+      {state.status === 'failed' && state.error && !superseded && (
+        <span className="text-xs text-fg-secondary" data-testid={`sdk-pr-failed-${project.id}`}>
+          {state.error}
+        </span>
+      )}
       {state.syncError && (
         <span className="text-2xs text-danger-foreground" role="status">
           {state.syncError}

@@ -44,6 +44,7 @@ import { isSampleReport } from '../../lib/diagnosisViewed'
 import { WORKFLOW_STEPS, selectableStatus } from './WorkflowStepOverride'
 import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
 import { Sign } from '../signal/Sign'
+import { describeApiError } from '../../lib/humanizeApiError'
 
 const SEV_OPTS = ['critical', 'high', 'medium', 'low']
 /** The classifier's categories; setting one here is a person's triage decision. */
@@ -183,7 +184,7 @@ export function ReportTriageBar({
     )
     setSyncing(false)
     if (!res.ok) {
-      toast.error('Sync failed', 'No external issues were created. Check Integrations for status and credentials.')
+      toast.error('Sync failed', describeApiError(res.error, '').hint)
       return
     }
     const synced = res.data?.synced ?? []

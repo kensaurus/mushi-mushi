@@ -47,6 +47,7 @@ import { FIX_REPAIR_PATHS } from '../../_shared/report-repair.ts'
 import { retryAfter } from '../../_shared/retry-after.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 import { UPKEEP_AGENT } from '../../_shared/upkeep-link.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const tlog = log.child('ux-timeline')
 const READ_URL_TTL_SEC = 3600
@@ -95,14 +96,13 @@ async function timelineSettings(db: Db, projectId: string): Promise<{ keep_relea
  * reports.fixed_at. Null when the view could not be read: the stops and the tile say Not checked.
  */
 async function readFixes(db: Db, projectId: string, since: string): Promise<TimelineReportRow[] | null> {
-  const { data, error } = await db
+  const { data, error } = await readRows('report_repair', (count) => db
     .from('report_repair')
-    .select('report_id, path, repaired_at')
+    .select('report_id, path, repaired_at', { count })
     .eq('project_id', projectId)
     .in('path', [...FIX_REPAIR_PATHS])
     .gte('repaired_at', since)
-    .order('repaired_at', { ascending: false })
-    .limit(2000)
+    .order('repaired_at', { ascending: false }), { by: 'report_id' })
   if (error) {
     tlog.warn('could not read the repairs', { err: errorForLog(error) })
     return null
@@ -137,12 +137,11 @@ async function readTimeline(db: Db, projectId: string) {
       .in('kind', ['loop', 'scorecard'])
       .order('started_at', { ascending: false })
       .limit(RUNS_READ),
-    db
+    readRows('ux_baselines', (count) => db
       .from('ux_baselines')
-      .select('id, surface_key, path, label, viewport, version, release_id, run_id, score, penalty, cost_usd, pinned, created_at, capture_path')
+      .select('id, surface_key, path, label, viewport, version, release_id, run_id, score, penalty, cost_usd, pinned, created_at, capture_path', { count })
       .eq('project_id', projectId)
-      .order('created_at', { ascending: false })
-      .limit(2000),
+      .order('created_at', { ascending: false })),
   ])
   if (rel.error) return { error: rel.error }
   if (runsRes.error) return { error: runsRes.error }
@@ -165,10 +164,10 @@ async function readTimeline(db: Db, projectId: string) {
   const monthStart = new Date(Date.now() - TIMELINE_MONTH_DAYS * 864e5).toISOString()
   const [pages, kept, fixes] = await Promise.all([
     scorecardIds.length
-      ? db.from('ux_surfaces').select('run_id, surface_key, kind, path, label, score').in('run_id', scorecardIds).not('score', 'is', null).limit(5000)
+      ? readRows('ux_surfaces', (count) => db.from('ux_surfaces').select('run_id, surface_key, kind, path, label, score', { count }).in('run_id', scorecardIds).not('score', 'is', null))
       : Promise.resolve({ data: [], error: null }),
     loopIds.length
-      ? db.from('ux_iterations').select('run_id, surface_id').in('run_id', loopIds).eq('outcome', 'accepted').limit(5000)
+      ? readRows('ux_iterations', (count) => db.from('ux_iterations').select('run_id, surface_id', { count }).in('run_id', loopIds).eq('outcome', 'accepted'))
       : Promise.resolve({ data: [], error: null }),
     readFixes(db, projectId, oldest < monthStart ? oldest : monthStart),
   ])

@@ -26,7 +26,7 @@ import { forgetHasAnyProject, forgetProjectNames } from './projectPresence'
 import { forgetNeeds } from './needsYouStore'
 import type * as CrossTeamProject from './crossTeamProject'
 import { inUserRetry } from './userRetry'
-import { askAgain, NO_CONNECTION, NOT_SENT, noNetwork } from './connection'
+import { askAgain, NO_ANSWER, NO_CONNECTION, NOT_SENT, noNetwork } from './connection'
 import { dropKept, wipeDevice } from './onDevice'
 import { isKeptPath, keepRead, readKept } from './keptReads'
 import { fetchKeepingSession, isUnreached, wholeStoredSession } from './storedSession'
@@ -386,7 +386,9 @@ export async function apiFetch<T>(path: string, options?: ApiFetchOptions<T>): P
   const unreached = !value.ok && (value.error?.code === 'NETWORK_ERROR' || value.error?.code === 'TIMEOUT')
   if (!unreached) return value
   const method = (options?.method ?? 'GET').toUpperCase()
-  const said = noNetwork() ? { ...value, error: { ...value.error!, message: withoutNetwork(method) } } : value
+  // Many cards print a refused change's own words, so those are words; a read keeps the cause for its panel's Details.
+  const words = noNetwork() ? withoutNetwork(method) : method !== 'GET' && value.error?.code === 'NETWORK_ERROR' ? NO_ANSWER : null
+  const said = words ? { ...value, error: { ...value.error!, message: words } } : value
   if (method !== 'GET' || options?.body != null || !isKeptPath(path)) return said
   const key = coalesceKey(method, path, null, options?.scope ?? 'project')
   const user = signedInUserId()

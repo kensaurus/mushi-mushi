@@ -20,6 +20,43 @@ export function isLiveObservation(r: { observed_commit: string | null; source: s
 /** fix-live.ts looks for a merged fix in the deploys for this long. */
 export const LIVE_LOOKBACK_DAYS = 30
 
+/** What is stored about a shipped fix reaching production. */
+export interface GoLiveFacts {
+  shipped_at?: string | null
+  merged_at?: string | null
+  live_at?: string | null
+  /** When fix-live.ts last looked for it; null when it never did. Left out by a read that does not ask for it. */
+  live_checked_at?: string | null
+  /** The owner said its app has no live site (projects.no_live_site). */
+  no_live_site?: boolean
+}
+
+/** Why a merged fix has no go-live date, when it is not "no deploy yet". */
+export type NoGoLive = 'no_site' | 'not_recorded' | 'gave_up'
+
+/**
+ * The one rule for what a missing go-live date means; null while a deploy can still be found:
+ *   no_site       nothing deploys: the fix is done;
+ *   not_recorded  it merged before Mushi Mushi kept go-live dates, and nobody ever looked;
+ *   gave_up       fix-live.ts looked for LIVE_LOOKBACK_DAYS and saw no deploy that contains it.
+ * "Not seen in production yet" is true only of the null: 375 bugs fixed before November 2026 said so for
+ * ever, though most had been live for months (2027-01-02).
+ */
+export function noGoLiveReason(fix: GoLiveFacts, nowMs: number): NoGoLive | null {
+  if (fix.live_at) return null
+  if (fix.no_live_site) return 'no_site'
+  const shipped = Date.parse(fix.shipped_at ?? fix.merged_at ?? '')
+  if (fix.live_checked_at === undefined || !(nowMs - shipped > LIVE_LOOKBACK_DAYS * 86_400_000)) return null
+  return fix.live_checked_at ? 'gave_up' : 'not_recorded'
+}
+
+/** What is known of such a fix, and what a person can do about it. */
+export const NO_GO_LIVE_LINE: Readonly<Record<NoGoLive, string>> = {
+  no_site: 'This app has no live site, so the fix is done.',
+  not_recorded: 'Mushi Mushi did not record go-live dates yet. If the bug still happens, reopen it.',
+  gave_up: `Mushi Mushi looked for ${LIVE_LOOKBACK_DAYS} days and saw no deploy that contains it. If the bug still happens, reopen it.`,
+}
+
 /** Report statuses a person or a proof set. Not `fixed`: the merge itself sets that one (fix-merge.ts). */
 const SETTLED_AFTER_MERGE: ReadonlySet<string> = new Set(['verified', 'resolved', 'dismissed'])
 

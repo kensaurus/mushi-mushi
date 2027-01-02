@@ -7,7 +7,7 @@
  */
 
 import { describeErrorDetail } from './apiEnvelope'
-import { NOT_SENT, NOT_SENT_PARTS } from './connection'
+import { NO_ANSWER, NOT_SENT, NOT_SENT_PARTS } from './connection'
 
 export interface HumanizedApiError {
   /** ≤ 70 chars, sentence case. */
@@ -243,7 +243,7 @@ export function humanizeApiError(
       }
       return {
         title: 'Could not reach the Mushi Mushi API.',
-        hint: 'Check your network connection. If you are online, the API may be briefly down — retry in a moment.',
+        hint: 'Check your internet connection. If it works, our server may be down for a moment. Try again.',
         severity: 'soft',
         action: { label: 'Retry', target: { kind: 'retry' } },
         code,
@@ -716,7 +716,7 @@ const MUTATION_CODE_TEXT: Record<string, string> = {
   FORBIDDEN: 'Only organization owners and admins can change this. Ask one of them to make the change.',
   MISSING_AUTH: 'Your session expired. Sign in again, then retry.',
   INVALID_TOKEN: 'Your session expired. Sign in again, then retry.',
-  NETWORK_ERROR: 'Could not reach Mushi Mushi. Check your connection and retry.',
+  NETWORK_ERROR: NO_ANSWER,
   RATE_LIMITED: 'Too many requests: slowing down. Wait a few seconds, then retry.',
   QUOTA_EXCEEDED: 'This needs a plan that includes it. Open Billing to upgrade.',
   FEATURE_NOT_IN_PLAN: 'This needs a plan that includes it. Open Billing to upgrade.',

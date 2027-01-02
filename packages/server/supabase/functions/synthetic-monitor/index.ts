@@ -47,6 +47,7 @@ import {
   type SafeUrlOptions,
 } from '../_shared/inventory-guards.ts'
 import { parseInventoryYaml, type Inventory } from '../_shared/inventory.ts'
+import { readRows } from '../_shared/paged-read.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -156,19 +157,19 @@ async function loadActionsForProject(
   api: ApiDepNode | null
   dbWrite: DbDepNode | null
 }[]> {
-  const { data: actions } = await db
+  const { data: actions } = await readRows('graph_nodes', (count) => db
     .from('graph_nodes')
-    .select('id, label, metadata')
+    .select('id, label, metadata', { count })
     .eq('project_id', projectId)
     .eq('node_type', 'action')
-    .returns<ActionNode[]>()
+    .returns<ActionNode[]>())
   if (!actions || actions.length === 0) return []
 
-  const { data: edges } = await db
+  const { data: edges } = await readRows('graph_edges', (count) => db
     .from('graph_edges')
-    .select('source_node_id, target_node_id, edge_type')
+    .select('source_node_id, target_node_id, edge_type', { count })
     .eq('project_id', projectId)
-    .in('edge_type', ['calls', 'writes'])
+    .in('edge_type', ['calls', 'writes']))
 
   const apiByAction = new Map<string, string>()
   const dbByAction = new Map<string, string>()

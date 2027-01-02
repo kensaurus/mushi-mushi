@@ -468,17 +468,18 @@ function PlanHead({ p, currentPlanId, plans, busy, interval, onSelectPlan, onCan
         const summary = `${currentUsage.apps.toLocaleString()} of ${appsLimit} apps, ${currentUsage.diagnoses.toLocaleString()} of ${diagLimit} diagnoses`
         return (
           <div
-            className={`mt-1.5 flex gap-0.5 ${stacked ? 'flex-wrap gap-x-2' : 'flex-col items-center'} ${FIT_TONE[fit.verdict.tone]}`}
+            className={`mt-1.5 flex gap-0.5 ${stacked ? 'flex-wrap gap-x-2' : 'flex-col items-center'}`}
             aria-label={`Your usage on ${p.display_name}: ${summary}. ${fit.verdict.label}.`}
             title={`On ${p.display_name}: ${summary}.`}
           >
-            <span className="text-xs tabular-nums">
+            {/* Each line in its own tone: with too many apps, a diagnosis count that fits is not red. */}
+            <span className={`text-xs tabular-nums ${FIT_TONE[fit.apps.tone]}`}>
               {currentUsage.apps.toLocaleString()} / {appsLimit} apps
             </span>
-            <span className="text-xs tabular-nums">
+            <span className={`text-xs tabular-nums ${FIT_TONE[fit.diagnoses.tone]}`}>
               {currentUsage.diagnoses.toLocaleString()} / {diagLimit}
             </span>
-            <span className="text-xs font-semibold">
+            <span className={`text-xs font-semibold ${FIT_TONE[fit.verdict.tone]}`}>
               <Sign char={fit.verdict.glyph} className="mr-0.5" />
               {fit.verdict.label}
             </span>

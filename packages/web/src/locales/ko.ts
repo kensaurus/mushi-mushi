@@ -298,7 +298,7 @@ const reporter: ReporterCopy = {
     emailInvalid: '이메일 주소 형식이 아니에요.',
     emailFailed: '이메일 알림을 설정하지 못했어요. 나중에 다시 시도해 주세요.',
     toastReplied: '개발자가 내 제보에 답장했어요',
-    toastFixed: '제보하신 오류의 수정 사항이 준비됐어요',
+    toastFixed: '제보하신 오류의 수정 사항이 준비됐어요. 이제 잘 되나요?',
     view: '보기',
     seeFix: '수정 내용 보기',
   },

@@ -222,47 +222,47 @@ export function ChecksPage() {
         helpHowToUse={`The check that needs you most leads; the rows under it are the others: failed, findings, or a run older than ${STALE_DAYS} days, each with its ▲/▼ change since your last visit. Each mark at the top is one check: press it to open the check. An empty ring is not set up, not run yet, or could not be read: never a pass. Passing (✓) and watching (a pulsing ●) checks fold into one line. A Pro pill means the check needs a plan upgrade.`}
       />
 
-      {/* No app, nothing checked: the setup step leads instead of "No check needs you" (review r4). */}
-      {apps === 'none' && <NoAppState purpose="run its checks" />}
-
-      <PanelGroup data-testid="checks-panel">
-        {apps !== 'none' && (
+      {/* No app, nothing checked: the setup step stands alone, without rows that say "Status unavailable". */}
+      {apps === 'none' ? (
+        <NoAppState purpose="run its checks" />
+      ) : (
+        <PanelGroup data-testid="checks-panel">
           <div data-first-section="">
             <Section title={alerts.length > 0 ? 'Needs you' : 'Every check'}>
               <ChecksLead cards={cards} alerts={alerts} tone={status.tone} sentence={status.sentence} />
             </Section>
           </div>
-        )}
 
-        {timedOut && <CiNotChecked what="Some checks" onRetry={retryReads} testId="checks-not-checked" />}
+          {timedOut && <CiNotChecked what="Some checks" onRetry={retryReads} testId="checks-not-checked" />}
 
-        {open.length > 0 && (
-          <section className="layout-section" data-testid="checks-open">
-            <CheckRows label="The other checks that need a look, worst first" rows={open} first />
-          </section>
-        )}
+          {open.length > 0 && (
+            <section className="layout-section" data-testid="checks-open">
+              <CheckRows label="The other checks that need a look, worst first" rows={open} first />
+            </section>
+          )}
 
-        {idle.map((g) => (
-          <section key={g.word} className="layout-section" aria-labelledby={`checks-idle-${g.state}${g.ran ? '-ran' : ''}`} data-testid="checks-idle">
-            <h2 id={`checks-idle-${g.state}${g.ran ? '-ran' : ''}`} className="section-title">
-              {g.word}
-            </h2>
-            <CheckRows label={g.word} rows={g.cards.map((card) => ({ ...rowProps(card), headed: true }))} />
-          </section>
-        ))}
+          {idle.map((g) => (
+            <section key={g.word} className="layout-section" aria-labelledby={`checks-idle-${g.state}${g.ran ? '-ran' : ''}`} data-testid="checks-idle">
+              <h2 id={`checks-idle-${g.state}${g.ran ? '-ran' : ''}`} className="section-title">
+                {g.word}
+              </h2>
+              <CheckRows label={g.word} rows={g.cards.map((card) => ({ ...rowProps(card), headed: true }))} />
+            </section>
+          ))}
 
-        {folded.length > 0 && (
-          // Nothing else to read: the passing checks are the page, so they stand open.
-          <details className="group layout-section" open={open.length === 0 && idle.length === 0} data-testid="checks-passing">
-            <summary className="flex min-h-6 cursor-pointer list-none items-center gap-2 text-sm max-sm:min-h-10">
-              <span className="font-semibold text-fg">Passing and watching</span>
-              <span className="ml-auto text-sm font-medium text-link group-open:hidden">Show</span>
-              <span className="ml-auto hidden text-sm font-medium text-link group-open:inline">Hide</span>
-            </summary>
-            <CheckRows label="Passing and watching checks" rows={folded.map(rowProps)} />
-          </details>
-        )}
-      </PanelGroup>
+          {folded.length > 0 && (
+            // Nothing else to read: the passing checks are the page, so they stand open.
+            <details className="group layout-section" open={open.length === 0 && idle.length === 0} data-testid="checks-passing">
+              <summary className="flex min-h-6 cursor-pointer list-none items-center gap-2 text-sm max-sm:min-h-10">
+                <span className="font-semibold text-fg">Passing and watching</span>
+                <span className="ml-auto text-sm font-medium text-link group-open:hidden">Show</span>
+                <span className="ml-auto hidden text-sm font-medium text-link group-open:inline">Hide</span>
+              </summary>
+              <CheckRows label="Passing and watching checks" rows={folded.map(rowProps)} />
+            </details>
+          )}
+        </PanelGroup>
+      )}
     </div>
   )
 }

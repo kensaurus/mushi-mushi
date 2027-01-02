@@ -89,6 +89,16 @@ describe('on a phone', () => {
     expect(shown()).toHaveLength(0)
   })
 
+  it('an answer to a press does not wait behind a piece of news', async () => {
+    const run = (t: ReturnType<typeof useToast>) => {
+      t.info('Switched to team Acme')
+      t.error('The job was not started again')
+    }
+    await act(async () => root.render(createElement(ToastProvider, null, createElement(Fire, { run }))))
+    await act(async () => { vi.advanceTimersByTime(400) })
+    expect(shown()).toEqual([expect.stringContaining('The job was not started again')])
+  })
+
   // 2027-01-01: "Not saved" lay over Cancel and Reset while the dialog stayed open for another try.
   it.each([[600, 176], [40, 672]])('stands above an open sheet that starts at %i, or at the top when there is no room', async (top, bottom) => {
     vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(768)

@@ -35,6 +35,7 @@ import {
   DEFERRED_OVER_CAP,
   type AuditFinding,
 } from '../../_shared/work-modes.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -314,14 +315,13 @@ export interface RecheckRow {
  * open slots. `null` on a failed read.
  */
 export async function recheckList(db: Db, projectId: string): Promise<{ reports: RecheckRow[]; deferred: Array<{ id: string; finding: unknown; score: number }>; backlog: { open: number; cap: number } } | null> {
-  const { data, error } = await db
+  const { data, error } = await readRows('reports', (count) => db
     .from('reports')
-    .select('id, status, severity, title, description, created_at, custom_metadata, pattern_key')
+    .select('id, status, severity, title, description, created_at, custom_metadata, pattern_key', { count })
     .eq('project_id', projectId)
     .eq('source', 'code_audit')
     .in('status', [...RECHECK_CLOSES])
-    .order('created_at', { ascending: true })
-    .limit(RECHECK_MAX_ROWS)
+    .order('created_at', { ascending: true }), { atMost: RECHECK_MAX_ROWS })
   if (error) return null
   const backlog = await codeAuditBacklog(db, projectId)
   if (!backlog) return null

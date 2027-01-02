@@ -136,6 +136,18 @@ describe('planFixNotices', () => {
     expect(plan()).toEqual([{ projectId: 'p1', reportId: 'r1', reporterTokenHash: 'rk1_owner', reason: 'live' }])
   })
 
+  it('a report an agent filed asks its followers only, once', () => {
+    const reports = [report({ reporter_kind: 'agent', source: 'widget' })]
+    const said = (type: string, who: string) => ({ report_id: 'r1', notification_type: type, reporter_token_hash: who, status: 'sent', created_at: ago(2 * HOUR) })
+    // The agent was still told `merged` before the rule: that opens nothing.
+    expect(plan({ reports, prior: [said('merged', 'rk1_owner')] })).toEqual([])
+    const person = said('merged', 'rk1_person')
+    expect(plan({ reports, prior: [person, said('fixed', 'rk1_owner')] })).toEqual([
+      { projectId: 'p1', reportId: 'r1', reporterTokenHash: 'rk1_owner', reason: 'live', followersOnly: true },
+    ])
+    expect(plan({ reports, prior: [person, said('fixed', 'rk1_person')] })).toEqual([])
+  })
+
   it('no `merged` notice, no `fixed`: late-silenced merges, left-open findings, pre-change reports', () => {
     expect(plan({ prior: [] })).toEqual([])
   })

@@ -53,6 +53,7 @@ import { JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from './judge-agreement.ts'
 import { fixRisk } from './expectation-contract.ts'
 import { OWN_DISPLAYS_DAYS, sourceSplit, type HealthCloseRow, type HealthRageSessions, type HealthReportRow, type HealthShipRow, type HealthVisitVitals, type OwnDisplaysInput, type PromiseHealthInputs } from './promise-health.ts'
 import { HOLD_DECISION_COLUMNS, HOLD_DECISION_TABLE, holdDecisionFromRow, type HoldDecision } from './fold-holds.ts'
+import { readRows } from './paged-read.ts'
 
 const DAY_MS = 86_400_000
 const REPORT_DAYS = 7
@@ -101,14 +102,13 @@ async function readHighRisk(db: SupabaseClient, projectId: string, since: string
   // Every fix shipped in the window, not only those with a merge or fold decision: a batch ship
   // writes none, so this read "1 of 1" while 78 fixes shipped (console walk r8, 2026-12-11, #2).
   const [decisions, ships] = await Promise.all([
-    db
+    readRows('fix_decisions', (count) => db
       .from('fix_decisions')
-      .select('fix_attempt_id, decision, decided_by_kind, actor_evidence, decided_at')
+      .select('fix_attempt_id, decision, decided_by_kind, actor_evidence, decided_at', { count })
       .eq('project_id', projectId)
       .gte('decided_at', since)
-      .order('decided_at', { ascending: false })
-      .limit(2000),
-    db.from('fix_attempts').select('id, shipped_at').eq('project_id', projectId).gte('shipped_at', since).order('shipped_at', { ascending: false }).limit(2000),
+      .order('decided_at', { ascending: false })),
+    readRows('fix_attempts', (count) => db.from('fix_attempts').select('id, shipped_at', { count }).eq('project_id', projectId).gte('shipped_at', since).order('shipped_at', { ascending: false })),
   ])
   if (decisions.error || ships.error) return { high: null, lastAt: null }
   const rows = (decisions.data ?? []) as Array<{ fix_attempt_id: string; decision: string; decided_by_kind: string; actor_evidence: string | null; decided_at: string }>
@@ -131,13 +131,12 @@ async function readHighRisk(db: SupabaseClient, projectId: string, since: string
   // Attention from before the window can still be the read that preceded a decision in it.
   const attentionSince = new Date(now - 2 * SUPERVISION_DAYS * DAY_MS).toISOString()
   const attention = await Promise.all(chunk([...highIds, ...unknownIds], ID_CHUNK).map((part) =>
-    db.from('fix_attention_events')
-      .select('fix_attempt_id, source, actor_kind, dwell_bucket, state, at')
+    readRows('fix_attention_events', (count) => db.from('fix_attention_events')
+      .select('fix_attempt_id, source, actor_kind, dwell_bucket, state, at', { count })
       .eq('project_id', projectId)
       .eq('actor_kind', 'person')
       .in('fix_attempt_id', part)
-      .gte('at', attentionSince)
-      .limit(5000)))
+      .gte('at', attentionSince))))
   // R4-2: a console view counts as a read only for a fix a verified person decided (fix-supervision.ts).
   const verifiedIds = await loadVerifiedIds(db, projectId, rows)
   const attentionRows = attention.some((r) => r.error) || !verifiedIds
@@ -154,12 +153,11 @@ async function readHighRisk(db: SupabaseClient, projectId: string, since: string
  * counts as a first read: never as checked.
  */
 async function readGrades(db: SupabaseClient, projectId: string, since: string): Promise<Array<{ created_at: string; agreed: boolean; source: string | null; reporter_kind: string | null; known_by: string | null }> | null> {
-  const { data, error } = await db
+  const { data, error } = await readRows('classification_evaluations', (count) => db
     .from('classification_evaluations')
-    .select('created_at, report_id, eb_agreed:suggested_correction->breakdown->agreed')
+    .select('created_at, report_id, eb_agreed:suggested_correction->breakdown->agreed', { count })
     .eq('project_id', projectId)
-    .gte('created_at', since)
-    .limit(5000)
+    .gte('created_at', since))
   if (error) return null
   const graded: Array<{ created_at: string; agreed: boolean; report_id: string | null }> = []
   for (const r of (data ?? []) as Array<{ created_at: string; report_id?: string | null; eb_agreed?: unknown }>) {
@@ -299,13 +297,12 @@ async function readUserCloses(db: SupabaseClient, projectId: string, since: stri
   const rows = (data ?? []) as Array<{ id: string; closed_reason: string | null; closed_at: string | null; updated_at: string | null; expired_at: string | null }>
   if (rows.length === 0) return []
   const notices = await Promise.all(chunk(rows.map((r) => r.id), ID_CHUNK).map((part) =>
-    db.from('reporter_notifications')
-      .select('report_id, notification_type')
+    readRows('reporter_notifications', (count) => db.from('reporter_notifications')
+      .select('report_id, notification_type', { count })
       .eq('project_id', projectId)
       .eq('status', 'sent')
       .in('notification_type', [...CLOSE_NOTICE_TYPES])
-      .in('report_id', part)
-      .limit(5000)))
+      .in('report_id', part))))
   if (notices.some((n) => n.error)) return null
   const told = new Map<string, Set<string>>()
   for (const n of notices.flatMap((x) => (x.data ?? []) as Array<{ report_id: string; notification_type: string }>)) {

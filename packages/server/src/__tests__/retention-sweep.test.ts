@@ -377,8 +377,9 @@ describe('Timeline baseline retention (ADR 0072)', () => {
           select: () => chain,
           eq: () => chain,
           order: () => chain,
-          limit: () => chain,
-          returns: async () => ({ data: rows, error: null }),
+          returns: () => chain,
+          // The database gives at most 1,000 rows an answer.
+          range: async (from: number, to: number) => ({ data: rows.slice(from, Math.min(to + 1, from + 1000)), count: rows.length, error: null }),
           delete: () => ({ eq: () => ({ in: async (_c: string, ids: string[]) => (deleted.push(ids), { error: null }) }) }),
         }
         return chain
@@ -395,6 +396,13 @@ describe('Timeline baseline retention (ADR 0072)', () => {
     expect(res.deleted).toBe(2)
     expect(removed).toEqual([['p1/baselines/home/desktop/d2.png', 'p1/baselines/home/desktop/d1.png']])
     expect(deleted).toEqual([['d2', 'd1']])
+  })
+
+  it('reaches the oldest releases of an app with more than 1,000 stored screens', async () => {
+    const rows = Array.from({ length: 1205 }, (_, i) => ({ ...row(`n${i}`, 1), surface_key: i < 1202 ? `screen-${i}` : 'last', capture_path: `p1/n${i}.png` }))
+    const { db, deleted } = dbWith(rows, 2)
+    expect((await sweepUxBaselines(db as never)).deleted).toBe(1)
+    expect(deleted).toEqual([['n1204']])
   })
 
   it('keeps the rows when the file delete fails, so the next sweep retries', async () => {

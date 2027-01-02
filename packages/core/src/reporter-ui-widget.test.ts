@@ -16,6 +16,7 @@ import {
   reporterTimelineEntryText,
   reporterToastMessage,
   reporterToastNews,
+  reporterToastReportId,
 } from './reporter-ui';
 
 describe('sending a report', () => {
@@ -90,10 +91,35 @@ describe('next-visit toast', () => {
     expect(reporterToastNews({ unread_total: 1, latest: [reply] }, at(3), true)).toBeNull();
   });
 
+  it('asks whether the fix works first, and only about that report', () => {
+    const at = (h: number) => `2026-12-30T0${h}:00:00+00:00`;
+    const merged = { kind: 'merged', report_id: 'r1', at: at(5) };
+    const fix = { kind: 'fixed', report_id: 'r2', at: at(4) };
+    const reply = { kind: 'comment', report_id: 'r3', at: at(3) };
+    const feed = { unread_total: 6, latest: [reply, merged, fix] };
+    // A person's answer still goes first, once; then the question, never "5 updates".
+    expect(reporterToastNews(feed, '', true)!.latest).toEqual([reply]);
+    const news = reporterToastNews(feed, at(3), true)!;
+    expect(news).toEqual({ unread_total: 1, latest: [fix] });
+    expect(reporterToastReportId(news)).toBe('r2');
+    expect(reporterToastNews(feed, at(3), false)).toBeNull();
+    expect(reporterToastNews({ unread_total: 2, latest: [merged, merged] }, '', true)!.unread_total).toBe(2);
+  });
+
+  it.each([
+    ['en', 'A fix for your bug is ready. Does it work for you?'],
+    ['ja', '報告した不具合の修正が届きました。直っているか確かめてもらえますか？'],
+    ['es', 'Hay una corrección para tu error. ¿Te funciona?'],
+    ['th', 'มีการแก้ไขบั๊กที่คุณรายงานมาให้แล้ว ตอนนี้ใช้ได้หรือยัง?'],
+    ['zh', '你反馈的问题有修复了，现在正常了吗？'],
+  ])('asks it in %s', (locale, text) => {
+    for (const kind of ['fixed', 'released']) expect(reporterToastMessage({ unread_total: 1, latest: [{ kind }] }, locale)).toBe(text);
+  });
+
   it('says what happened, or collapses several updates', () => {
     const one = (kind: string) => ({ unread_total: 1, latest: [{ kind }] });
     expect(reporterToastMessage(one('comment'))).toBe('The developer replied to your report');
-    expect(reporterToastMessage(one('released'))).toBe('A fix for your bug is ready');
+    expect(reporterToastMessage(one('released'))).toBe('A fix for your bug is ready. Does it work for you?');
     expect(reporterToastMessage({ unread_total: 3, latest: [{ kind: 'comment' }] })).toBe('3 updates on your reports');
     // A status change with no wording of its own used to read "1 updates on your reports".
     expect(reporterToastMessage(one('classified'))).toBe('1 update on your report');

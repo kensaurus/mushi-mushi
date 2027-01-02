@@ -351,6 +351,10 @@ async function shapeRow(
 const isAnswer = (n: { notification_type: string }): boolean =>
   n.notification_type === 'comment_reply' || n.notification_type === 'info_requested';
 
+/** What the notice shows first: a person's answer, then a question only the reporter can answer. */
+const noticeRank = (n: { notification_type: string }): number =>
+  isAnswer(n) ? 2 : ['fixed', 'released'].includes(timelineKindForNotification(n.notification_type) ?? '') ? 1 : 0;
+
 function authFailure(c: Context, auth: Extract<ReporterAuth, { ok: false }>): Response {
   return c.json({ ok: false, error: { code: auth.code, message: auth.message } }, auth.status as 400 | 401);
 }
@@ -517,8 +521,8 @@ export function registerReporterInboxRoutes(
 
     const latest = rows
       .filter((n) => timelineKindForNotification(n.notification_type) || isAnswer(n))
-      // A person's answer first: three newer status changes must not push it out of the notice.
-      .sort((a, b) => Number(isAnswer(b)) - Number(isAnswer(a)))
+      // A person's answer first, then "does the fix work?": three newer status changes must not push them out of the notice.
+      .sort((a, b) => noticeRank(b) - noticeRank(a))
       .slice(0, 3)
       .map((n) => ({
         // A followed report is shown under the reporter's own id, never the other reporter's.

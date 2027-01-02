@@ -12,7 +12,7 @@ import { CI_OUTCOME_META, formatSeconds, type CiActivity } from '../../lib/ciVie
 import { CiJobOutcomeChip } from './CiJobOutcomeChip'
 import { Card } from '../ui'
 import { IconExternalLink } from '../icons'
-import { consoleWeekday } from '../../lib/format'
+import { consoleDate, consoleWeekday } from '../../lib/format'
 
 export function DrawerSection({ title, children, hint }: { title: string; children: ReactNode; hint?: ReactNode }) {
   return (
@@ -112,7 +112,7 @@ export function ActivityBars({ activity }: { activity: CiActivity }) {
         {activity.days.map((d) => {
           const total = d.passed + d.failed + d.infra + d.other
           if (!d.covered) {
-            const none = `${weekday(d.day)} ${d.day}: no data (older than the jobs Mushi Mushi holds)`
+            const none = `${weekday(d.day)} ${consoleDate(d.day, { timeZone: 'UTC' })}: no data (older than the jobs Mushi Mushi holds)`
             return (
               <li key={d.day} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1" title={none} aria-label={none}>
                 <span className="text-3xs text-fg-faint">–</span>
@@ -121,7 +121,7 @@ export function ActivityBars({ activity }: { activity: CiActivity }) {
               </li>
             )
           }
-          const words = `${weekday(d.day)} ${d.day}: ${total} job${total === 1 ? '' : 's'} (${d.passed} passed, ${d.failed} failed, ${d.infra} machine stopped, ${d.other} cancelled or skipped)`
+          const words = `${weekday(d.day)} ${consoleDate(d.day, { timeZone: 'UTC' })}: ${total} job${total === 1 ? '' : 's'} (${d.passed} passed, ${d.failed} failed, ${d.infra} machine stopped, ${d.other} cancelled or skipped)`
           return (
             <li key={d.day} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1" title={words} aria-label={words}>
               <span className="text-3xs text-fg-muted tabular-nums">{total || ''}</span>

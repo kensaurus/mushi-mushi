@@ -12,7 +12,9 @@ function fakeDb(nodes: Array<{ id: string; label: string }>, parsed: unknown) {
       const chain = {
         select: () => chain,
         eq: () => chain,
-        returns: async () => ({ data: nodes, error: null }),
+        returns: () => chain,
+        order: () => chain,
+        range: async () => ({ data: nodes, count: nodes.length, error: null }),
         maybeSingle: async () => ({ data: parsed === undefined ? null : { parsed }, error: null }),
       }
       void table

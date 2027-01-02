@@ -83,7 +83,7 @@ describe('SpendList', () => {
   const unread = { loading: false, failed: false, onRetry: () => {} }
   it('names tasks in words, the most expensive first', () => {
     show(<SpendList what="what each task cost" totals={{ 'fast-filter:stage1': 0.05, 'classify-report:stage2': 0.75 }} unread={unread} empty="None." name={(op) => <TaskName operation={op} />} />)
-    expect([...host.querySelectorAll('li a')].map((a) => a.textContent)).toEqual(['Classify report', 'Fast filter'])
+    expect([...host.querySelectorAll('li a')].map((a) => a.textContent)).toEqual(['Classify report', 'Quick check'])
   })
   it('a list that could not be read is not an empty one', () => {
     show(<SpendList what="what each task cost" totals={{}} unread={{ ...unread, failed: true }} empty="None." name={(k) => k} />)

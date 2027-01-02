@@ -394,7 +394,7 @@ export function TesterAppsPage() {
             ))}
           </ListRows>
           <div className="mt-3 text-sm text-fg-secondary">
-            <p>1,000 pts = $10 gift card or $13 Mushi Mushi Pro credit.</p>
+            <p>1,000 pts = $10 gift card or $13 Mushi Mushi credit.</p>
             <p>Redeeming isn&apos;t open yet. Your points stay in your wallet.</p>
           </div>
         </Section>

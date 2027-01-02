@@ -43,22 +43,35 @@ describe('PageHeaderBar in the top bar', () => {
 
   it('stands in the bar with its views and actions, and leaves nothing in the page', () => {
     render(bar, head('Home', { strip: createElement('nav', null, 'Views'), children: createElement('button', null, 'Do it') }))
-    expect(bar.textContent).toBe('HomeViewsDo it')
-    // The breadcrumb in the same bar says the name, so this one is heard only.
-    expect(bar.querySelector('h2')!.className).toBe('sr-only')
+    // The breadcrumb in the same bar is the page's name and its heading: the head does not say it again.
+    expect(bar.textContent).toBe('ViewsDo it')
+    expect(bar.querySelector('h1, h2')).toBeNull()
     expect(page.childElementCount).toBe(0)
   })
 
   it('stays in the page without a bar: a phone, focus mode', () => {
-    render(null, head('Home'))
-    expect(heads(page)).toEqual(['Home'])
+    render(null, head('Home'), head('A part of it'))
+    // No breadcrumb there: the page's own title is the first-level heading, and only that one.
+    expect([...page.querySelectorAll('h1')].map((h) => h.textContent)).toEqual(['Home'])
+    expect(heads(page)).toEqual(['A part of it'])
+  })
+
+  it('without a bar, an open bug names the page while the list under it is away', () => {
+    const at = document.createElement('div')
+    at.id = 'open-bug-line'
+    document.body.appendChild(at)
+    render(null, head('Bugs', { away: true }), head('One bug', { toolbarSlotId: at.id }))
+    expect([...page.querySelectorAll('h1')].map((h) => h.textContent)).toEqual(['One bug'])
+    render(null, head('Bugs'), head('One bug', { toolbarSlotId: at.id }))
+    expect([...page.querySelectorAll('h1')].map((h) => h.textContent)).toEqual(['Bugs'])
+    at.remove()
   })
 
   it('takes one head: a second one stays where it is written, and a head that is away gives its place back', () => {
     render(bar, head('Home'), head('A part of it'))
-    expect([heads(bar), heads(page)]).toEqual([['Home'], ['A part of it']])
+    expect([bar.childElementCount, heads(page)]).toEqual([1, ['A part of it']])
     render(bar, head('Home', { away: true }))
-    expect(heads(bar)).toEqual([])
+    expect(bar.childElementCount).toBe(0)
   })
 })
 

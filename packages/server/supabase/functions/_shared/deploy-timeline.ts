@@ -33,6 +33,7 @@
  * Pure: the route reads the rows and passes them in; vitest imports this file directly.
  */
 
+import { confirmedBy, type ConfirmedBy } from './assessment.ts'
 import { failedDeployRunsFromJobs, sameCommit, type CiJobRow } from './fix-live.ts'
 import { isLiveObservation } from './live-observation.ts'
 import { deployVersion, latestSeenVersion, liveDeployFrom, type LiveDeploy, type SeenVersion, type VersionReport } from './seen-version.ts'
@@ -76,6 +77,10 @@ export interface TimelineReportRow {
   summary?: string | null
   description?: string | null
   status: string | null
+  /** The proof of a `verified` report (assessment.ts confirmedBy). */
+  verified_at?: string | null
+  resolution_kind?: string | null
+  resolution_at?: string | null
   app_version?: string | null
   sentry_release?: string | null
   created_at?: string
@@ -93,6 +98,8 @@ interface TimelineFix {
   title: string
   /** live: in production; confirmed: in production and proved to work (E4); merged: no deploy seen since. */
   state: 'live' | 'confirmed' | 'merged'
+  /** For a confirmed fix: who proved it. */
+  confirmedBy?: ConfirmedBy
   prNumber: number | null
   prUrl: string | null
   /** For merged fixes: when it merged (or its batch shipped). For live ones: when it went live. */
@@ -225,7 +232,7 @@ export function buildDeployTimeline(input: DeployTimelineInput): DeployTimeline 
   const carry = (row: DeployRow, a: TimelineAttemptRow, reportId: string, at: string) => {
     seenReports.add(reportId)
     const report = reports.get(reportId)
-    const fix: TimelineFix = { reportId, title: titleOf(report, reportId), state: report?.status === 'verified' ? 'confirmed' : 'live', ...fixPr(a), at }
+    const fix: TimelineFix = { reportId, title: titleOf(report, reportId), ...(report?.status === 'verified' ? { state: 'confirmed', confirmedBy: confirmedBy(report) } : { state: 'live' }), ...fixPr(a), at }
     if (row.fixes.length < FIXES_PER_DEPLOY) row.fixes.push(fix)
     else row.moreFixes++
   }

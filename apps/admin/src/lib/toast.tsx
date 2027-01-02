@@ -185,6 +185,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           ...prev,
           { id, tone: normalisedTone, title: finalTitle, description, duration: dur, action, waiting },
         ]
+        // On a phone, the answer to a press does not wait behind a piece of news.
+        const news = waiting && normalisedTone !== 'info' ? prev.find((t) => t.tone === 'info' && !t.waiting && !t.closing) : undefined
+        if (news) queueMicrotask(() => dismiss(news.id))
         // Cap the stack: when over the limit, dismiss the oldest non-closing
         // toast immediately so the new one has room. We don't dismiss closing
         // ones (already animating out) to avoid double-fire.

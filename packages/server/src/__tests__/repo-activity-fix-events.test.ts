@@ -93,7 +93,7 @@ describe('GET /v1/admin/repo/activity', () => {
     db.from = ((table: string) => {
       if (table !== 'fix_events') return realFrom(table)
       const q: Record<string, unknown> = {}
-      for (const m of ['select', 'eq', 'in', 'order', 'limit']) q[m] = () => q
+      for (const m of ['select', 'eq', 'in', 'order', 'limit', 'range']) q[m] = () => q
       q.then = (resolve: (v: unknown) => unknown) =>
         Promise.resolve({ data: null, error: { message: '' }, status: 525, statusText: '' }).then(resolve)
       return q

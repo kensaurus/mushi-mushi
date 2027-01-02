@@ -48,6 +48,9 @@ const MAX_SOURCES = 25
 /** GitHub checks per lookup, so a long list never waits on 25 round trips. */
 const MAX_PROBES = 6
 const SHARES_PER_HOUR = 10
+/** A refused read is not "no repo" and not "no access": it is said as what it is. */
+const UNREAD = 'unread' as const
+const SAFE_UNREAD_TEXT = "Mushi Mushi could not read the apps' GitHub settings. Try again."
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -58,11 +61,12 @@ interface TargetRepo {
 }
 
 /** This app's repo: its primary repo row, else the first row, else the legacy setting. */
-async function targetRepo(db: Db, projectId: string): Promise<TargetRepo | null> {
-  const [{ data: rows }, { data: settings }] = await Promise.all([
+async function targetRepo(db: Db, projectId: string): Promise<TargetRepo | null | typeof UNREAD> {
+  const [{ data: rows, error: rowsError }, { data: settings, error: settingsError }] = await Promise.all([
     db.from('project_repos').select('id, repo_url, is_primary').eq('project_id', projectId),
     db.from('project_settings').select('github_repo_url').eq('project_id', projectId).maybeSingle(),
   ])
+  if (rowsError || settingsError) return UNREAD
   const list = ((rows ?? []) as Array<{ id: string; repo_url: string | null; is_primary: boolean | null }>).filter((r) => r.repo_url)
   const row = list.find((r) => r.is_primary) ?? list[0] ?? null
   const ref = parseGithubRepoUrl(row?.repo_url ?? (settings as { github_repo_url?: string | null } | null)?.github_repo_url ?? null)
@@ -70,7 +74,7 @@ async function targetRepo(db: Db, projectId: string): Promise<TargetRepo | null>
 }
 
 /** The other apps this person owns or administers, with the GitHub access each has stored. */
-async function managedSources(c: Parameters<typeof callerCanAccessProjects>[0], db: Db, userId: string, exclude: string): Promise<ShareSource[]> {
+async function managedSources(c: Parameters<typeof callerCanAccessProjects>[0], db: Db, userId: string, exclude: string): Promise<ShareSource[] | typeof UNREAD> {
   const ids = (await enumerateAccessibleProjectIds(c, db, userId)).filter((id) => id !== exclude).slice(0, MAX_SOURCES)
   if (ids.length === 0) return []
   const roles = await callerCanAccessProjects(c, db, userId, ids)
@@ -79,17 +83,21 @@ async function managedSources(c: Parameters<typeof callerCanAccessProjects>[0], 
     return a?.allowed && (a.role === 'owner' || a.role === 'admin')
   })
   if (managed.length === 0) return []
-  const [{ data: projects }, { data: settings }, { data: repos }] = await Promise.all([
+  const [{ data: projects, error: projectsError }, { data: settings, error: settingsError }, { data: repos, error: reposError }] = await Promise.all([
     db.from('projects').select('id, name').in('id', managed),
     db.from('project_settings').select('project_id, github_installation_token_ref').in('project_id', managed),
     db.from('project_repos').select('project_id, repo_url, github_app_installation_id').in('project_id', managed),
   ])
+  if (projectsError || settingsError || reposError) return UNREAD
   return shareSourceOrder({
     projects: (projects ?? []) as Array<{ id: string; name: string | null }>,
     settings: (settings ?? []) as Array<{ project_id: string; github_installation_token_ref: string | null }>,
     repos: (repos ?? []) as Array<{ project_id: string; repo_url: string | null; github_app_installation_id: number | null }>,
   })
 }
+
+/** An App installation is written to this app's repo row, so without a row only a token can be shared. */
+const usableFor = (sources: ShareSource[], target: TargetRepo) => sources.filter((s) => s.via === 'token' || target.rowId)
 
 /** The source's access as a usable token, or null when it no longer works. Never logged. */
 async function sourceToken(db: Db, source: ShareSource): Promise<string | null> {
@@ -143,10 +151,13 @@ export function registerGithubShareRoutes(app: Hono<{ Variables: Variables }>): 
     const access = await callerCanAccessProject(c, db, userId, projectId)
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
     const target = await targetRepo(db, projectId)
+    if (target === UNREAD) return jsonError(c, 'DB_ERROR', SAFE_UNREAD_TEXT, 500)
     const repo = target ? `${target.ref.owner}/${target.ref.repo}` : null
     // Only someone who may change this app's access is offered the button.
     if (!target || (access.role !== 'owner' && access.role !== 'admin')) return c.json({ ok: true, data: { repo, candidate: null } })
-    const found = await firstWorking(db, await managedSources(c, db, userId, projectId), target.ref)
+    const sources = await managedSources(c, db, userId, projectId)
+    if (sources === UNREAD) return jsonError(c, 'DB_ERROR', SAFE_UNREAD_TEXT, 500)
+    const found = await firstWorking(db, usableFor(sources, target), target.ref)
     return c.json({
       ok: true,
       data: { repo, candidate: found ? { projectId: found.source.projectId, name: found.source.name, via: found.source.via } : null },
@@ -171,11 +182,13 @@ export function registerGithubShareRoutes(app: Hono<{ Variables: Variables }>): 
     const rate = await claimTenantRateLimit(db, `project:${projectId}:github_share`, SHARES_PER_HOUR, 3600)
     if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, jsonError(c, 'RATE_LIMITED', `At most ${SHARES_PER_HOUR} tries an hour.`, 429))
     const target = await targetRepo(db, projectId)
+    if (target === UNREAD) return jsonError(c, 'DB_ERROR', SAFE_UNREAD_TEXT, 500)
     if (!target) return jsonError(c, 'NO_REPO', "Link this app's GitHub repo first (Integrations, GitHub).", 409)
 
-    const sources = (await managedSources(c, db, userId, projectId)).filter((s) => s.projectId === sourceId)
+    const sources = await managedSources(c, db, userId, projectId)
+    if (sources === UNREAD) return jsonError(c, 'DB_ERROR', SAFE_UNREAD_TEXT, 500)
     // The App first (short-lived tokens, nothing copied), then a stored token; only one that reaches this repo.
-    const usable = sources.filter((s) => s.via === 'token' || target.rowId)
+    const usable = usableFor(sources.filter((s) => s.projectId === sourceId), target)
     const found = await firstWorking(db, usable, target.ref)
     if (!found) {
       return jsonError(c, 'SOURCE_CANNOT_REACH', `That app's GitHub access cannot open ${target.ref.owner}/${target.ref.repo}. Connect GitHub for this app instead.`, 409)
@@ -193,6 +206,12 @@ export function registerGithubShareRoutes(app: Hono<{ Variables: Variables }>): 
       }
       const { error } = await db.from('project_settings').upsert({ project_id: projectId, github_installation_token_ref: ref }, { onConflict: 'project_id' })
       if (error) return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not save the access. Try again.', 500)
+      // An installation on the repo row is used before the stored token (resolveProjectGithubToken), so the
+      // old one goes: with it left there, every call would still go out with the access that did not work.
+      if (target.rowId) {
+        const { error: rowError } = await db.from('project_repos').update({ github_app_installation_id: null }).eq('id', target.rowId).eq('project_id', projectId)
+        if (rowError) return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not save the access. Try again.', 500)
+      }
     }
 
     await logAudit(db, projectId, userId, 'settings.updated', 'github_access', projectId, {

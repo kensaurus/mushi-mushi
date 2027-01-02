@@ -167,6 +167,7 @@ import { runStatusTransitionSideEffects } from '../_shared/report-transition.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import { runWithKeyPrivacy } from '../_shared/route-request-params.ts'
 import { recordRecentRecurrences, recordShippedGuards } from '../_shared/bug-guards-db.ts'
+import { readRows } from '../_shared/paged-read.ts'
 
 const log = rootLog.child('fix-verifier')
 
@@ -1291,23 +1292,21 @@ export function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
   return {
     now,
     readDeployJobs: async (since) => {
-      const { data, error } = await db
+      const { data, error } = await readRows('ci_jobs', (count) => db
         .from('ci_jobs')
-        .select('project_id, repo, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at, run_updated_at')
+        .select('project_id, repo, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at, run_updated_at', { count })
         .ilike('workflow_name', '%deploy%')
-        .gte('completed_at', since)
-        .limit(2000)
+        .gte('completed_at', since))
       if (error) throw new Error(error.message)
       return withDefaultBranch(db, (data ?? []) as Array<CiJobRow & { repo: string }>)
     },
     readMirroredCommits: async (projectIds, since) => {
-      const { data, error } = await db
+      const { data, error } = await readRows('deploy_observations', (count) => db
         .from('deploy_observations')
-        .select('project_id, observed_commit')
+        .select('project_id, observed_commit', { count })
         .in('project_id', projectIds)
         .eq('source', 'workflow_run')
-        .gte('observed_at', since)
-        .limit(2000)
+        .gte('observed_at', since))
       if (error) throw new Error(error.message)
       return ((data ?? []) as Array<{ project_id: string; observed_commit: string | null }>).filter((r) => !!r.observed_commit) as never
     },
@@ -1480,7 +1479,7 @@ export function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
       return (data ?? []) as FixNoticeAttempt[]
     },
     readReports: async (ids) => {
-      const { data, error } = await db.from('reports').select('id, project_id, status, reporter_token_hash, fixed_release_id, custom_metadata, verified_at, reopened_at, environment').in('id', ids)
+      const { data, error } = await db.from('reports').select('id, project_id, status, reporter_token_hash, fixed_release_id, custom_metadata, verified_at, reopened_at, environment, reporter_kind, source').in('id', ids)
       if (error) throw new Error(error.message)
       return (data ?? []) as never
     },
@@ -1526,8 +1525,8 @@ export function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
       // Rows in any status (a discarded `fixed` is still a decision), and the ledger too: a reporter
       // with in-app updates off has only an `in_app` skipped "in_app_off" ledger row for `merged`.
       const [rows, ledger] = await Promise.all([
-        db.from('reporter_notifications').select('report_id, notification_type, reporter_token_hash, status, created_at').in('report_id', ids).in('notification_type', ['merged', 'fixed']).limit(2000),
-        db.from('notification_deliveries').select('report_id, notification_type, reporter_token_hash, status, created_at').in('report_id', ids).in('notification_type', ['merged', 'fixed']).limit(2000),
+        readRows('reporter_notifications', (count) => db.from('reporter_notifications').select('report_id, notification_type, reporter_token_hash, status, created_at', { count }).in('report_id', ids).in('notification_type', ['merged', 'fixed'])),
+        readRows('notification_deliveries', (count) => db.from('notification_deliveries').select('report_id, notification_type, reporter_token_hash, status, created_at', { count }).in('report_id', ids).in('notification_type', ['merged', 'fixed'])),
       ])
       if (rows.error) throw new Error(rows.error.message)
       if (ledger.error) throw new Error(ledger.error.message)

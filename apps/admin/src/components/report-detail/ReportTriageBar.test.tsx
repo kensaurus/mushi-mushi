@@ -286,6 +286,15 @@ describe('Sync to destinations (#84)', () => {
     expect(apiFetch).toHaveBeenCalledWith('/v1/admin/integrations/sync/report-1', { method: 'POST' })
     expect(toast.info).not.toHaveBeenCalled()
   })
+
+  it('a refused sync says why', async () => {
+    toast.error.mockReset()
+    pageData.current = { integrations: [], syncDestinations: ['linear'] }
+    apiFetch.mockResolvedValue({ ok: false, error: { code: 'ARCHIVED', message: 'This app is archived, so nothing was sent.' } })
+    await render(choice([FRONTEND], 'repo-front'))
+    await act(async () => buttonByText('Sync to 1 destination')?.click())
+    expect(toast.error).toHaveBeenCalledWith('Sync failed', 'This app is archived, so nothing was sent.')
+  })
 })
 
 describe('No sync destination (sweep 2026-11-18)', () => {

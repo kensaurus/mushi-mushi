@@ -173,7 +173,7 @@ describe('update toast', () => {
     news(fix)
     await openApp()
     await vi.waitFor(() => expect(shown()).toHaveLength(1))
-    expect(shown()).toEqual([{ message: 'A fix for your bug is ready', reportId: 'r2' }])
+    expect(shown()).toEqual([{ message: 'A fix for your bug is ready. Does it work for you?', reportId: 'r2' }])
     news(fix, answer)
     await comeBack()
     expect(shown().slice(1)).toEqual([{ message: REPLIED, reportId: 'r1', answerAt: answer.at }])

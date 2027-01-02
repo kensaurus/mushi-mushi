@@ -242,7 +242,7 @@ describe('buildDiagnosisGraph verdicts', () => {
     const live = { state: 'live', label: 'Live', line: '', action: { kind: 'none', label: '' }, fix_offered: false } as NonNullable<ReportDetail['bug_state']>
     expect(buildDiagnosisGraph(report({ status: 'fixed', bug_state: live })).verdict).toEqual({ tone: 'ok', label: 'Live, not confirmed' })
     const shipped = { ...live, state: 'merged', label: 'Shipped' } as NonNullable<ReportDetail['bug_state']>
-    expect(buildDiagnosisGraph(report({ status: 'fixed', bug_state: shipped })).verdict).toEqual({ tone: 'info', label: 'Shipped, not in production yet' })
+    expect(buildDiagnosisGraph(report({ status: 'fixed', bug_state: shipped })).verdict).toEqual({ tone: 'info', label: 'Shipped, not live yet' })
     expect(buildDiagnosisGraph(report({ status: 'fixed', bug_state: live, live_confirmation: { by: 'acceptance', at: null } })).verdict).toEqual({ tone: 'ok', label: 'Confirmed: the fix works' })
     expect(buildDiagnosisGraph(report({ status: 'verified' })).verdict).toEqual({ tone: 'ok', label: 'Confirmed: the fix works' })
     for (const status of ['fixed', 'resolved']) expect(buildDiagnosisGraph(report({ status })).verdict.label).not.toMatch(/\bfixed\b/i)

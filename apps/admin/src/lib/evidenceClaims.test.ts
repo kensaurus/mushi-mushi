@@ -63,13 +63,17 @@ describe('evidenceClaims', () => {
       expect(fixed({ live_confirmation: { by: 'person', at: null } }).text).toBe('Confirmed: a person said it works')
       expect(fixed({ live_confirmation: { by: 'check', at: null } }).text).toBe('Confirmed: its check passed again')
       expect(fixed({ live_confirmation: { by: 'acceptance', at: null } }).text).toBe('Confirmed: its acceptance check passed live')
-      expect(fixed({ live_confirmation: { by: 'signal', at: null } }).text).toBe('Confirmed: Sentry quiet since it went live')
+      expect(fixed({ live_confirmation: { by: 'signal', at: null } }).text).toBe('Confirmed: the error has not come back for 3 days')
       expect(fixed({ status: 'verified' })).toMatchObject({ text: 'Confirmed', provisional: false })
     })
 
     it('below E4: live or merged but not confirmed, a fix on the way, failed, closed', () => {
       expect(fixed({ status: 'fixed', bug_state: { state: 'live' } })).toMatchObject({ text: 'Live, not confirmed yet', provisional: true })
       expect(fixed({ bug_state: { state: 'merged' } })).toMatchObject({ text: 'Merged, not live yet', provisional: true })
+      // No deploy is waited for: it says why there is no date, never "yet".
+      expect(fixed({ bug_state: { state: 'merged', no_go_live: 'not_recorded' } }).text).toBe('Merged, go-live date not recorded')
+      expect(fixed({ bug_state: { state: 'merged', label: 'Shipped', no_go_live: 'gave_up' } }).text).toBe('Shipped, no deploy seen with it')
+      expect(fixed({ bug_state: { state: 'merged', no_go_live: 'no_site' } }).text).toBe('Merged, and done: no live site')
       expect(fixed({ bug_state: { state: 'drafting' } }).text).toBe('A fix is on the way')
       expect(fixed({ bug_state: { state: 'ready_to_review' } }).text).toBe('A fix waits for review')
       expect(fixed({ bug_state: { state: 'fix_failed' } }).text).toBe('The last fix failed')

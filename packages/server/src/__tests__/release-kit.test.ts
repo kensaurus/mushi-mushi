@@ -344,7 +344,7 @@ describe('currentScreensSource', () => {
   const db = (tables: Record<string, unknown[]>) => ({
     from: (t: string) => {
       const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: tables[t] ?? [], error: null }).then(ok) }
-      for (const m of ['select', 'eq', 'in', 'or', 'order', 'limit']) q[m] = () => q
+      for (const m of ['select', 'eq', 'in', 'or', 'order', 'limit', 'range']) q[m] = () => q
       return q
     },
   })

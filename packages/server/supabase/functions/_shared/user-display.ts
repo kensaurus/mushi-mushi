@@ -42,7 +42,7 @@ export function displayFromAuthUser(user: AuthUserLike | null | undefined): User
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // The all-zero id marks system actors (cron, retention sweep), not a person.
-const NIL_UUID = '00000000-0000-0000-0000-000000000000'
+export const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 
 interface AdminAuthDb {
   auth: {

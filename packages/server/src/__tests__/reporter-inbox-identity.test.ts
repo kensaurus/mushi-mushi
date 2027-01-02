@@ -187,6 +187,14 @@ describe('what counts as unread', () => {
     expect(updates.latest.map((l: { kind: string }) => l.kind)).toEqual(['comment', 'released', 'fixed'])
   })
 
+  it('the question whether a fix works is not pushed out either', async () => {
+    db.table('reporter_notifications').push(
+      { ...note('n-ask', 'anon', T), notification_type: 'fixed', created_at: '2026-12-06T00:00:00Z' },
+      ...[1, 2, 3].map((i) => ({ ...note(`n-merged-${i}`, 'anon', T), notification_type: 'merged', created_at: `2026-12-07T0${i}:00:00Z` })),
+    )
+    expect((await unread()).updates.latest.map((l: { kind: string }) => l.kind)).toEqual(['comment', 'fixed', 'merged'])
+  })
+
   it('a fix is still news, and opening one report leaves only the news of the others', async () => {
     db.table('reporter_notifications').push({ ...note('n-fixed', 'anon', T), notification_type: 'fixed' }, { ...note('n-auto', 'anon', T), notification_type: 'classified' })
     expect((await unread()).row).toBe(2)

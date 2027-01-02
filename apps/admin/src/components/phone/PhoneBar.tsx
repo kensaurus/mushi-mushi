@@ -181,21 +181,22 @@ export function PhoneBar({ onMenu, fallbackTitle, menuTeamSlot }: { onMenu: () =
   return (
     <header ref={line} data-phone-bar="" data-report-in-frame={isMushiSelfEnabled() ? '' : undefined} data-away={away || undefined} className={`step-bar no-print pt-[var(--safe-top)] border-b border-edge/60 ${appChromeHeaderClass}`}>
       {at ? createPortal(team, at) : null}
-      <div className="phone-bar-row flex h-12 items-center px-1">
+      {/* 44px, not rem: with larger text the buttons took the room of the page name. At 150 % the step's number (the menu shows it) makes room too. */}
+      <div className="phone-bar-row flex h-12 items-center px-1 max-[18rem]:px-0">
         <div className={alone ? 'hidden' : 'contents'}>
-          <Btn kind="quiet" type="button" variant="invisible" size="sm" onClick={onMenu} aria-label="Open navigation menu" className="size-11 shrink-0 p-0">
+          <Btn kind="quiet" type="button" variant="invisible" size="sm" onClick={onMenu} aria-label="Open navigation menu" className="size-[44px] max-[18rem]:size-[min(44px,2.25rem)] shrink-0 p-0">
             <IconMenu size={20} />
           </Btn>
         </div>
         <div className={alone ? 'flex min-w-0 flex-1 items-center' : 'hidden'} ref={bar?.setOwn} data-testid="phone-own-line" />
-        {step && !alone ? <span className="step-number" data-number={JOURNEY_STEPS.indexOf(step) + 1} aria-hidden="true" /> : null}
-        <h1 className={alone ? 'sr-only' : 'min-w-0 flex-1 truncate pl-2 text-base font-semibold tracking-tight text-fg'} data-testid="phone-title">
+        {step && !alone ? <span className="step-number max-[18rem]:hidden!" data-number={JOURNEY_STEPS.indexOf(step) + 1} aria-hidden="true" /> : null}
+        <h1 className={alone ? 'sr-only' : 'line-clamp-2 min-w-0 flex-1 pl-2 max-[18rem]:pl-0.5 text-base leading-tight font-semibold tracking-tight text-fg'} data-testid="phone-title">
           {titled ? null : fallbackTitle}
           <span ref={bar?.setTitle} />
         </h1>
         <div className={alone ? 'hidden' : 'contents'}>
           <ProjectSwitcher pictureOnly teamSlot={setTeamSlot} />
-          <span className="[&>button]:size-11"><SearchButton /></span>
+          <span className="[&>button]:size-[44px] max-[18rem]:[&>button]:size-[min(44px,2.25rem)]"><SearchButton /></span>
         </div>
         <div ref={box} className={titled ? 'contents' : 'hidden'}>
           <Btn
@@ -208,7 +209,7 @@ export function PhoneBar({ onMenu, fallbackTitle, menuTeamSlot }: { onMenu: () =
             aria-label={notice ? `More for this page: ${notice}` : 'More for this page'}
             data-notice={notice || undefined}
             aria-expanded={moreOpen}
-            className="phone-more relative size-11 shrink-0 p-0 text-lg font-semibold no-underline!"
+            className="phone-more relative size-[44px] max-[18rem]:size-[min(44px,2.25rem)] shrink-0 p-0 text-lg font-semibold no-underline!"
             data-testid="phone-more"
           >
             <span aria-hidden="true">⋯</span>

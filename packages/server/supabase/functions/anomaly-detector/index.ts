@@ -21,6 +21,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { PROMISE_SERIES_PREFIX } from '../_shared/promise-series.ts'
 import { hasNewSince, splitSeries, type SeriesRow } from '../_shared/anomaly-series.ts'
 import { errorForLog } from '../_shared/log-error.ts'
+import { readRows } from '../_shared/paged-read.ts'
 
 // ─── Statistical helpers ──────────────────────────────────────────────────────
 
@@ -67,16 +68,18 @@ async function analyzeProject(
   const cutoff = new Date(Date.now() - lookbackHours * 3_600_000).toISOString()
 
   // Load recent metric series
-  let q = db
-    .from('metric_series')
-    .select('metric_name, dimension, ts, value, release_id, created_at')
-    .eq('project_id', projectId)
-    .gte('ts', cutoff)
-    .order('ts', { ascending: true })
-  // Promise numbers (promise-series.ts) are judged against their own targets, never against their past.
-  if (metricFilter) q = q.eq('metric_name', metricFilter)
-  else q = q.not('metric_name', 'like', `${PROMISE_SERIES_PREFIX}%`)
-  const { data: rows } = await q
+  const { data: rows, error: rowsError } = await readRows('metric_series', (count) => {
+    const q = db
+      .from('metric_series')
+      .select('metric_name, dimension, ts, value, release_id, created_at', { count })
+      .eq('project_id', projectId)
+      .gte('ts', cutoff)
+      .order('ts', { ascending: true })
+    // Promise numbers (promise-series.ts) are judged against their own targets, never against their past.
+    return metricFilter ? q.eq('metric_name', metricFilter) : q.not('metric_name', 'like', `${PROMISE_SERIES_PREFIX}%`)
+  })
+  // One app that cannot be read never stops the scan of the others.
+  if (rowsError) console.warn('metric series unreadable; this app is not scanned', { projectId, err: errorForLog(rowsError) })
 
   if (!rows?.length) return []
 

@@ -326,6 +326,8 @@ export interface PromiseHealthInputs {
    * verified_at when written ('' otherwise). Null when it could not be read; absent from an older caller.
    */
   verifiedAt?: Map<string, string> | null
+  /** Of those, the ids confirmed only because the error stayed away (assessment.ts confirmedBy). */
+  quietOnly?: ReadonlySet<string> | null
   /**
    * Of the shipped reports nobody confirmed, those something looked at again after the fix went live
    * (looked-again.ts), and what it saw. Null when unread; absent from an older caller.
@@ -335,7 +337,7 @@ export interface PromiseHealthInputs {
    * Shipped fixes of findings worked out from code. No goal counts them (ADR 0143), but Home's Live and Confirmed
    * open lists that hold them (ADR 0168). Absent from an older caller.
    */
-  shippedFromCode?: { live: number; confirmed: number } | null
+  shippedFromCode?: { live: number; confirmed: number; quiet?: number } | null
   supervision: HealthSupervision | null
   /**
    * High-risk fixes shipped in the supervision window, and how many nobody read first; and how

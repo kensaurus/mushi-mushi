@@ -40,6 +40,7 @@ import { classifyIngestRateLimitError } from './ingest-rate-limit.ts'
 import { portfolioAccess } from './portfolio-access.ts'
 import { loadLatestDesignScans, loadLatestGateRuns } from './recipe-compose.ts'
 import { scheduleAutoRelease, type AutoReleaseTrigger } from '../../_shared/auto-release.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const ilog = log.child('recipe-ingest')
 const RECIPE_DRIFT_GATES = ['ci_drift', 'deploy_drift', 'env_drift', 'schema_drift', 'design_drift'] as const
@@ -386,7 +387,7 @@ export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, 
     try {
       const [{ data: resources }, { data: uses }, { data: findings }, canImport] = await Promise.all([
         db.from('portfolio_resources').select('id, kind, external_id, metadata').eq('organization_id', access.orgId).limit(1000),
-        access.projectIds.length ? db.from('portfolio_resource_uses').select('resource_id, project_id, role, source, observed_at').in('project_id', access.projectIds).limit(5000) : Promise.resolve({ data: [] }),
+        access.projectIds.length ? readRows('portfolio_resource_uses', (count) => db.from('portfolio_resource_uses').select('resource_id, project_id, role, source, observed_at', { count }).in('project_id', access.projectIds)) : Promise.resolve({ data: [] }),
         db.from('portfolio_findings').select('id, rule_id, severity, project_ids, resource_key, message, suggested_fix, updated_at').eq('organization_id', access.orgId).eq('status', 'open').limit(500),
         canImportResources(c, db, access.orgId),
       ])

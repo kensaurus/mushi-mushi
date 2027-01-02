@@ -261,6 +261,8 @@ describe('liveConfirmation: E4, confirmed live', () => {
     expect(liveConfirmation({ status: 'verified', verified_at: LIVE })).toEqual({ by: 'person', at: LIVE })
     expect(liveConfirmation({ status: 'verified', resolution_kind: 'ai_probe' })).toEqual({ by: 'check', at: null })
     expect(liveConfirmation({ status: 'verified', resolution_kind: 'ai_rescan' })?.by).toBe('check')
+    // REGRESSION (2027-01-02): bugs a security re-check closed read "A person confirmed it works."
+    expect(liveConfirmation({ status: 'verified', resolution_kind: 'security_recheck', resolution_at: LIVE })).toEqual({ by: 'check', at: LIVE })
   })
 
   it('a report fix-verifier moved to verified still says the acceptance check or the signal proved it', () => {

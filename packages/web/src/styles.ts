@@ -459,7 +459,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     /* One icon line in the footer; the full sentence is its tooltip and the screen-reader text. */
     .mushi-privacy { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: 12px; color: var(--_muted); }
     .mushi-privacy .mushi-ico { width: 14px; height: 14px; }
-    .mushi-privacy-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .mushi-privacy-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
     .mushi-submit .mushi-ico { width: 16px; height: 16px; stroke-width: 2.4; }
     .mushi-brand-footer { padding: 6px 12px 8px; text-align: center; font-size: 11px; color: var(--_muted); }
     .mushi-brand-link { color: inherit; text-decoration: none; }
@@ -543,7 +543,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-error-inline, .mushi-warn { color: var(--_err); }
     .mushi-screenshot-review { color: var(--_fg); font-weight: 600; }
     .mushi-empty { margin: 0; padding: 24px 8px; text-align: center; color: var(--_muted); }
-    .mushi-link-btn { min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+    .mushi-link-btn { min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 2px; }
     .mushi-btn, .mushi-submit { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 500; }
     .mushi-btn { border: 1px solid var(--_border); background: none; color: var(--_fg); }
     .mushi-btn:hover { background: var(--_surface); }

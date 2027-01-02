@@ -1,6 +1,7 @@
 import { USAGE_UNKNOWN } from './llm-cost.ts'
 import { askRetriesToday } from './person-changes-db.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { readRows } from './paged-read.ts'
 
 export interface AutofixBudgetSettings {
   autofix_max_spend_usd: number | null
@@ -123,12 +124,12 @@ export async function checkAutofixBudget(
   dayStart.setUTCHours(0, 0, 0, 0)
 
   const [spendRes, countRes, followupRes] = await Promise.all([
-    db
+    readRows('llm_invocations', (count) => db
       .from('llm_invocations')
-      .select('cost_usd, unpriced_reason, created_at')
+      .select('cost_usd, unpriced_reason, created_at', { count })
       .eq('project_id', projectId)
       .gte('created_at', since)
-      .eq('function_name', 'fix-worker'),
+      .eq('function_name', 'fix-worker')),
     db
       .from('fix_dispatch_jobs')
       .select('id, status, dispatch_metadata')
@@ -285,13 +286,12 @@ export async function fixCostReserve(
   now: Date = new Date(),
 ): Promise<ReturnType<typeof fixReserveFromRows>> {
   if (reserveCache && now.getTime() - reserveCache.at < RESERVE_TTL_MS) return reserveCache.value
-  const { data, error } = await db
+  const { data, error } = await readRows('llm_invocations', (count) => db
     .from('llm_invocations')
-    .select('report_id, cost_usd')
+    .select('report_id, cost_usd', { count })
     .eq('function_name', 'fix-worker')
     .gte('created_at', new Date(now.getTime() - 30 * 86_400_000).toISOString())
-    .not('cost_usd', 'is', null)
-    .limit(5000)
+    .not('cost_usd', 'is', null))
   if (error) return { usd: FIX_RESERVE_FLOOR_USD, samples: 0, source: 'floor' }
   const value = fixReserveFromRows((data ?? []) as Array<{ report_id: string | null; cost_usd: unknown }>)
   reserveCache = { at: now.getTime(), value }

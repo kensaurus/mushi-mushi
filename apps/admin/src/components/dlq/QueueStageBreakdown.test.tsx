@@ -3,7 +3,7 @@
  */
 
 /**
- * 2026-11-18: "Backlog by stage · Fast filter" drew a full-width grey track for a
+ * 2026-11-18: "Backlog by stage · Quick check" drew a full-width grey track for a
  * backlog of 0, which read as a full bar. A stage with no backlog has no bar.
  */
 

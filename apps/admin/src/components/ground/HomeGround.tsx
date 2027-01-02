@@ -15,7 +15,7 @@ import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { bugsPerMark, markRule } from '../../lib/bugPile'
 import { bugCounts } from '../../lib/bugCounts'
-import { DONE_STATUS_HINT } from '../../lib/doneWords'
+import { DONE_STATUS_HINT, confirmedHow } from '../../lib/doneWords'
 import { columnsIn, HOME_PLACES, homeGround, pileUp, type HomePlace, type Point } from '../../lib/groundShape'
 import { publishBugs } from '../../lib/needsYouStore'
 import type { PageLead } from '../../lib/pageContext'
@@ -155,7 +155,7 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
           <GroundNumber n={c.confirmed} label="confirmed" unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=verified" title={`${DONE_STATUS_HINT.verified} Opens every confirmed bug, older ones too.`} testId="ground-confirmed">
             {/* Under the number, where its neighbour's words have room: "4 confirmed" stood beside 9 on Bugs (2026-12-28). */}
             {c.confirmed != null && c.days ? <span className="block">In the last {c.days} days</span> : null}
-            {c.back > 0 ? <Link to="/promises" className="inline-flex min-h-6 items-center gap-1 font-medium underline underline-offset-2"><span aria-hidden="true">↩</span>{c.back} came back after a fix</Link> : c.confirmed ? 'Someone saw it work' : c.confirmed === 0 && !c.days ? 'None yet' : null}
+            {c.back > 0 ? <Link to="/promises" className="inline-flex min-h-6 items-center gap-1 font-medium underline underline-offset-2"><span aria-hidden="true">↩</span>{c.back} came back after a fix</Link> : c.confirmed ? confirmedHow(c.confirmed, c.quiet) : c.confirmed === 0 && !c.days ? 'None yet' : null}
           </GroundNumber>
         </ul>
         {ready && w > 0 && markRule(unitFor(w)) ? <div className="ground-notes" data-testid="home-ground-rule">{markRule(unitFor(w))!.replace('One mark', 'One drawn bug, flag or tree')}</div> : null}

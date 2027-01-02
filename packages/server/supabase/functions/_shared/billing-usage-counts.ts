@@ -7,6 +7,7 @@
 
 import { log } from './logger.ts'
 import type { getServiceClient } from './db.ts'
+import { readRows } from './paged-read.ts'
 
 type ServiceDb = ReturnType<typeof getServiceClient>;
 
@@ -56,12 +57,14 @@ export async function llmCostSince(db: ServiceDb, projectId: string, sinceIso: s
   const { data, error } = await db.rpc('llm_cost_usd_since', { p_project_id: projectId, p_since: sinceIso });
   if (!error && data != null) return Number(data) || 0;
   log.warn('llm_cost_usd_since unavailable; summing rows', { err: error?.message ?? 'no data' });
-  const { data: rows } = await db
+  const { data: rows, error: rowsError } = await readRows('llm_invocations', (count) => db
     .from('llm_invocations')
-    .select('cost_usd')
+    .select('cost_usd', { count })
     .eq('project_id', projectId)
     .gte('created_at', sinceIso)
-    .not('cost_usd', 'is', null);
+    .not('cost_usd', 'is', null));
+  // An unknown cost is no $0.
+  if (rowsError) throw new Error(`AI cost could not be read: ${rowsError.message}`);
   return ((rows ?? []) as Array<{ cost_usd: number | string | null }>).reduce((sum, r) => sum + Number(r.cost_usd ?? 0), 0);
 }
 

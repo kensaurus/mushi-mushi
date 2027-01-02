@@ -82,6 +82,7 @@ vi.mock('../../lib/usePageData', () => ({
 }))
 
 import { BreakEvenCard } from './BreakEvenCard'
+import { shortDate } from './breakEvenView'
 
 async function flush(): Promise<void> {
   for (let i = 0; i < 8; i += 1) await Promise.resolve()
@@ -199,7 +200,7 @@ describe('BreakEvenCard', () => {
     const hints = container.querySelectorAll('[data-testid="break-even-binding"]')
     // Only the Supabase line carries a project; the Mushi AI line does not.
     expect(hints).toHaveLength(1)
-    expect(hints[0].textContent).toBe('Project abcdefghijklmnop · read 2026-11-13 · Wrong project? Change it in the app’s settings')
+    expect(hints[0].textContent).toBe(`Project abcdefghijklmnop · read ${shortDate('2026-11-13')} · Wrong project? Change it in the app’s settings`)
     // The app's Supabase project is set in its own settings (Advanced → Your database); Connected sources has no
     // Supabase source, so the old link to the Spend tab was a dead end.
     expect(hints[0].querySelector('a')!.getAttribute('href')).toBe(`/settings?tab=general&project=${P1}#supabase`)
@@ -236,7 +237,7 @@ describe('BreakEvenCard', () => {
       await flush()
     })
     const src = () => container.querySelector('[data-testid="break-even-price-source"]')!.textContent
-    expect(src()).toBe('Price: $3.49 a month from the RevenueCat current offering (example_monthly, read 2026-11-14). Also sold: $29.99 a year. Your prices ($10.00 a month) are not used while a connector reads one.')
+    expect(src()).toBe(`Price: \$3.49 a month from the RevenueCat current offering (example_monthly, read ${shortDate('2026-11-14')}). Also sold: \$29.99 a year. Your prices (\$10.00 a month) are not used while a connector reads one.`)
     await act(async () => {
       button('Hide', rowOf('Alpha'))!.click()
       button('How?', rowOf('Beta'))!.click()

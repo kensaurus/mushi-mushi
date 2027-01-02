@@ -31,6 +31,7 @@ import type { FollowupKey } from './cursor-key-by-id.ts'
 // Its own file keeps the api bundles small (they need only this one).
 export { cursorKeyById, type FollowupKey } from './cursor-key-by-id.ts'
 import { projectOrgRow } from './project-org.ts'
+import { readRows } from './paged-read.ts'
 
 /** PostgREST codes while the table or a column does not exist yet (before the migration). */
 const NOT_MIGRATED = new Set(['42P01', 'PGRST205', '42703', 'PGRST204'])
@@ -295,12 +296,11 @@ export async function ciJobsForHeads(
   for (let i = 0; i < unique.length; i += IN_CHUNK) chunks.push(unique.slice(i, i + IN_CHUNK))
   // A few chunks at a time (a page of many PRs has dozens); rows merged in chunk order.
   const parts = await mapWithConcurrency(chunks, 4, async (chunk) => {
-    const { data, error } = await db
+    const { data, error } = await readRows('ci_jobs', (count) => db
       .from('ci_jobs')
-      .select(CI_REPAIR_JOB_COLUMNS)
+      .select(CI_REPAIR_JOB_COLUMNS, { count })
       .in('project_id', projectIds)
-      .in('head_sha', chunk)
-      .limit(2000)
+      .in('head_sha', chunk))
     if (error) throw new Error(`CI jobs read failed: ${error.message}`)
     return (data ?? []) as Array<CiJobForRepair & { head_sha: string }>
   })
@@ -322,12 +322,11 @@ export async function followupScoreRows(
   const since = new Date(now.getTime() - days * 86_400_000).toISOString()
   const out: FollowupScoreRow[] = []
   for (let i = 0; i < projectIds.length; i += IN_CHUNK) {
-    const { data, error } = await db
+    const { data, error } = await readRows('fix_review_followups', (count) => db
       .from('fix_review_followups')
-      .select('status, dispatched_at, head_sha_before, head_sha_after, verdict_after, findings_dropped')
+      .select('status, dispatched_at, head_sha_before, head_sha_after, verdict_after, findings_dropped', { count })
       .in('project_id', projectIds.slice(i, i + IN_CHUNK))
-      .gte('created_at', since)
-      .limit(5000)
+      .gte('created_at', since))
     if (error) {
       if (notMigrated(error as { code?: string })) return []
       throw new Error(`review follow-up scoreboard read failed: ${error.message}`)

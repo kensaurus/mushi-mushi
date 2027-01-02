@@ -57,7 +57,7 @@ describe('Manage apps with no app yet', () => {
 
   it('shows no second Add an app button on the create tab, where the form is', () => {
     show(ProjectsStatusBanner, { stats: empty, onTab: () => {}, activeTab: 'create' })
-    expect(container.textContent).toContain('No apps in this workspace yet')
+    expect(container.textContent).toContain('No apps in this team yet')
     expect(buttons()).toHaveLength(0)
   })
 })

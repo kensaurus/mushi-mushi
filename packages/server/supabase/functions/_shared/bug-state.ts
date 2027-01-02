@@ -42,6 +42,7 @@ import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { PRAISE_REPORT, reportLane } from './report-signal.ts'
 import { serverPartsNote } from './fix-parts.ts'
+import { NO_GO_LIVE_LINE, noGoLiveReason, type NoGoLive } from './live-observation.ts'
 import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
 import type { AskStatus } from './person-changes-status.ts'
 import { clipAtBoundary } from './clip-text.ts'
@@ -49,7 +50,7 @@ import { requestOf, splitAgentAnswer } from './agent-request.ts'
 import { humanizeFixError } from './humanize-error.ts'
 import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-check.ts'
 import { lookFirstReason, lookFirstSentence, type FixOutcomeStrata } from './fix-outcome-strata.ts'
-import { CONFIRMED_BY_LINE, type LiveConfirmation } from './assessment.ts'
+import { CONFIRMED_BY_LINE, confirmedBy, type ConfirmedBy, type LiveConfirmation } from './assessment.ts'
 import { activeAutoPause, autoPauseLine, type AutoPause } from './report-auto-budget.ts'
 import { isHeldByLimit, limitLine } from './diagnosis-limit.ts'
 import { notDraftedNote, notDraftedOf, type NotDrafted } from './not-drafted.ts'
@@ -146,6 +147,8 @@ interface BugState {
    * server cannot know it (re-check 2026-12-01 night, R10).
    */
   live_since?: string
+  /** `merged`, and no deploy is waited for: why there is no go-live date (live-observation.ts). */
+  no_go_live?: NoGoLive
   /**
    * The agent's own reason in one short sentence, from its notes (null when
    * it left none). The bug page quotes it beside the three decision buttons
@@ -308,6 +311,8 @@ export interface BugStateReport extends FixOfferInput {
   auto_paused?: AutoPause | null
   /** custom_metadata.not_drafted: Mushi drafted no fix on its own, and why (not-drafted.ts). */
   not_drafted?: NotDrafted | null
+  /** Who confirmed a `verified` report (assessment.ts confirmedBy); absent when the row was read without its proof. */
+  confirmed_by?: ConfirmedBy
 }
 
 /** Statuses a report reaches only after the pipeline (or a person) classified it. */
@@ -340,6 +345,9 @@ export const BUG_STATE_LIST_COLUMNS = [
   'stage2_category:stage2_analysis->>category',
   'stage2_confidence:stage2_analysis->>confidence',
   'lane',
+  'verified_at',
+  'resolution_kind:custom_metadata->resolution->>kind',
+  'resolution_at:custom_metadata->resolution->>at',
 ] as const
 
 function obj(v: unknown): Record<string, unknown> | null {
@@ -384,6 +392,10 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     !row.stage2_category &&
     row.stage2_confidence == null &&
     !(typeof row.stage2_model === 'string' && row.stage2_model)
+  // A row read without its proof says nobody: "a person confirmed it" is never a guess.
+  const resolution = obj(meta?.resolution)
+  const proofRead = row.resolution_kind !== undefined || row.custom_metadata !== undefined
+  const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
   const words = [row.title, row.summary, row.description].filter((v): v is string => typeof v === 'string' && v.trim() !== '').join('\n')
   return {
     status,
@@ -399,6 +411,9 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     processing_error: typeof row.processing_error === 'string' ? row.processing_error : null,
     diagnosed,
     ...(stage1Only ? { stage1_only: true } : {}),
+    ...(status?.toLowerCase() === 'verified' && proofRead
+      ? { confirmed_by: confirmedBy({ verified_at: str(row.verified_at), resolution_kind: str(row.resolution_kind ?? resolution?.kind), resolution_at: str(row.resolution_at ?? resolution?.at) }) }
+      : {}),
     folded_into_pr: num(row.folded_into_pr) ?? num(obj(meta?.folded_into)?.pr_number),
     folded_into_merged: typeof (row.folded_into_merged_at ?? obj(meta?.folded_into)?.merged_at) === 'string',
     folded_into_replaces: String(row.folded_into_replaces ?? obj(meta?.folded_into)?.replaces) === 'true',
@@ -647,6 +662,9 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   return { ...state, label, line, reopened }
 }
 
+/** "25 October 2026", in UTC. */
+const longDay = (iso: string | null | undefined): string => new Date(iso ?? '').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+
 function deriveBugStateCore(input: DeriveBugStateInput): BugState {
   const { report, truth, deployLive } = input
   const attempts = [...(input.attempts ?? [])].sort((a, b) => ts(b) - ts(a))
@@ -669,9 +687,11 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
     const verified = status === 'verified'
     const confirmed = input.confirmed ?? null
     const isConfirmed = verified || confirmed != null
-    const confirmedTail = confirmed ? ` ${CONFIRMED_BY_LINE[confirmed.by]}` : ' It is confirmed working.'
+    const provedBy = confirmed?.by ?? report.confirmed_by
+    const confirmedLine = provedBy ? CONFIRMED_BY_LINE[provedBy] : 'It is confirmed.'
+    const confirmedTail = ` ${confirmedLine}`
     const asConfirmed = (s: BugState): BugState => (isConfirmed ? { ...s, label: CONFIRMED_LABEL } : s)
-    const markedAs = verified ? 'Confirmed working.' : 'Closed as done, not confirmed.'
+    const markedAs = verified ? confirmedLine : 'Closed as done, not confirmed.'
     if (!merged) {
       // Its newest PR closed unmerged: the change may have shipped in another
       // PR (a batch folded by hand), which the page can link (F1, 2026-12-04).
@@ -703,18 +723,24 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
     if (verified) {
       return asConfirmed(make('live', shipped ? `The fix shipped in PR #${via}.${confirmedTail}` : `The fix in ${prName(merged)} is merged.${confirmedTail}`, NONE, false))
     }
-    const serverNote = serverPartsNote(merged.files_changed)
+    // A deploy check that saw the old commit running says more than a missing date.
+    const noDate = deployLive?.state === 'not_live' ? null : noGoLiveReason(merged, input.now ?? Date.now())
+    const serverNote = noDate && noDate !== 'gave_up' ? null : serverPartsNote(merged.files_changed)
     const tail = serverNote
       ? ` ${serverNote}`
-      : deployLive?.state === 'not_live'
-        ? ' It is not in production yet.'
-        : ' Mushi Mushi has not seen it in production yet.'
+      : noDate
+        ? ` ${NO_GO_LIVE_LINE[noDate]}`
+        : deployLive?.state === 'not_live'
+          ? ' It is not in production yet.'
+          : ' Mushi Mushi has not seen it in production yet.'
+    const on = noDate === 'not_recorded' || noDate === 'gave_up' ? ` on ${longDay(merged.shipped_at ?? merged.merged_at)}` : ''
+    const why = noDate ? { no_go_live: noDate } : {}
     if (shipped) {
       // ADR 0119: its own PR closed and the change shipped inside another one, so the chip says
       // Shipped, not Merged (live walk 2026-12-05: "Merged" above "The fix shipped in PR #1392").
-      return { ...make('merged', `The fix shipped in PR #${via}.${tail}`, NONE, false), label: 'Shipped' }
+      return { ...make('merged', `The fix shipped in PR #${via}${on}.${tail}`, NONE, false), label: 'Shipped', ...why }
     }
-    return make('merged', `The fix in ${prName(merged)} is merged.${tail}`, NONE, false)
+    return { ...make('merged', `The fix in ${prName(merged)} ${on ? `was merged${on}` : 'is merged'}.${tail}`, NONE, false), ...why }
   }
 
   // A machine guess waits for a person (ADR 0075 §7), whatever its fix

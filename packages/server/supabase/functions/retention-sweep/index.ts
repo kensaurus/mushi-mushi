@@ -78,6 +78,7 @@ import { removeStoredFiles } from '../_shared/storage-remove.ts'
 import { sweepTraceDeletions } from '../_shared/trace-deletions.ts'
 import { auditFinishedErasures } from '../_shared/erasure-audit.ts'
 import { sweepPromiseSeries } from '../_shared/promise-series.ts'
+import { readRows } from '../_shared/paged-read.ts'
 
 // Ambient `Deno` so the file type-checks under both Deno (real Edge Function
 // runtime) and Node/Vitest (the unit tests for `deleteOldReportsBatch`).
@@ -1005,8 +1006,6 @@ export async function sweepUxCaptures(db: ReturnType<typeof getServiceClient>): 
 // file first, unless pinned. A failed file delete keeps the row, so the next
 // sweep tries again instead of leaving an orphan file.
 
-const UX_BASELINE_READ = 5000
-
 interface BaselineKeepRow {
   project_id: string
   ux_baseline_keep_releases: number | null
@@ -1025,13 +1024,12 @@ export async function sweepUxBaselines(db: ReturnType<typeof getServiceClient>):
   }
   for (const row of settings ?? []) {
     const keep = Math.max(1, Number(row.ux_baseline_keep_releases ?? UX_BASELINE_DEFAULT_KEEP))
-    const { data: rows, error } = await db
+    const { data: rows, error } = await readRows('ux_baselines', (count) => db
       .from('ux_baselines')
-      .select('id, surface_key, viewport, created_at, pinned, capture_path')
+      .select('id, surface_key, viewport, created_at, pinned, capture_path', { count })
       .eq('project_id', row.project_id)
       .order('created_at', { ascending: false })
-      .limit(UX_BASELINE_READ)
-      .returns<BaselineSweepRow[]>()
+      .returns<BaselineSweepRow[]>())
     if (error) {
       rlog.warn('ux_baseline_select_failed', { project_id: row.project_id, err: errorForLog(error) })
       continue

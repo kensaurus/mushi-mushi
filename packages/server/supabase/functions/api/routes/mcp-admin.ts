@@ -30,6 +30,7 @@ import { recentReportCounts } from '../../_shared/sample-report.ts'
 import { MCP_TOOL_COUNTS } from '../../_shared/mcp-tool-counts.ts'
 import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
 import { editorAgentsConnection, editorLastCallIsConnected, summarizeEditorKeys } from '../../_shared/editor-connection.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -325,13 +326,13 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       .order('name', { ascending: true })
     if (projectsErr) return dbError(c, projectsErr)
 
-    // Fetch recent report counts (last 30 days) — best-effort; silently skip on error.
+    // Fetch recent report counts (last 30 days) — when they cannot be read, the count is null, not 0.
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-    const { data: reportRows } = await db
+    const { data: reportRows, error: reportErr } = await readRows('reports', (count) => db
       .from('reports')
-      .select('project_id, metadata_source:custom_metadata->>source')
+      .select('project_id, metadata_source:custom_metadata->>source', { count })
       .in('project_id', accessibleIds)
-      .gte('created_at', thirtyDaysAgo)
+      .gte('created_at', thirtyDaysAgo))
     // The labelled sample bug a new project starts with is not a report: it is
     // counted apart and named as hidden.
     const { recent: recentCountByProject, sample: sampleCountByProject } = recentReportCounts(reportRows ?? [])
@@ -370,8 +371,8 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         id: pid,
         name: (p.name as string | null) ?? null,
         created_at: p.created_at as string,
-        recentReportCount: recentCountByProject[pid] ?? 0,
-        hidden: { sample: sampleCountByProject[pid] ?? 0 },
+        recentReportCount: reportErr ? null : recentCountByProject[pid] ?? 0,
+        hidden: { sample: reportErr ? null : sampleCountByProject[pid] ?? 0 },
         mcpConnectedKeyCount: stats.connectedKeyCount,
         lastSeenAt: stats.lastSeenAt,
         repoUrls: repoUrlsByProject[pid] ?? [],

@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2027-01-01 · **1170** routes, 30 middleware, 541 forwarders.
+> Generated: 2027-01-02 · **1170** routes, 30 middleware, 541 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -267,7 +267,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/fixes/:id/refresh-ci` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | POST | `/v1/admin/fixes/:id/revert` | `jwtAuth` | jwt | checked | allowed, fixFor, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | POST | `/v1/admin/fixes/:id/review` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, claimTenantRateLimit | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
-| GET | `/v1/admin/fixes/:id/timeline` | `adminOrApiKey` | adminOrApiKey | checked | callerReachableProjectIds, viewerOnly | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
+| GET | `/v1/admin/fixes/:id/timeline` | `adminOrApiKey` | adminOrApiKey | checked | auditReaderOf, callerReachableProjectIds, viewerOnly | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/fixes/:id/verification` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, fixAccess, getVerification | public | api-ext | `packages/server/supabase/functions/api/routes/verify.ts` |
 | POST | `/v1/admin/fixes/:id/verify` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, fixAccess, rerunVerification | internal | api-ext | `packages/server/supabase/functions/api/routes/verify.ts` |
 | POST | `/v1/admin/fixes/dispatch` | `adminOrApiKey` | adminOrApiKey | checked | agentDispatchWait, allowed, checkAutofixBudget, fixActorAccess, runFixDispatch, safety, safetyCheck | public | api | `packages/server/supabase/functions/api/routes/fix-dispatch.ts` |
@@ -892,7 +892,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | PUT | `/v1/admin/reporter-updates-mode` | `jwtAuth` | jwt | checked | callerReachableProjectIds | internal | api-loop | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
 | GET | `/v1/admin/reports` | `adminOrApiKey` | adminOrApiKey | checked | alreadyFixedReportIds, breakdownsShown, listQuery, loadReportFixTruths, loadSecurityFindings, projectIds, scopedOwnedProjectIds | public | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | DELETE | `/v1/admin/reports/:id` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, deleteReport | internal | api | `packages/server/supabase/functions/api/routes/report-delete.ts` |
-| GET | `/v1/admin/reports/:id` | `adminOrApiKey` | adminOrApiKey | checked | canAccessReportProject, loadReportFixTruths, reportNotFoundResponse, viewerOnly | public | api | `packages/server/supabase/functions/api/routes/reports.ts` |
+| GET | `/v1/admin/reports/:id` | `adminOrApiKey` | adminOrApiKey | checked | auditReaderOf, canAccessReportProject, loadReportFixTruths, reportNotFoundResponse, viewerOnly | public | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | PATCH | `/v1/admin/reports/:id` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, callerReachableProjectIds | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/reports/:id/blast-radius` | `adminOrApiKey` | adminOrApiKey | checked | canAccessReportProject | internal | api | `packages/server/supabase/functions/api/routes/report-agent-context.ts` |
 | POST | `/v1/admin/reports/:id/check-commit` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
@@ -909,7 +909,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/reports/:id/timeline` | `adminOrApiKey` | adminOrApiKey | checked | callerReachableProjectIds | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | POST | `/v1/admin/reports/bulk` | `jwtAuth` | jwt | checked | callerCanAccessProject, callerReachableProjectIds | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | POST | `/v1/admin/reports/bulk/:mutationId/undo` | `jwtAuth` | jwt | checked | callerCanAccessProject, callerReachableProjectIds | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
-| GET | `/v1/admin/reports/severity-stats` | `jwtAuth` | jwt | checked | projectIds, scopedOwnedProjectIds, windowQuery | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
+| GET | `/v1/admin/reports/severity-stats` | `jwtAuth` | jwt | checked | scopedOwnedProjectIds | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | POST | `/v1/admin/reports/similarity` | `adminOrApiKey` | adminOrApiKey | checked | callerProjectIds, callerReachableProjectIds, strictestPrivacyProject | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/reports/stats` | `jwtAuth` | jwt | checked | callerProjectIds, inProjects, projectIds, resolveOwnedProject, unpinnedReportStats | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | POST | `/v1/admin/research/search` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/research.ts` |

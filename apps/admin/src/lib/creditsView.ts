@@ -17,7 +17,7 @@
 
 import type { RunStatus } from '../components/signal/StatusMark'
 import type { CreditCountdown } from './creditPlan'
-import type { WorkLanesData } from './workers'
+import { codingLanes, laneNow, type WorkLanesData } from './workers'
 
 type Tone = CreditCountdown['tone']
 
@@ -56,7 +56,8 @@ export function creditsBlocker(data: WorkLanesData | null | undefined): CreditsB
   const flag = (data.flags ?? []).find((f) => f.kind === 'credits_idle' && f.id !== 'credits_out')
   if (!flag) return null
   const hosts = new Map((data.hosts ?? []).map((h) => [h.id, h]))
-  const offline = data.lanes.filter((l) => !hosts.get(l.hostId)?.online)
+  // The same lanes as the list under it (LocalWorkerModels): 60 on top stood over 57 in the list.
+  const offline = codingLanes(data.lanes).filter((l) => laneNow(l, hosts.get(l.hostId)) === 'offline')
   const offlineHosts = [...new Set(offline.map((l) => hosts.get(l.hostId)?.hostname ?? 'unknown machine'))]
   return {
     severity: flag.severity === 'danger' ? 'critical' : 'serious',

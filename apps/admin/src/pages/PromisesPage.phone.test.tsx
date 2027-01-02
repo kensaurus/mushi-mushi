@@ -13,6 +13,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { leadNumber, promiseTile } from '../lib/promiseTiles'
+import { consoleDate } from '../lib/format'
 import { PromisesTable } from './PromisesPage'
 import type { PromiseHealthData } from '../lib/promiseHealth'
 
@@ -139,7 +140,7 @@ describe('Promises trend', () => {
     const trend = container.querySelector('[data-testid="promises-trend"]')!
     expect(trend.querySelector('[data-testid="promise-trend"]')!.getAttribute('aria-label')).toBe('From 70% to 80% over 4 days')
     const days = Array.from(trend.querySelectorAll('[data-testid="promises-trend-days"] li')).map((r) => r.textContent)
-    expect(days).toEqual(['2026-12-1370%', '2026-12-1473%', '2026-12-1576%', '2026-12-1680%'])
+    expect(days).toEqual([['2026-12-13', '70%'], ['2026-12-14', '73%'], ['2026-12-15', '76%'], ['2026-12-16', '80%']].map(([d, v]) => consoleDate(d, { timeZone: 'UTC' }) + v))
   })
 
   it('draws no trend when the kept days could not be read', () => {

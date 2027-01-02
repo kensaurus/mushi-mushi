@@ -261,6 +261,8 @@ describe('Settings control budget (ADR 0069)', () => {
     expect(tabs).toEqual([SETTINGS_TAB_LABELS.general, SETTINGS_TAB_LABELS.security, SETTINGS_TAB_LABELS.display])
     expect(container.querySelector('[data-testid="no-app-state"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="settings-account-wide"]')).not.toBeNull()
+    // It spoke of a banner and of tabs that are not there without an app.
+    expect(container.textContent).not.toContain('The banner says')
     for (const [entry, found] of [['/settings?tab=security', /Your authenticator app/], ['/settings?tab=display', /Display/]] as const) {
       await act(async () => root.unmount())
       root = createRoot(container)

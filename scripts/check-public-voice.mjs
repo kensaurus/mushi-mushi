@@ -70,6 +70,7 @@ const PUBLIC_PATHS = [
   'apps/docs/content/compare/sentry-vs-mushi.mdx',
   'apps/docs/content/compare/jam-vs-mushi.mdx',
   'apps/docs/content/compare/posthog-session-replay-vs-mushi.mdx',
+  'apps/docs/content/compare/gleap-vs-mushi.mdx',
   'apps/docs/content/compare/sentry-alternatives-for-solo-founders.mdx',
   'apps/docs/content/use-cases/lovable-app-broke-in-production.mdx',
   'apps/docs/content/sdks/analytics.mdx',
@@ -77,6 +78,7 @@ const PUBLIC_PATHS = [
   'apps/docs/content/blog/index.mdx',
   'apps/docs/content/blog/nine-signups-what-the-data-said.mdx',
   'apps/docs/content/blog/auto-fix-loop.mdx',
+  'apps/docs/content/blog/does-the-fix-fix-the-bug.mdx',
   // GTM Phase 2 (2026-09-21): trust pages + site footer.
   'apps/docs/content/legal/index.mdx',
   'apps/docs/content/legal/privacy.mdx',

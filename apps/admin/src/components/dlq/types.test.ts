@@ -21,7 +21,7 @@ describe('queueStatusLabel', () => {
 
 describe('queueStageLabel', () => {
   it('gives known pipeline stages a plain label', () => {
-    expect(queueStageLabel('stage1')).toBe('Fast filter')
+    expect(queueStageLabel('stage1')).toBe('Quick check')
     expect(queueStageLabel('stage2')).toBe('Classify')
     expect(queueStageLabel('judge')).toBe('Judge')
     expect(queueStageLabel('fix-suggestion')).toBe('Fix suggestion')

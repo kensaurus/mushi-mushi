@@ -32,7 +32,7 @@ type Read<T> = { data: T[] | null; error: { message?: string } | null }
 async function readReports(db: Db, ids: string[]): Promise<Read<TimelineReportRow>> {
   const out: TimelineReportRow[] = []
   for (let i = 0; i < ids.length; i += ID_CHUNK) {
-    const { data, error } = (await db.from('reports').select('id, title, summary, status').in('id', ids.slice(i, i + ID_CHUNK))) as Read<TimelineReportRow>
+    const { data, error } = (await db.from('reports').select('id, title, summary, status, verified_at, resolution_kind:custom_metadata->resolution->>kind, resolution_at:custom_metadata->resolution->>at').in('id', ids.slice(i, i + ID_CHUNK))) as Read<TimelineReportRow>
     if (error) return { data: null, error }
     out.push(...(data ?? []))
   }

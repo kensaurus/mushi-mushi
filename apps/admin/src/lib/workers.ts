@@ -292,6 +292,18 @@ export function laneTaking(lane: WorkerLane, host: WorkerHost | undefined, now: 
   return !(c.stop_at && Date.parse(c.stop_at) <= now)
 }
 
+/** What a lane does now. */
+export type LaneNow = 'taking' | 'paused' | 'offline'
+
+export function laneNow(lane: WorkerLane, host: WorkerHost | undefined): LaneNow {
+  return laneTaking(lane, host) ? 'taking' : host?.online ? 'paused' : 'offline'
+}
+
+/** The lanes that run a coding model. A "Captures only" lane spends no credits, so Spend credits does not count it. */
+export function codingLanes(lanes: readonly WorkerLane[]): WorkerLane[] {
+  return lanes.filter((l) => !laneCapturesOnly(l))
+}
+
 /**
  * The lanes this user can send reports to for one app: on their own,
  * unrevoked machines, in a mode that takes reports from its queue. A bug

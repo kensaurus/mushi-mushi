@@ -485,7 +485,7 @@ export function setupAnswers(done: string[]): Record<string, unknown> {
   return {
     setup,
     [`projects/${P}/sdk-live`]: { state: 'not_seen' },
-    activation: { setup, stats, preflight: null, phase: 'plan', top_priority: { label: 'x', to: '/onboarding', tone: 'plan' } },
+    activation: { setup, stats, preflight: null, phase: 'ingest', top_priority: { label: 'x', to: '/onboarding', tone: 'plan' } },
     'setup-gaps': { projects: [{ projectId: P, name: 'Shop', checkedAt: AT, gaps: [{ id: 'g1', projectId: P, audience: 'app_owner', status: 'gap', title: 'GitHub access', summary: 'x', fixHref: '/integrations' }] }] },
   }
 }

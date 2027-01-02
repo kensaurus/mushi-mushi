@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 280 pages, generated from llms.txt. @internal Exported for tests. */
+/** 282 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -274,7 +274,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/fine-tuning.md",
     keywords: ["admin", "fine-tuning", "fine", "tuning"],
     headings: ["Start a job", "Job steps", "See also"],
-    excerpt: "Fine-tuning jobs in Mushi Mushi export classified reports, train a small OpenAI or Bedrock model, validate it, and swap it in for the fast filter or diagnosis.",
+    excerpt: "Fine-tuning jobs in Mushi Mushi export classified reports, train a small OpenAI or Bedrock model, validate it, and swap it in for the quick check or diagnosis.",
   },
   {
     title: "Fix selected together",
@@ -787,7 +787,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/verified-merge.md",
     keywords: ["admin", "verified-merge", "verified", "merge"],
     headings: ["The gates", "Add the workflow", "What the check does", "The test command", "Run it on your own machine", "Turn on automatic merge", "After the merge", "Check one fix"],
-    excerpt: "Mushi Mushi merges a cloud agent's fix on its own only with proof, a test that fails without the fix and passes with it, run in your own CI.",
+    excerpt: "Mushi Mushi merges an agent's fix on its own only with proof, a test that fails without the fix and passes with it, run in your own CI.",
   },
   {
     title: "Report by voice",
@@ -824,6 +824,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["blog", "auto-fix-loop", "auto", "fix", "loop", "607", "open", "prs", "bottleneck", "was", "me"],
     headings: ["607", "What happens to a report", "Why I didn't just merge everything", "So I gave away one click", "What I'd tell you if you use coding agents", "If you want to look at it", "What changed in this post"],
     excerpt: "I built a tool where users report a bug and an AI drafts the fix. Then the fixes piled up, because somebody still had to click merge.",
+  },
+  {
+    title: "How to check that an AI's fix really fixes the bug",
+    url: docUrl("/blog/does-the-fix-fix-the-bug"),
+    route: "/blog/does-the-fix-fix-the-bug",
+    markdown: "blog/does-the-fix-fix-the-bug.md",
+    keywords: ["blog", "does-the-fix-fix-the-bug", "does", "fix", "bug", "check", "that", "ai", "really", "fixes"],
+    headings: ["Do it by hand", "A real one", "Let Mushi Mushi do it", "After the merge"],
+    excerpt: "A green test can be green for the wrong reason. Take the fix out, run the new test again, and see if it fails. The commands, and a real bug.",
   },
   {
     title: "Launch Week 1 — five features, five days",
@@ -868,7 +877,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "compare/index.md",
     keywords: ["compare", "sentry", "jam", "posthog"],
     headings: ["How these pages are written"],
-    excerpt: "Honest, dated comparisons of Mushi Mushi with Sentry, Jam, PostHog and agency feedback tools. Every number links to its source.",
+    excerpt: "Honest, dated comparisons of Mushi Mushi with Sentry, Jam, PostHog, Gleap and agency feedback tools. Every number links to its source.",
   },
   {
     title: "Marker.io, BugHerd and Userback vs Mushi Mushi for agencies",
@@ -880,13 +889,22 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Marker.io, BugHerd, Userback and Mushi Mushi for agencies: client seats, per-project access, boards, logs, AI diagnosis and price, with sources.",
   },
   {
+    title: "Gleap vs Mushi Mushi",
+    url: docUrl("/compare/gleap-vs-mushi"),
+    route: "/compare/gleap-vs-mushi",
+    markdown: "compare/gleap-vs-mushi.md",
+    keywords: ["compare", "gleap-vs-mushi", "gleap"],
+    headings: ["Side by side", "Where Gleap is ahead", "Where Mushi Mushi is ahead", "What each one is", "Frequently asked questions"],
+    excerpt: "Gleap vs Mushi Mushi in 2027. A support platform with a coding agent versus a bug report that explains itself, prices, and where Gleap is ahead.",
+  },
+  {
     title: "Jam vs Mushi Mushi",
     url: docUrl("/compare/jam-vs-mushi"),
     route: "/compare/jam-vs-mushi",
     markdown: "compare/jam-vs-mushi.md",
     keywords: ["compare", "jam-vs-mushi", "jam"],
     headings: ["What each one is", "Side by side", "Where they overlap", "Where they do not", "Using both", "Pick Jam if", "Pick Mushi Mushi if [#pick-mushi-if]", "Frequently asked questions"],
-    excerpt: "Jam.dev vs Mushi Mushi in 2026. A teammate recording a bug in the Jam extension versus a user reporting from your app, MCP handoff and free tiers.",
+    excerpt: "Jam.dev vs Mushi Mushi in 2026. A teammate recording a bug with Jam versus a user reporting from your app, MCP handoff and free tiers.",
   },
   {
     title: "PostHog session replay vs Mushi Mushi",
@@ -985,7 +1003,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "concepts/classification.md",
     keywords: ["concepts", "classification", "reads", "bug", "report"],
     headings: ["Outputs", "Vision air-gap", "BYOK"],
-    excerpt: "How Mushi Mushi turns a raw bug report and screenshot into a plain-English diagnosis. The fast filter, the diagnosis and vision steps, and what gets stored.",
+    excerpt: "How Mushi Mushi turns a raw bug report and screenshot into a plain-English diagnosis. The quick check, the diagnosis and vision steps, and what gets stored.",
   },
   {
     title: "Closed-loop evolution: the thesis",
