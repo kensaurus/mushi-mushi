@@ -16,6 +16,8 @@ description: "Home in the Mushi Mushi console shows how one app is doing: is it 
 
   New here? Start with [your daily five minutes](/admin). This page explains every part of Home.
 
+The film shows an example of a quiet day.
+
 Home is one page per app. It answers five questions without opening any other page:
 is the app up, what needs me, what is shipping, which pages have bugs, and who can
 reach it. Every number links to the list it counts. A part that is not connected yet
@@ -87,10 +89,10 @@ Four lights, each with a word beside its colour:
 
 | Light | Green | Amber | Red | Not connected |
 |-------|-------|-------|-----|---------------|
-| **Site up** | No broken pages | Last check failed, not checked for 3 days, or pages answer slower than 3 s | Pages the watch confirmed broken | Turn on the live-site watch |
-| **Errors today** | New reports today (UTC), none critical | At least 5 new and double yesterday | Any critical report | Install the SDK |
-| **SDK sending** | Your app checked in today | Quiet for 1–7 days | Silent for over a week | Create a key and add the SDK |
-| **CI on main**, or your own default branch's name | The latest run on your default branch passed | The test machine stopped (not a code failure) | A check failed | Connect your repo |
+| **Is my site up?** | No broken pages | Last check failed, not checked for 3 days, or pages answer slower than 3 s | Pages the watch confirmed broken | Turn on the live-site watch |
+| **Bugs today** | New reports today (UTC), none critical | At least 5 new and double yesterday | Any critical report | Install the SDK |
+| **Report button** | Your app checked in today | Quiet for 1–7 days | Silent for over a week | Create a key and add the SDK |
+| **Tests on your code** | The latest run on your default branch passed | The test machine stopped (not a code failure) | A check failed | Connect your repo |
 
 A site check that did not run is not a failed one. When Firecrawl is out of credits or refuses the key, or the app has no key, Mushi Mushi still asks your address with one plain request an hour. The light then reads **Front page is up** or **Front page is down** and says the other pages are not checked. Without an answer to go by it is grey and reads **Last check did not run**, with the reason.
 
@@ -205,7 +207,7 @@ reports yet.
 ## After a deploy
 
 1. Check that the version on the app card and under **Release** matches what you shipped.
-2. Watch **Errors today** and **CI on main** for the next hour.
+2. Watch **Bugs today** and **Tests on your code** for the next hour.
 
 ---
 

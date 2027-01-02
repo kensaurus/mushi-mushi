@@ -21,6 +21,7 @@
  */
 
 import { TWO_MORE_TRIES_MS, retryTransientRead } from '../_shared/error-codes.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { RepoLookupError, isRepoUrl, likeLiteral } from './repo-projects.ts'
 
 // deno-lint-ignore no-explicit-any
@@ -119,7 +120,7 @@ export async function settleRepository(db: Db, event: string, payload: RepoDeliv
     // Only into an empty field, and only while the row still belongs to this installation.
     if (column) q = q.is(column, null).eq('github_app_installation_id', installationId)
     const { error } = await q
-    if (error) deps.log.warn('repository number: a row was not updated', { repo: name, error: error.message })
+    if (error) deps.log.warn('repository number: a row was not updated', { repo: name, error: errorForLog(error) })
   }
   await patch(byName.filter((r) => r.github_repo_id == null && mine(r)), { github_repo_id: id }, 'github_repo_id')
   await patch(byId.filter((r) => mine(r) && r.reconnect_needed_at), { reconnect_needed_at: null }, null)
@@ -162,7 +163,7 @@ export async function settleRepository(db: Db, event: string, payload: RepoDeliv
     if (moved.length > 0) deps.log.info('repository renamed', { repo: now, apps: moved.length })
     return { foreign, moved, failed: false }
   } catch (err) {
-    deps.log.warn('repository rename not taken over', { repo: name, error: err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200) })
+    deps.log.warn('repository rename not taken over', { repo: name, error: errorForLog(err) })
     return { foreign, moved: [], failed: true }
   }
 }

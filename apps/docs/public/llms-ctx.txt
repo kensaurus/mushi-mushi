@@ -95,7 +95,8 @@ your agent to mark it fixed. When Mushi Mushi opened the pull request, the bug r
 after the merge, then **Live** when Mushi Mushi sees a production deploy with it.
 
 The bug reads **Confirmed** only when something proves the fix works:
-the reporter taps "it works", a check passes again, or Sentry stays quiet for 72 hours. See
+the reporter taps "it works", a check passes again, or Sentry stays quiet for 72 hours
+and somebody has used the app since. See
 [After the fix](/quickstart/live-to-confirmed).
 
 ## Troubleshooting

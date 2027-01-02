@@ -148,10 +148,21 @@ export async function readSentryLinks(db: Db, projectId: string, reportId: strin
   return res.error?.code === '42703' ? await read(columns) : res
 }
 
+/**
+ * When the first visit to the app after `liveAt` began. A visit that began before the deploy may
+ * still run the old version, and a bot's visit proves nothing: neither counts. Null when there is
+ * none or the read failed (fail closed: the bug stays Live). An app that sends no visits is not
+ * known to be used, so its bugs wait for a person or an acceptance check.
+ */
+export async function readFirstVisit(db: Db, projectId: string, liveAt: string): Promise<string | null> {
+  const { data } = await db.from('end_user_sessions').select('started_at').eq('project_id', projectId).eq('is_bot', false).gte('started_at', liveAt).order('started_at', { ascending: true }).limit(1)
+  return ((data ?? []) as Array<{ started_at: string | null }>)[0]?.started_at ?? null
+}
+
 /** `liveConfirmation`'s input from a report row and the reads above. */
 export function liveProofInput(
   report: Omit<LiveProofReport, 'id' | 'project_id'>,
-  proof: { liveAt: string | null; acceptanceRuns: readonly AcceptanceRun[]; sentryLinks: ReadonlyArray<{ last_seen_at?: string | null }> | null; now?: number },
+  proof: { liveAt: string | null; acceptanceRuns: readonly AcceptanceRun[]; sentryLinks: ReadonlyArray<{ last_seen_at?: string | null }> | null; firstVisitAt: string | null; now?: number },
 ): LiveProofInput {
   const resolution = (report.custom_metadata as { resolution?: { kind?: unknown; at?: unknown } } | null | undefined)?.resolution
   return {
@@ -164,6 +175,7 @@ export function liveProofInput(
     regression_count: report.regression_count ?? null,
     acceptance_runs: proof.acceptanceRuns,
     sentry_links: proof.sentryLinks,
+    first_visit_at: proof.firstVisitAt,
     ...(proof.now !== undefined ? { now: proof.now } : {}),
   }
 }
@@ -274,6 +286,7 @@ export async function sweepLiveConfirmations(db: Db, deps: LiveConfirmDeps): Pro
         liveAt,
         acceptanceRuns,
         sentryLinks: links.error ? null : ((links.data ?? []) as unknown as Array<{ last_seen_at?: string | null }>),
+        firstVisitAt: withLink.has(r.id) ? await readFirstVisit(db, r.project_id, liveAt) : null,
         now: nowMs,
       }))
       if (!confirmation || !AUTO_ROUTES.has(confirmation.by)) continue

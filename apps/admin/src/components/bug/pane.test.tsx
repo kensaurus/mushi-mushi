@@ -34,6 +34,19 @@ describe('the head of a bug', () => {
   const bug = (over: Record<string, unknown> = {}) => ({ status: 'classified', severity: 'high', source: 'sentry', bug_state: null, ...over }) as GroundBug
   const head = (over: Record<string, unknown> = {}, title = 'Pay button dead') => draw(<BugGround id="t" bug={bug(over)} title={title} when={{ received: '2026-10-02T10:00:00Z' }} />)
 
+  it('names an agent or the team as the sender, never "User report"', () => {
+    const filed = { source: 'api', metadata_source: 'admin_file' }
+    head({ ...filed, reporter_kind: 'agent' })
+    expect($('bug-source')!.textContent).toBe('From an agent')
+    head({ ...filed, reporter_kind: 'operator' })
+    expect($('bug-source')!.textContent).toBe('From your team')
+    // An older row without the kind, and a source that names itself.
+    head({ source: 'widget' })
+    expect($('bug-source')!.textContent).toBe('User report')
+    head({ source: 'sentry', reporter_kind: 'machine' })
+    expect($('bug-source')!.textContent).toBe('Sentry')
+  })
+
   it('says how bad it is, who sent it, and in words what the picture shows', () => {
     head()
     expect($('severity-block')!.textContent).toBe('High')

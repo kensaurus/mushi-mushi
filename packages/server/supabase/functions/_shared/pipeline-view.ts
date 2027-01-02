@@ -535,7 +535,8 @@ export function queueDetailKind(
   if (d.startsWith('ci failed')) return 'ci_failed'
   if (d.startsWith('ci fails on its own commit')) return 'own_ci_red'
   if (d.includes(' is red too')) return 'base_red'
-  if (d.startsWith('a draft runs no ci') || d.startsWith('marked ready for review')) return 'draft'
+  // Stored rows keep "A draft runs no CI"; new rows start with "Still a draft".
+  if (d.startsWith('a draft runs no ci') || d.startsWith('still a draft') || d.startsWith('marked ready for review')) return 'draft'
   if (d.includes('fix first')) return 'fix_first'
   if (d.includes('hold')) return 'hold'
   if (d.includes('release train failed')) return 'train_failed'

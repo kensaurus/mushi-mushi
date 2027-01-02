@@ -166,7 +166,8 @@ your agent to mark it fixed. When Mushi Mushi opened the pull request, the bug r
 after the merge, then **Live** when Mushi Mushi sees a production deploy with it.
 
 The bug reads **Confirmed** only when something proves the fix works:
-the reporter taps "it works", a check passes again, or Sentry stays quiet for 72 hours. See
+the reporter taps "it works", a check passes again, or Sentry stays quiet for 72 hours
+and somebody has used the app since. See
 [After the fix](/quickstart/live-to-confirmed).
 
 ## Troubleshooting
@@ -1823,7 +1824,7 @@ The bug reads **Confirmed** when one of these happens after the fix went live:
 | Someone on your team checks the app and sets the workflow step to **Confirmed** | Every bug |
 | The check that found it runs again and passes | Check findings, such as a security finding you re-test ([Proving it closed](/admin/security#proving-it-closed)) |
 | A QA story made from the report, run by a cloud runner against your deployed site, passes | Every bug |
-| Sentry has not seen the bug's linked issues for 72 hours | Bugs with a linked Sentry issue |
+| Sentry has not seen the bug's linked issues for 72 hours, and somebody has used the app since the fix | Bugs with a linked Sentry issue, in an app that sends visits |
 
 **You'll see:** **Confirmed** on the bug, with one line that names what proved it.
 
@@ -6318,7 +6319,7 @@ evidence reaches E4, only when one of these happened after the fix went live:
 | A person | The reporter tapped "it works" in your app, or someone on your team confirmed it | Every kind of bug |
 | The check | The check that found it ran again and passed | Check findings |
 | An acceptance check | A QA story made from the report, run by a cloud runner against your deployed site (never localhost), passed after the fix's first production deploy, and no run failed since | Every kind of bug |
-| A quiet signal | Sentry has not seen the bug's linked issues for 72 hours since the fix went live | Bugs with a signal that can stop |
+| A quiet signal | Sentry has not seen the bug's linked issues for 72 hours since the fix went live, and somebody used the app after it. Silence from an app nobody opened proves nothing | Bugs with a signal that can stop |
 
 - A check that passed before the fix was live proves nothing about the fix.
 - A reopen, or a reporter saying "not fixed", beats every automatic route. Only a person can
@@ -6587,7 +6588,8 @@ A reporter never hears "fixed" before the fix is confirmed. Their own "it works"
 Inside the console the words are stricter. A bug whose fix is done reads **Live**. It reads
 **Confirmed** only when the fix is proved to work: the reporter says it works, the check
 that found it passes again, an acceptance check made from the report passes in production,
-or (for a bug with a signal that can stop) Sentry stays quiet for 72 hours. The console
+or (for a bug with a signal that can stop) Sentry stays quiet for 72 hours
+and somebody has used the app since the fix. The console
 never says "Fixed" about a bug. See [Evidence, not confidence](/concepts/evidence-not-confidence#live-is-not-confirmed).
 
 The **Promise health** section of [Triage grading](/admin/judge#promise-health) shows, for
@@ -25346,10 +25348,10 @@ app's folder. See the [Quickstart](/quickstart).
 
 ## 2. From the report to a merged fix
 
-This is a real report: the app switcher in Mushi Mushi's own console said
-"All apps" on pages that only show one.
-[The pull request that fixed it](https://github.com/kensaurus/mushi-mushi/pull/689)
-(a proposed code change you read before accepting it) is public.
+This is a real bug: the app switcher in Mushi Mushi's own console said
+"All apps" on pages that only show one. One of our own AI agents filed it, not a
+user. [The change that fixed it](https://github.com/kensaurus/mushi-mushi/commit/2022d1915176bb3709bef444d368d7fc29ca7045)
+is public.
 
 ## What gets easier
 
@@ -26736,8 +26738,8 @@ The console is the website where your bug reports arrive. This is what to look a
 [Home](/admin/dashboard) starts with a picture of your bugs and one sentence, for example
 "1 critical bug is open." Under it stands one dark button. That is your first job.
 
-Then look at the four lights: **Site up**, **Errors today**, **SDK sending** (is your app still
-in contact with Mushi Mushi?) and **CI on main** (do your automatic code checks pass?).
+Then look at the four lights: **Is my site up?**, **Bugs today**, **Report button** (is your app
+still in contact with Mushi Mushi?) and **Tests on your code** (do your automatic checks pass?).
 Red means something is wrong, amber is worth a look. Grey is not a fault: that part is
 not connected, and its button connects it.
 
@@ -26847,8 +26849,6 @@ It never says that a job failed when nobody reported that.
 ## See it
 
 The report button on a real app (glot.it), and the Fixes page of the Mushi Mushi console. Click a picture to open the live page.
-
-The picture of Fixes is older than the menu: the five steps now stand in the menu at the side, not on top.
 
 ---
 
@@ -28716,6 +28716,8 @@ description: "Home in the Mushi Mushi console shows how one app is doing: is it 
 
   New here? Start with [your daily five minutes](/admin). This page explains every part of Home.
 
+The film shows an example of a quiet day.
+
 Home is one page per app. It answers five questions without opening any other page:
 is the app up, what needs me, what is shipping, which pages have bugs, and who can
 reach it. Every number links to the list it counts. A part that is not connected yet
@@ -28787,10 +28789,10 @@ Four lights, each with a word beside its colour:
 
 | Light | Green | Amber | Red | Not connected |
 |-------|-------|-------|-----|---------------|
-| **Site up** | No broken pages | Last check failed, not checked for 3 days, or pages answer slower than 3 s | Pages the watch confirmed broken | Turn on the live-site watch |
-| **Errors today** | New reports today (UTC), none critical | At least 5 new and double yesterday | Any critical report | Install the SDK |
-| **SDK sending** | Your app checked in today | Quiet for 1–7 days | Silent for over a week | Create a key and add the SDK |
-| **CI on main**, or your own default branch's name | The latest run on your default branch passed | The test machine stopped (not a code failure) | A check failed | Connect your repo |
+| **Is my site up?** | No broken pages | Last check failed, not checked for 3 days, or pages answer slower than 3 s | Pages the watch confirmed broken | Turn on the live-site watch |
+| **Bugs today** | New reports today (UTC), none critical | At least 5 new and double yesterday | Any critical report | Install the SDK |
+| **Report button** | Your app checked in today | Quiet for 1–7 days | Silent for over a week | Create a key and add the SDK |
+| **Tests on your code** | The latest run on your default branch passed | The test machine stopped (not a code failure) | A check failed | Connect your repo |
 
 A site check that did not run is not a failed one. When Firecrawl is out of credits or refuses the key, or the app has no key, Mushi Mushi still asks your address with one plain request an hour. The light then reads **Front page is up** or **Front page is down** and says the other pages are not checked. Without an answer to go by it is grey and reads **Last check did not run**, with the reason.
 
@@ -28905,7 +28907,7 @@ reports yet.
 ## After a deploy
 
 1. Check that the version on the app card and under **Release** matches what you shipped.
-2. Watch **Errors today** and **CI on main** for the next hour.
+2. Watch **Bugs today** and **Tests on your code** for the next hour.
 
 ---
 
@@ -35231,7 +35233,7 @@ live:
 | A person | The reporter tapped "it works" in your app, or someone on your team set the bug to Confirmed |
 | The check that found it | A check finding's own check ran again and passed |
 | An acceptance check | A QA story made from this report ran on a cloud runner against your deployed site, and passed after the fix's first production deploy, with no failed run since |
-| A quiet signal | The bug's linked Sentry issues have not been seen for 72 hours since the fix went live |
+| A quiet signal | The bug's linked Sentry issues have not been seen for 72 hours since the fix went live, and somebody used the app in that time or later |
 
 A reopen, or a reporter saying "not fixed", beats every automatic route: only a person can
 confirm such a bug. A kind of bug with no signal that can stop (wrong wording, an empty page,
@@ -38823,6 +38825,11 @@ jobs:
           # e.g. "npx jest {files}" or "pytest {files}"
           test-command: "pnpm vitest run {files}"
 ```
+
+The check is a note. Red, still running or stopped, it never holds a merge from the
+console, the merge queue or a release train; only automatic merge needs the proof.
+If you make it a required check on GitHub, GitHub itself refuses the merge until it
+is green.
 
 It runs only on PRs from `cursor/…`, `mushi/…` and `copilot/…` branches, or a
 branch that names a Mushi report (`…/MUSHI-…`, as local workers and the LLM fix

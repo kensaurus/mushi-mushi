@@ -22,8 +22,8 @@ The console is the website where your bug reports arrive. This is what to look a
 [Home](/admin/dashboard) starts with a picture of your bugs and one sentence, for example
 "1 critical bug is open." Under it stands one dark button. That is your first job.
 
-Then look at the four lights: **Site up**, **Errors today**, **SDK sending** (is your app still
-in contact with Mushi Mushi?) and **CI on main** (do your automatic code checks pass?).
+Then look at the four lights: **Is my site up?**, **Bugs today**, **Report button** (is your app
+still in contact with Mushi Mushi?) and **Tests on your code** (do your automatic checks pass?).
 Red means something is wrong, amber is worth a look. Grey is not a fault: that part is
 not connected, and its button connects it.
 
@@ -133,5 +133,3 @@ It never says that a job failed when nobody reported that.
 ## See it
 
 The report button on a real app (glot.it), and the Fixes page of the Mushi Mushi console. Click a picture to open the live page.
-
-The picture of Fixes is older than the menu: the five steps now stand in the menu at the side, not on top.

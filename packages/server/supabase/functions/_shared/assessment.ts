@@ -207,7 +207,8 @@ export function gradeOf(r: AssessableReport, opts: { reproduced?: boolean; liveC
  *                falsifiable check): one that passed first could not tell the bug from the fix.
  *                It also needs a person's approval: one triage made on its own never counts;
  *   signal     — the report came with a stop signal (linked Sentry issues) and Sentry has not seen
- *                any of them since the fix went live, for at least SIGNAL_QUIET_MS.
+ *                any of them since the fix went live, for at least SIGNAL_QUIET_MS, and somebody
+ *                used the app since then: silence from an app nobody opened proves nothing.
  * fix-verifier writes `verified` with `resolution.kind` `acceptance` or `signal` once one of the last
  * two lands (live-proof.ts), and the route stays the same after that write.
  */
@@ -260,6 +261,8 @@ export interface LiveProofInput {
   acceptance_runs?: ReadonlyArray<AcceptanceProofRun> | null
   /** The report's linked Sentry issues (`report_external_issues`). A report with none has no stop signal. */
   sentry_links?: ReadonlyArray<{ last_seen_at?: string | null }> | null
+  /** The first recorded visit to the app after the fix went live (live-proof.ts readFirstVisit). Null or absent: none known. */
+  first_visit_at?: string | null
   now?: number
 }
 
@@ -352,7 +355,9 @@ export function liveConfirmation(input: LiveProofInput): LiveConfirmation | null
       const seen = ms(l.last_seen_at)
       return Number.isFinite(seen) && seen < live
     })
-    if (quiet) return { by: 'signal', at: new Date(live + SIGNAL_QUIET_MS).toISOString() }
+    // And somebody used the app since: an app nobody opened is quiet too. Unknown is not a visit.
+    const visit = ms(input.first_visit_at)
+    if (quiet && Number.isFinite(visit) && visit >= live) return { by: 'signal', at: new Date(Math.max(live + SIGNAL_QUIET_MS, visit)).toISOString() }
   }
   return null
 }
@@ -362,7 +367,7 @@ export const CONFIRMED_BY_LINE: Readonly<Record<ConfirmedBy, string>> = {
   person: 'A person confirmed it works.',
   check: 'The check that found it ran again and passed.',
   acceptance: 'Its acceptance check passed in production after the fix went live.',
-  signal: 'Sentry has not seen it since the fix went live, three days or more.',
+  signal: 'Sentry has not seen it since the fix went live, three days or more, and people used the app.',
 }
 
 // ---- A person's correction ------------------------------------------------------------------

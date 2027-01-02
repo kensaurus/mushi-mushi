@@ -98,11 +98,16 @@ export async function unreleased(packages, exists) {
   return found.flat()
 }
 
-export async function npmHasVersion(name, version) {
+/** True when npm can install the version: it is listed AND its file is there (2027-01-02: listed minutes before the file was). */
+export async function npmHasVersion(name, version, fetch = globalThis.fetch) {
   try {
     const res = await fetch(`https://registry.npmjs.org/${name.replaceAll('/', '%2f')}/${encodeURIComponent(version)}`, { headers: { accept: 'application/json' }, cache: 'no-store' })
-    await res.body?.cancel()
-    return res.ok
+    if (!res.ok) {
+      await res.body?.cancel()
+      return false
+    }
+    const { dist } = await res.json()
+    return (await fetch(dist.tarball, { method: 'HEAD', cache: 'no-store' })).ok
   } catch {
     return false
   }

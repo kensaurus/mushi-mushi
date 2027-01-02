@@ -85,7 +85,7 @@ evidence reaches E4, only when one of these happened after the fix went live:
 | A person | The reporter tapped "it works" in your app, or someone on your team confirmed it | Every kind of bug |
 | The check | The check that found it ran again and passed | Check findings |
 | An acceptance check | A QA story made from the report, run by a cloud runner against your deployed site (never localhost), passed after the fix's first production deploy, and no run failed since | Every kind of bug |
-| A quiet signal | Sentry has not seen the bug's linked issues for 72 hours since the fix went live | Bugs with a signal that can stop |
+| A quiet signal | Sentry has not seen the bug's linked issues for 72 hours since the fix went live, and somebody used the app after it. Silence from an app nobody opened proves nothing | Bugs with a signal that can stop |
 
 - A check that passed before the fix was live proves nothing about the fix.
 - A reopen, or a reporter saying "not fixed", beats every automatic route. Only a person can

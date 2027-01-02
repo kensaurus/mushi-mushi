@@ -180,18 +180,22 @@ function McpLane({ client }: { client: McpClientDef }) {
 function CliLane({ client }: { client: McpClientDef }) {
   const cliInstall = 'npm install -g @mushi-mushi/cli@latest'
   const cliLogin = 'mushi login'
-  const cliSetup = client.cliIde ? `mushi setup --ide ${client.cliIde}` : 'mushi setup'
+  const cliSetup = client.cliIde ? `mushi setup --ide ${client.cliIde}` : null
+  const how =
+    client.method === 'config-json' ? 'config' : client.method === 'remote-url' ? 'address' : 'button'
 
   return (
     <div className="space-y-5">
       <p className="text-sm text-[var(--mushi-ink-muted)]">
-        Install the Mushi Mushi CLI once, log in, and wire any supported IDE in seconds.
+        {cliSetup
+          ? 'Install the Mushi Mushi CLI once, log in, and wire any supported IDE in seconds.'
+          : `Read and work with reports in the terminal. To connect this editor, use the ${how} on this page.`}
       </p>
       <ol className="space-y-4">
         {[
           { step: 1, label: 'Install globally', cmd: cliInstall },
           { step: 2, label: 'Log in', cmd: cliLogin },
-          { step: 3, label: `Wire ${client.label}`, cmd: cliSetup },
+          ...(cliSetup ? [{ step: 3, label: `Wire ${client.label}`, cmd: cliSetup }] : []),
         ].map(({ step, label, cmd }) => (
           <li key={step} className="flex items-start gap-3">
             <span className="mushi-connect-step-badge">{step}</span>

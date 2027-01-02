@@ -1550,7 +1550,7 @@ async function runReporterFixNotices(db: SupabaseClient): Promise<FixNoticeSumma
 
 /**
  * Cron only: a report closed as fixed whose acceptance check passed in production, or whose Sentry
- * issues stayed quiet 72 h after the fix went live, becomes `verified` (ADR 0139). The status-change
+ * issues stayed quiet 72 h after the fix went live while somebody used the app, becomes `verified` (ADR 0139). The status-change
  * side effects run as a system actor with no reporter notice: the reporter did not confirm, so no
  * "Thanks for confirming" and no confirmation points (report-transition.ts skips
  * notifyReportStatusTransition when notifyReporter is false). Never fails the tick.

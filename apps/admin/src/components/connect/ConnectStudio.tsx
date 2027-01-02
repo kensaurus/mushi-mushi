@@ -68,9 +68,23 @@ function CliCommandBlock({
 function CliLane({ client }: { client: McpClientDef }) {
   const cliInstall = 'npm install -g @mushi-mushi/cli@latest'
   const cliLogin = cliCommand('mushi login')
-  const cliSetup = client.cliIde
-    ? cliCommand(`mushi setup --ide ${client.cliIde}`)
-    : cliCommand('mushi setup')
+
+  if (!client.cliIde) {
+    const how = client.method === 'config-json' ? 'config' : 'button'
+    return (
+      <div className="space-y-4">
+        <p className="text-xs text-fg-muted">
+          Read and work with reports in the terminal. To connect this editor, use the {how} on this page.
+        </p>
+        <div className="space-y-3">
+          <CliCommandBlock title="Install globally" command={cliInstall} />
+          <CliCommandBlock title="Log in" command={cliLogin} />
+        </div>
+      </div>
+    )
+  }
+
+  const cliSetup = cliCommand(`mushi setup --ide ${client.cliIde}`)
 
   return (
     <div className="space-y-4">
@@ -80,14 +94,7 @@ function CliLane({ client }: { client: McpClientDef }) {
       <div className="space-y-3">
         <CliCommandBlock title="Install globally" command={cliInstall} />
         <CliCommandBlock title="Log in" command={cliLogin} />
-        <CliCommandBlock
-          title={
-            client.cliIde
-              ? `Wire ${client.label}`
-              : `Wire ${client.label} (no CLI IDE flag for this client)`
-          }
-          command={cliSetup}
-        />
+        <CliCommandBlock title={`Wire ${client.label}`} command={cliSetup} />
       </div>
     </div>
   )

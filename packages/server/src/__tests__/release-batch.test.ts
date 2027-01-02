@@ -81,7 +81,7 @@ describe('buildRepoBatch: who rides the next train', () => {
     expect(byPr.get(101)!.why).toBe('Ready: it rides the next train.')
     expect(byPr.get(102)!.why).toContain('The AI review approved an older commit')
     expect(byPr.get(102)!.verdictAtHead).toBe(false)
-    expect(byPr.get(103)!.why).toContain('A draft runs no CI')
+    expect(byPr.get(103)!.why).toContain('Still a draft')
     expect(b.gates.find((g) => g.id === 'approved_at_head')).toMatchObject({ passed: 2, total: 3 })
     expect(b.gates.find((g) => g.id === 'ci_green')).toMatchObject({ passed: 2, total: 3 })
     expect(b.train.readyCount).toBe(1)

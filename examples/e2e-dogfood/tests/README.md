@@ -152,7 +152,7 @@ pnpm --filter @mushi-mushi/e2e-dogfood e2e --grep Plan  # single stage
 | Plan/dedup  | `ANTHROPIC_API_KEY` on the functions runtime                | Classifier did not advance past `new` / `submitted`   |
 | Do          | `MUSHI_ADMIN_JWT`                                           | Missing admin JWT                                     |
 | Check       | `MUSHI_ADMIN_JWT` + judge-batch pipeline                    | Missing admin JWT                                     |
-| Act         | A `fix_attempts` row from Do                                | Do did not dispatch                                   |
+| Act         | `MUSHI_ADMIN_JWT` and a `fix_attempts` row from Do          | Missing admin JWT; a missing Do row fails the step    |
 | Health      | `MUSHI_ADMIN_JWT`                                           | Missing admin JWT                                     |
 
 ## Admin polish suite

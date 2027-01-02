@@ -332,7 +332,7 @@ test('an approved draft is marked ready, one per tick, and rides only after its 
   assertEquals(out, 'nothing_ready')
   assertEquals(d.calls, ['ready 1'])
   const [a, b] = tables.fix_merge_queue.map((r) => String(r.detail))
-  assertEquals([a.startsWith('Marked ready for review so its CI runs'), b.startsWith('A draft runs no CI.')], [true, true])
+  assertEquals([a.startsWith('Marked ready for review. It rides'), b.startsWith('Still a draft.')], [true, true])
 })
 
 test('a draft "Decide for me" queued is never marked ready; it waits for a person', async () => {

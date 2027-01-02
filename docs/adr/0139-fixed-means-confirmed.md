@@ -163,3 +163,17 @@ failed deploys on Releases. A default branch where work is gathered first (`deve
 the like) does not count: its deploys go to a test environment in most repos, and "live" said too
 early is worse than not said. Such an app is seen through `main` or `master`, or through the deploy
 targets in its recipe.
+
+## Amendment 2027-01-02: silence counts only if somebody used the app
+
+Owner yes, 2027-01-02. The signal route now also needs a visit to the app that began after the fix
+went live. An app nobody opened is as quiet as a repaired one.
+
+- The visit is the first row in `end_user_sessions` with `started_at` at or after the go-live and
+  `is_bot` false. A visit that began before the deploy may still run the old version and does not
+  count. The bug is confirmed at the later of "72 hours after the go-live" and that visit.
+- No visit, or a failed read: the bug stays Live. The same holds for an app that sends no visits;
+  a person or an acceptance check confirms its bugs.
+- In the 60 days before the change, 17 bugs were confirmed by silence. 15 had such a visit within
+  the 72 hours and 2 had none at all.
+- Bugs that are already `verified` stay so. The other routes are unchanged. No setting, no table.

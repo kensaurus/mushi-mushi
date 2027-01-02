@@ -11,6 +11,8 @@
  *   bills nothing (billing policy, PR #441).
  */
 
+import { checkHolds } from './merge-queue.ts'
+
 export const UX_CAPTURES_BUCKET = 'ux-captures'
 /**
  * Cache lifetime stored on a capture (`cacheControl`, seconds). A capture is
@@ -198,7 +200,8 @@ const GOOD = new Set(['success', 'neutral', 'skipped'])
  * Pure: a PR's checks for the console's merge button. Required checks come from
  * the base branch's rules; a required check that has not reported yet counts as
  * pending, since GitHub will refuse the merge until it does. The newest run of
- * each name wins (re-runs report again under the same name).
+ * each name wins (re-runs report again under the same name). What holds the merge
+ * is decided where the queue decides it (merge-queue.ts checkHolds).
  */
 export function summarizeChecks(required: readonly string[], runs: readonly CheckRunLike[]): PrChecks {
   const latest = new Map<string, CheckRunLike>()
@@ -215,7 +218,7 @@ export function summarizeChecks(required: readonly string[], runs: readonly Chec
     required: req.has(r.name),
   }))
   for (const name of req) if (!latest.has(name)) items.push({ name, status: 'expected', conclusion: null, url: null, required: true })
-  const gate = req.size > 0 ? items.filter((i) => i.required) : items
+  const gate = items.filter((i) => checkHolds(i.name, req))
   const pending = gate.filter((i) => i.status !== 'completed').length
   const failing = gate.filter((i) => i.status === 'completed' && !GOOD.has(i.conclusion ?? '')).length
   return { required: [...req], items, passing: pending === 0 && failing === 0, pending, failing }

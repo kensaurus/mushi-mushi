@@ -4,17 +4,18 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, describe, it } from 'node:test'
-import { publishablePackages } from './npm-next.mjs'
+import { npmHasVersion, publishablePackages } from './npm-next.mjs'
 import { leftPrivate, publishInOrder, rounds } from './publish-in-order.mjs'
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'))
 const names = (packages) => packages.map((p) => p.name)
 
 describe('the order npm gets our packages in', () => {
-  it('ux and mcp come before the CLI that starts them, and what installs the CLI comes with it', () => {
-    const [first, second] = rounds(publishablePackages().map((p) => ({ ...p, ...read(`${p.dir}/package.json`) })))
+  it('ux and mcp come before the CLI that starts them, and what installs the CLI comes after it', () => {
+    const [first, cli, ...after] = rounds(publishablePackages().map((p) => ({ ...p, ...read(`${p.dir}/package.json`) })))
     for (const name of ['@mushi-mushi/ux', '@mushi-mushi/mcp', '@mushi-mushi/core']) assert.ok(names(first).includes(name), name)
-    for (const p of ['cli', 'launcher', 'create-mushi-mushi'].map((dir) => read(`packages/${dir}/package.json`).name)) assert.ok(names(second).includes(p), p)
+    assert.deepEqual(names(cli), ['@mushi-mushi/cli'])
+    for (const p of ['launcher', 'create-mushi-mushi'].map((dir) => read(`packages/${dir}/package.json`).name)) assert.ok(names(after.flat()).includes(p), p)
     // Every package the CLI's source starts by name and version is in the first round.
     const started = ['src/commands/ux.ts', 'src/version.ts'].flatMap((f) => [...readFileSync(new URL(`../packages/cli/${f}`, import.meta.url), 'utf8').matchAll(/'(@mushi-mushi\/[a-z-]+)@[\^~\d]/g)].map((m) => m[1]))
     assert.deepEqual([...new Set(started)].sort(), ['@mushi-mushi/mcp', '@mushi-mushi/ux'])
@@ -22,7 +23,12 @@ describe('the order npm gets our packages in', () => {
   })
   it('follows an install over several packages', () => {
     const p = (name, dependencies) => ({ name, dependencies })
-    assert.deepEqual(names(rounds([p('c', { b: '1' }), p('b', { '@mushi-mushi/cli': '1' }), p('a', {}), p('@mushi-mushi/cli', { a: '1' })])[1]), ['c', 'b', '@mushi-mushi/cli'])
+    assert.deepEqual(names(rounds([p('c', { b: '1' }), p('b', { '@mushi-mushi/cli': '1' }), p('a', {}), p('@mushi-mushi/cli', { a: '1' })]).flat()), ['a', '@mushi-mushi/cli', 'b', 'c'])
+    assert.throws(() => rounds([p('@mushi-mushi/cli', { b: '1' }), p('b', { '@mushi-mushi/cli': '1' })]), /install each other/)
+  })
+  it('counts a version as there only when npm also has its file', async () => {
+    const npm = (listed, file) => async (url, o) => o?.method === 'HEAD' ? { ok: file } : { ok: listed, json: async () => ({ dist: { tarball: 'https://registry.npmjs.org/x.tgz' } }) }
+    assert.deepEqual(await Promise.all([npm(true, true), npm(true, false), npm(false, true)].map((f) => npmHasVersion('x', '1.0.0', f))), [true, false, false])
   })
   it('is what the release scripts run', () => {
     const { scripts } = read('package.json')

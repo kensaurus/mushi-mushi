@@ -84,7 +84,7 @@ The bug reads **Confirmed** when one of these happens after the fix went live:
 | Someone on your team checks the app and sets the workflow step to **Confirmed** | Every bug |
 | The check that found it runs again and passes | Check findings, such as a security finding you re-test ([Proving it closed](/admin/security#proving-it-closed)) |
 | A QA story made from the report, run by a cloud runner against your deployed site, passes | Every bug |
-| Sentry has not seen the bug's linked issues for 72 hours | Bugs with a linked Sentry issue |
+| Sentry has not seen the bug's linked issues for 72 hours, and somebody has used the app since the fix | Bugs with a linked Sentry issue, in an app that sends visits |
 
 **You'll see:** **Confirmed** on the bug, with one line that names what proved it.
 

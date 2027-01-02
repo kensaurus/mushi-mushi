@@ -36,7 +36,7 @@ the useful split here:
 | E1 | One sign | one kind of sign |
 | E2 | Two kinds of evidence agree | two *different* kinds agree; two reports are still one kind |
 | E3 | Reproduced | a test or an agent reproduced it |
-| E4 | Confirmed live | a person confirmed it works (`verified`), a re-check passed, an acceptance check made from the report passed after the fix went live, or (kinds with a stop signal) Sentry has not seen it for 72 h since the fix went live ([ADR 0139](../adr/0139-fixed-means-confirmed.md)) |
+| E4 | Confirmed live | a person confirmed it works (`verified`), a re-check passed, an acceptance check made from the report passed after the fix went live, or (kinds with a stop signal) Sentry has not seen it for 72 h since the fix went live and somebody used the app after it ([ADR 0139](../adr/0139-fixed-means-confirmed.md)) |
 
 - What counts as a sign is strict, so the ladder cannot be climbed with noise:
   - words count only when a person wrote them (their report, their "what happened?" choice); a
