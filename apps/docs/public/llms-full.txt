@@ -25348,10 +25348,10 @@ app's folder. See the [Quickstart](/quickstart).
 
 ## 2. From the report to a merged fix
 
-This is a real report: the app switcher in Mushi Mushi's own console said
-"All apps" on pages that only show one.
-[The pull request that fixed it](https://github.com/kensaurus/mushi-mushi/pull/689)
-(a proposed code change you read before accepting it) is public.
+This is a real bug: the app switcher in Mushi Mushi's own console said
+"All apps" on pages that only show one. One of our own AI agents filed it, not a
+user. [The change that fixed it](https://github.com/kensaurus/mushi-mushi/commit/2022d1915176bb3709bef444d368d7fc29ca7045)
+is public.
 
 ## What gets easier
 

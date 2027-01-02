@@ -40,7 +40,7 @@ function heldWords(place: BugPlace, way: Way): string | null {
   return way.back ? ['It came back', now].filter(Boolean).join('. ') : now
 }
 
-export type GroundBug = BugLookInput & ProvenanceFields & Omit<ReportSourceInput, 'source'> & { severity: string | null; bug_state?: BugState | null }
+export type GroundBug = BugLookInput & ProvenanceFields & Omit<ReportSourceInput, 'source'> & { severity: string | null; bug_state?: BugState | null; reporter_kind?: string | null }
 
 export function BugGround({ id, bug, look, sourceRead = true, title, heading, when, badges, corner, className, children }: {
   /** The page it stands on: the entrance is remembered under it. */
