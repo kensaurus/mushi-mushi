@@ -76,7 +76,7 @@ describe('CiCostSection', () => {
     expect(head).toContain('PR pass ratemeasured')
     expect(head).toContain('Minutes billedestimated')
     expect(head).toContain('Per monthestimated')
-    expect(host.textContent).toContain('Waits and run times are measured; minutes and money are estimated from GitHub’s list prices (read 2026-10-22)')
+    expect(host.textContent).toContain('Waits and run times are measured; minutes and money are estimated from GitHub’s list prices (read 22 Oct')
   })
 
   it('groups rows by repo with its visibility, most expensive first, and says why each cost is what it is', async () => {

@@ -25,6 +25,7 @@ import { Btn, Callout, PageEmpty, Section } from '../ui'
 import { Chip } from '../signal/Chip'
 import { StatusMark } from '../signal/StatusMark'
 import { healthStatus } from './RoutesOverview'
+import { consoleDate } from '../../lib/format'
 
 const featureWord = (f: string) => (f === '*' ? 'default' : f)
 
@@ -108,8 +109,8 @@ function CheaperModels({ apps, found, failed, appName, onOpen }: { apps: readonl
             {failed && !found
               ? "Couldn't read the model check's suggestions from the Ops hub. Refresh to try again."
               : found
-              ? `The weekly model check found no cheaper model of the same size for the models in use (checked ${found.at.slice(0, 10)}).`
-              : 'No suggestions yet. The weekly model check (kensaurus-model-scout on kenji) posts them to the Ops hub, and they show here.'}
+              ? `The weekly model check found no cheaper model of the same size for the models in use (checked ${consoleDate(found.at)}).`
+              : 'No suggestions yet. The weekly model check puts them here.'}
           </p>
         ) : (
           <ul className="flex list-none flex-col gap-1 p-0">

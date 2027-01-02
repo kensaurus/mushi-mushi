@@ -10,6 +10,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { consoleDate } from '../../lib/format'
 import { comprehensionProblems, visibleText } from '../../lib/comprehension'
 import type { PqLayer, PqReadinessResponse } from '../../lib/pqReadinessView'
 
@@ -87,7 +88,7 @@ describe('EncryptionSection', () => {
     expect(rows()[0].textContent).toContain('Supabase sign-in keys')
     expect(rows()[1].getAttribute('data-layer')).toBe('pq_db_tls pq_runtime pq_mobile_stack pq_pinning pq_own_keys')
     expect(rows()[2].getAttribute('data-layer')).toBe('pq_db_ssl_enforcement')
-    expect(host.querySelector('[data-testid="encryption-summary"]')!.textContent).toBe('9 layers: 1 needs you, 6 not checked, 2 OK. Last checked 2026-12-09 05:40 UTC.')
+    expect(host.querySelector('[data-testid="encryption-summary"]')!.textContent).toBe(`9 layers: 1 needs you, 6 not checked, 2 OK. Last checked ${consoleDate(DATA.checkedAt, { time: true })}.`)
   })
 
   it('Copy fix prompt only where there is something to do; Supabase-only P-256 is OK with no prompt', () => {

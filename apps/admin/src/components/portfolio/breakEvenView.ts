@@ -7,6 +7,7 @@
 
 import type { BadgeTone } from '../ui/layout'
 import type { AppPrice, BreakEvenApp, BreakEvenResponse, CostLine, CostSource, PayerSource, PriceOption, PricePeriod } from '../../lib/breakEvenTypes'
+import { consoleDate } from '../../lib/format'
 import { formatUsd } from './portfolioView'
 import { isPublicDemo } from '../../lib/publicDemo'
 
@@ -196,12 +197,12 @@ export function priceSourceText(a: BreakEvenApp): string {
     case 'entered':
       return `${priceOptionText(p.chosen)}, your figure.${also}`
     default:
-      return `${priceOptionText(p.chosen)}, assumed: the median monthly price in RevenueCat's State of Subscription Apps 2026 (read ${p.chosen.origin.kind === 'assumed' ? p.chosen.origin.readDate : ''}). No connector reads a price for this app and none is set. Set one below.`
+      return `${priceOptionText(p.chosen)}, assumed: the median monthly price in RevenueCat's State of Subscription Apps 2026 (read ${p.chosen.origin.kind === 'assumed' ? shortDate(p.chosen.origin.readDate) : ''}). No connector reads a price for this app and none is set. Set one below.`
   }
 }
 
 export function shortDate(iso: string): string {
-  return iso.slice(0, 10)
+  return consoleDate(iso, { timeZone: 'UTC' })
 }
 
 export function pct(n: number): string {

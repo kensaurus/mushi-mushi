@@ -48,6 +48,7 @@ import {
 import { HelpNote } from '../ui/HelpNote'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { SettingsList, SettingsRow, SettingValue } from '../settings/SettingsRow'
+import { consoleDate } from '../../lib/format'
 
 export function AiProbesSection({ projectId, data, reload, onRunStarted }: { projectId: string | null; data: AiProbesResponse | null; reload: () => void; onRunStarted?: () => void }) {
   const toast = useToast()
@@ -183,7 +184,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
             {t.authMode === 'qa_mailbox' && data.qaMailbox?.address && <QaMailbox projectId={projectId} address={data.qaMailbox.address} maySeeCode={maySettle} />}
             {t.noToolsAt && (
               <p className="mt-1 text-fg-secondary" data-testid="ai-probes-no-tools">
-                You said this endpoint runs no tools on the server ({t.noToolsAt.slice(0, 10)}).{' '}
+                You said this endpoint runs no tools on the server ({consoleDate(t.noToolsAt)}).{' '}
                 {maySettle ? (
                   <button type="button" className={LINK_ACCENT} disabled={busy === 'no-tools'} onClick={() => setNoTools(false)}>
                     Undo

@@ -9,6 +9,7 @@
 
 import { MIN_LINE_DAYS, trendValueWords, trendWords, type TrendPoint } from '../../lib/promiseTrend'
 import type { PromiseHealthMetric } from '../../lib/promiseHealth'
+import { consoleDate } from '../../lib/format'
 
 const SIZE = { word: { W: 64, H: 20 }, wide: { W: 208, H: 40 } } as const
 const PAD = 3
@@ -59,7 +60,7 @@ export function PromiseTrendWithDays({ points, unit, bar, dotClass }: { points: 
           <ul className="mt-1 tabular-nums" aria-label={trendWords(points, unit)} data-testid="promises-trend-days">
             {points.map((p) => (
               <li key={p.day} className="flex justify-between gap-3 whitespace-nowrap">
-                <span>{p.day}</span>
+                <span>{consoleDate(p.day, { timeZone: 'UTC' })}</span>
                 <span className="text-fg">{trendValueWords(unit, p.value)}</span>
               </li>
             ))}

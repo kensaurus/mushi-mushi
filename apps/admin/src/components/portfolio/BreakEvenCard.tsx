@@ -34,6 +34,7 @@ import { BENCHMARK_CATEGORIES, CURRENCIES, PRICE_PERIODS, type BenchmarkCategory
 import { formatUsd } from './portfolioView'
 import { HelpNote } from '../ui/HelpNote'
 import { CATEGORY_LABEL, CONNECT_PAYMENTS_PATH, costCell, costImporterCommand, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, payersConnectHint, pct, priceSourceText, shortDate, SOURCE_LABEL, supabaseBinding, targetCell, withoutDemo, type Cell } from './breakEvenView'
+import { consoleDate } from '../../lib/format'
 
 const TD = 'text-right tabular-nums'
 const INPUT = 'w-24 rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm'
@@ -244,8 +245,8 @@ function DrillDown({ app, data, canEdit, onOverride, onSaveInputs }: { app: Brea
         <HelpNote>
           Fees: App Store {pct(fees.appleSmallBusinessCommission?.value ?? 0)} (<a className="underline" href={fees.appleSmallBusinessCommission?.url} target="_blank" rel="noreferrer">Small Business Program</a>),
           Google Play {pct((fees.playSubscriptionServiceFee?.value ?? 0) + (fees.playBillingFee?.value ?? 0))} on subscriptions (<a className="underline" href={fees.playSubscriptionServiceFee?.url} target="_blank" rel="noreferrer">service + billing fee</a>),
-          Stripe {pct(fees.stripeJpCard?.value ?? 0)} + {pct(fees.stripeJpCurrencyConversion?.value ?? 0)} when a currency conversion is needed (<a className="underline" href={fees.stripeJpCard?.url} target="_blank" rel="noreferrer">stripe.com/jp/pricing</a>), read {fees.stripeJpCard?.readDate}.
-          {bench && <> Benchmark for {CATEGORY_LABEL[app.inputs.category]}: {pct(bench.value)}, read {bench.readDate}.</>}
+          Stripe {pct(fees.stripeJpCard?.value ?? 0)} + {pct(fees.stripeJpCurrencyConversion?.value ?? 0)} when a currency conversion is needed (<a className="underline" href={fees.stripeJpCard?.url} target="_blank" rel="noreferrer">stripe.com/jp/pricing</a>), read {consoleDate(fees.stripeJpCard?.readDate, { timeZone: 'UTC' })}.
+          {bench && <> Benchmark for {CATEGORY_LABEL[app.inputs.category]}: {pct(bench.value)}, read {consoleDate(bench.readDate, { timeZone: 'UTC' })}.</>}
         </HelpNote>
       </div>
       {canEdit && <PriceForm app={app} onSave={onSaveInputs} />}

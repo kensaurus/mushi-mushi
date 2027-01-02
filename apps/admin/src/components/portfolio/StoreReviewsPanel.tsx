@@ -147,7 +147,7 @@ export function StoreReviewsPanel({ projectId }: { projectId: string }) {
                 <li key={`${r.store}:${r.reviewId}`} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
                   <span className="text-fg-secondary">
                     {storeLabel(r.store)} · {r.rating === null ? 'no rating' : `${r.rating}★`}
-                    {r.reviewCreatedAt ? ` · ${r.reviewCreatedAt.slice(0, 10)}` : ''}
+                    {r.reviewCreatedAt ? ` · ${consoleDate(r.reviewCreatedAt)}` : ''}
                   </span>
                   {r.reportId ? (
                     <Link to={`/reports/${r.reportId}`} className="text-accent-foreground hover:text-accent underline underline-offset-2">Open report</Link>

@@ -22,14 +22,10 @@ import { useFollowRun } from '../../lib/useFollowRun'
 import { RunLine } from '../signal/RunLine'
 import { HelpNote } from '../ui/HelpNote'
 import { pqRows, pqSummary, type PqReadinessResponse } from '../../lib/pqReadinessView'
+import { consoleDate } from '../../lib/format'
 
 /** With no new result this long after Check now, the page says so. */
 const RUN_WATCH_MS = 5 * 60_000
-
-/** "2026-12-09 05:40 UTC". */
-function whenChecked(iso: string): string {
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
-}
 
 /**
  * The server's long partial-read sentences, short: "Not checked fully: Mushi Mushi read 80 files (its
@@ -99,7 +95,7 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
         </HelpNote>
         <p className="mt-3 text-sm font-medium text-fg" data-testid="encryption-summary">
           {pqSummary(rows)}
-          {checkedAt ? <span className="font-normal text-fg-secondary"> Last checked {whenChecked(checkedAt)}.</span> : null}
+          {checkedAt ? <span className="font-normal text-fg-secondary"> Last checked {consoleDate(checkedAt, { time: true })}.</span> : null}
         </p>
         <RunLine
           testId="encryption-run"
