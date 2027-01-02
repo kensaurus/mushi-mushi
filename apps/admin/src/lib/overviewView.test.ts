@@ -31,6 +31,7 @@ describe('Overview card states', () => {
   it('shows an open-bug count as a neutral count, critical stays red', () => {
     const busy = card({ open_reports: 49 })
     expect(healthToneFor(busy)).toBe('warn')
+    expect(healthToneFor(card({ open_reports: 1 }))).toBe('warn')
     expect(healthBadgeLabel(busy, 'warn')).toBe('49 open')
     expect(HEALTH_BADGE_TONE.warn).toBe('neutral')
     expect(HEALTH_BADGE_TONE.critical).toBe('danger')
