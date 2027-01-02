@@ -202,7 +202,7 @@ export function UsersPage() {
           </>
         }
         lead="No page of the console has this address. It may have moved or been renamed."
-        primary={{ href: '/dashboard', label: 'Back to dashboard' }}
+        primary={{ href: '/dashboard', label: 'Go to Home' }}
         secondary={{
           href: 'https://kensaur.us/mushi-mushi/docs/',
           label: 'Open docs',

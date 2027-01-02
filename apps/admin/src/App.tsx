@@ -150,7 +150,7 @@ function NotFoundPage() {
   const { pathname } = useLocation()
   const { session } = useAuth()
   const home = session
-    ? { href: '/dashboard', label: 'Back to dashboard' }
+    ? { href: '/dashboard', label: 'Go to Home' }
     : { href: '/', label: 'Back to home' }
   // In the current routing tree, NotFoundPage is mounted under the
   // `/*` protected route (after ProtectedRoute → Layout), so anonymous
