@@ -14,7 +14,7 @@ import {
   operationsTooltip,
   keySourceTooltip,
 } from '../../lib/costStatTooltips'
-import { resolveOperation } from '../../lib/llmOperations'
+import { taskName } from '../../lib/llmOperations'
 import { costLinks } from '../../lib/statCardLinks'
 import { costTileDetails, formatSpendUsd as fmtSpend, keySourceView } from '../../lib/costView'
 
@@ -56,7 +56,7 @@ export function CostSnapshotStrip({
     {
       key: 'top-driver',
       label: statLabels?.topDriver ?? 'Top driver · 30 days',
-      value: stats.topOperation ? resolveOperation(stats.topOperation.split(':')[0]!).label : '—',
+      value: stats.topOperation ? taskName(stats.topOperation) : '—',
       tooltip: topDriverTooltip(stats),
       detail: details.topDriver,
       to: costLinks.topDriver,
