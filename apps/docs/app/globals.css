@@ -197,7 +197,7 @@ main :is(p, li) > strong {
 main .nextra-cards,
 main :where([class*='nextra-cards']) {
   --nextra-cards-min: 16rem;
-  grid-template-columns: repeat(auto-fit, minmax(var(--nextra-cards-min), 1fr)) !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--nextra-cards-min)), 1fr)) !important;
   gap: 0.875rem !important;
 }
 
@@ -1282,7 +1282,7 @@ article .nextra-border[class*='float-end'] {
 
 /* On a phone the title goes under it: beside it, a title broke after every word. */
 @media (max-width: 40rem) {
-  main h1 {
+  main :is(h1, .docs-screenshot) {
     clear: both;
   }
 }
@@ -4788,6 +4788,11 @@ main .sample-dx__trail h3:first-child {
   font-weight: 700;
 }
 
+.docs-check__body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .docs-check__body > :first-child {
   margin-top: 0;
 }
@@ -5291,3 +5296,29 @@ main details > summary > h3 {
 .docs-paste { margin-top: 1.25rem; }
 .docs-paste pre code,
 .docs-paste pre code > span { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------------------
+ * Large text on a phone: at 150 % a 390 px screen is 260 px wide. The header
+ * pushed the logo off the left edge: first the GitHub mark goes (the footer keeps
+ * a link to the GitHub questions), then the space between.
+ * ------------------------------------------------------------------------- */
+@media (max-width: 22rem) {
+  .nextra-navbar nav > a[href*='github.com'] {
+    display: none;
+  }
+}
+
+@media (max-width: 18rem) {
+  .nextra-navbar nav {
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+
+  .nextra-breadcrumb {
+    flex-wrap: wrap;
+  }
+
+  .nextra-breadcrumb > * {
+    white-space: normal;
+  }
+}

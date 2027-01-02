@@ -1686,6 +1686,7 @@ main .landing-how .landing-diagnosis-name {
 
 .landing-story__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2.5rem;
   margin-top: 2rem;
 }
@@ -1938,5 +1939,18 @@ main .landing-story .landing-story__name {
 
   .landing-story__phone {
     zoom: 1.45;
+  }
+}
+
+/* Two phones side by side need 300 px: at large text one goes under the other. */
+@media (max-width: 20rem) {
+  .landing-story__pair {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .landing-story__screen {
+    flex: none;
+    width: 10.5rem;
   }
 }
