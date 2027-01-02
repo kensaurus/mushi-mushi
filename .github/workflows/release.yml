@@ -377,12 +377,6 @@ jobs:
         # as the CDN race. Auth / network / registry-outage failures
         # surface with their own error string and the npm output is
         # echoed verbatim so the release log isn't misleading.
-        #
-        # ATTESTATION PAGE (2027-01-02, run 53269869903): the version resolves a few
-        # seconds before npm serves its attestation page, and `npm audit signatures`
-        # stops with a 404 on that page. Only that 404, and only for a version this
-        # release published, is waited for (shared budget below). A missing or wrong
-        # signature is never retried. Every package is audited before the step fails.
         run: |
           set -euo pipefail
 
@@ -418,67 +412,24 @@ jobs:
             done
           }
 
-          # True when the audit stopped only because npm does not serve the
-          # attestation page yet of a version this release just published.
-          attestation_not_there_yet() {
-            local pages page
-            grep -q 'npm error code E404' "$1" || return 1
-            pages=$(grep -oE '404 Not Found - GET https://registry\.npmjs\.org/-/npm/v1/attestations/[^ ]+' "$1" | sed -E 's#.*/attestations/##; s#%2[fF]#/#g' | sort -u)
-            [ -n "$pages" ] || return 1
-            for page in $pages; do
-              echo "$PUBLISHED" | jq -e --arg p "$page" 'any(.[]; "\(.name)@\(.version)" == $p)' >/dev/null || return 1
-            done
-          }
-
-          wait_left=600
-          audit_with_wait() {
-            local pkg="$1"
-            local delay=2
-            local log
-            log=$(mktemp)
-            while true; do
-              if npm audit signatures --audit-level=high >"$log" 2>&1; then
-                cat "$log"
-                return 0
-              fi
-              cat "$log"
-              if ! attestation_not_there_yet "$log"; then
-                echo "::error::The signature audit of ${pkg} failed (see the log above). Not retried."
-                return 1
-              fi
-              if [ "$wait_left" -lt "$delay" ]; then
-                echo "::error::npm still has no attestation page for ${pkg} or a package of this release that it needs. Run this job again later."
-                return 1
-              fi
-              echo "::warning::npm does not serve an attestation page of this release yet (${pkg}); trying again in ${delay}s"
-              sleep "$delay"
-              wait_left=$((wait_left - delay))
-              if [ "$delay" -lt 64 ]; then delay=$((delay * 2)); fi
-            done
-          }
-
           # One directory per package: a shared node_modules lets npm hoist
           # and dedupe across packages, so the audited graph would differ
           # from what a user gets installing any one package on its own.
-          failed=""
           for pkg in $(echo "$PUBLISHED" | jq -r '.[].name'); do
             ver=$(echo "$PUBLISHED" | jq -r --arg n "$pkg" '.[] | select(.name == $n) | .version')
             audit_dir=$(mktemp -d /tmp/audit-sigs-XXXXXX)
             echo "Auditing signatures for ${pkg}@${ver}"
-            cd "$audit_dir"
-            # npm audits only what a package.json or another package depends on.
-            # Without this file the published package itself is never checked, and
-            # one without dependencies ends in "found no dependencies to audit"
-            # (run 51901528255).
-            echo '{"private":true}' > package.json
-            if ! install_with_retry "$pkg" "$ver" || ! audit_with_wait "${pkg}@${ver}"; then
-              failed="$failed ${pkg}@${ver}"
-            fi
+            (
+              cd "$audit_dir"
+              # npm audits only what a package.json or another package depends on.
+              # Without this file the published package itself is never checked, and
+              # one without dependencies ends in "found no dependencies to audit"
+              # (run 51901528255).
+              echo '{"private":true}' > package.json
+              install_with_retry "$pkg" "$ver"
+              npm audit signatures --audit-level=high
+            )
           done
-          if [ -n "$failed" ]; then
-            echo "::error::Not verified:${failed}"
-            exit 1
-          fi
         env:
           PUBLISHED: ${{ steps.changesets.outputs.publishedPackages }}
 
