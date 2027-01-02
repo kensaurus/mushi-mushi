@@ -90,7 +90,7 @@ and React Native do not have these three yet.
 Open your app in the console, then **Connect → Report button → Customize the report button**. Accent
 colour, position, theme, launcher style, launcher label and the banner look
 can change there without a redeploy ([runtime config](/concepts/runtime-config)).
-For a colour, Mushi picks black or white text with at least 3:1 contrast. The
+For a colour, Mushi Mushi picks black or white text with at least 3:1 contrast. The
 same settings are in your editor: the MCP tool `set_widget_settings`, or
 `npx mushi-mushi widget set --accent '#3b5bdb'`. Language and hidden pages are set in
 the tag or in code.

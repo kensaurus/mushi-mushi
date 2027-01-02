@@ -152,7 +152,7 @@ Below the apps, **Team costs not tied to one app** lists shared lines (a plan no
 **How?** opens every number's working: each cost line with its formula, inputs,
 source, confidence and date; the lines a better source replaced; the price
 arithmetic (store fee, Stripe fee); the payer sources; and the conversion used.
-A Supabase line also names the project the app is bound to and when Mushi
+A Supabase line also names the project the app is bound to and when Mushi Mushi
 last read it. If an app moved to a new project, **Wrong project? Change it in
 the app's settings** opens **Settings → General → Supabase project** for that app, so the app
 stops paying for the old one.

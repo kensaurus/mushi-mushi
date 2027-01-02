@@ -39,25 +39,25 @@ When a fix opened a pull request that is close but not right, press **Details** 
 row, then **Ask for changes** next to the PR link and write what to change (at most
 8,000 characters).
 
-On Mushi's own apps first, an agent adds your changes to the same pull request, on
+On Mushi Mushi's own apps first, an agent adds your changes to the same pull request, on
 its own branch. The pull request stays open. Choose who makes them: Cursor (now Grok Build), your
-own worker, or Mushi's fixer (for a fix of one finding). On Cursor you also choose
+own worker, or Mushi Mushi's fixer (for a fix of one finding). On Cursor you also choose
 who pays, starting with the account that paid for the fix. While the agent works,
-the pull request cannot merge on its own. If the agent fails with no message, Mushi
+the pull request cannot merge on its own. If the agent fails with no message, Mushi Mushi
 tries once more on your **Fallback model** (Integrations, Cursor), if you set one.
 If the changes are not made, the fix says **Needs you** and why, and the pull
 request is still open. If its branch is gone or conflicts with the base branch,
-Mushi says so, and you can start over.
+Mushi Mushi says so, and you can start over.
 
 On every other app, **Ask for changes** says it cannot add to the pull request yet. Nothing
 is sent, and the pull request stays open.
 
 **Start over**, a separate choice in the same dialog, closes the pull request instead. Write what
-to change, then press **Close it and redo the fix**. Mushi closes the pull request and does
+to change, then press **Close it and redo the fix**. Mushi Mushi closes the pull request and does
 the fix again with your words, for the same findings: a fix of several findings stays one pull
 request. It goes back to the worker that made it, or to
 Mushi cloud if no worker of yours did; you can pick Mushi cloud instead. When it runs on Cursor, you choose who pays, starting with the account that paid for the fix. The
-comment Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
+comment Mushi Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
 too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.
 
@@ -325,7 +325,7 @@ GraphQL `markPullRequestReadyForReview`, the same as `gh pr ready`) only when th
 Opus review says merge on its head. If your repo skips CI on drafts, CI then runs only
 on an approved commit; otherwise it already ran on the draft. A
 console merge of a PR that is still a draft marks it ready first.
-A draft from a local worker (or another agent Mushi did not start) is marked
+A draft from a local worker (or another agent Mushi Mushi did not start) is marked
 ready only when an owner or admin turns on **Ready worker drafts** in the merge
 queue on the Fixes page; otherwise it stays a draft until you mark it ready on
 GitHub. "Decide for me" and release trains never mark a draft ready themselves.

@@ -24,7 +24,7 @@ server code; there is no per-project setting for them.
 
 | Check | Flags a device when |
 |------|----------------|
-| **Cross-account** | 5 or more reporter identities share one SDK fingerprint hash |
+| **5 or more accounts** | 5 or more reporter identities share one SDK fingerprint hash |
 | **Multi-account** | More than 3 reporter tokens come from one device fingerprint (IP and User-Agent). When the User-Agent is a script (`node`, `curl`, …) the reason says so, because one server relaying many users' reports looks the same. |
 | **Velocity** | One reporter sends more than 10 reports in 24 hours |
 
@@ -35,9 +35,9 @@ the flag only marks the device for review.
 
 ## The page
 
-- **Numbers:** at the top: Tracked devices, Flagged, Cross-account, Reports received (test reports included; Bugs and Progress leave them out).
+- **Numbers:** at the top: Tracked devices, Flagged, 5 or more accounts, Reports received (test reports included; Bugs and Progress leave them out).
 - **Device list:** each device with how many reports it sent, as a bar on the scale of the busiest one, and how many accounts are behind it. Switch between flagged and all tracked devices, group by **Flat**,
-  **Date** or **Status** (Cross-account, Flagged, Tracked), and search by fingerprint,
+  **Date** or **Status** (5 or more accounts, Flagged, Tracked), and search by fingerprint,
   token, IP or reason. On a wide window the device you pick is read beside the list, with its
   buttons; press `j` and `k` to move. On a narrow window each row opens in place.
 - **Recent events:** the line under the list: the log of flags and unflags, filterable by type.

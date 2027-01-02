@@ -42,7 +42,7 @@ On Linux the sandbox is [bubblewrap](https://github.com/containers/bubblewrap)
 | Read the system's programs and the tools it needs (Node, the agent, pnpm), read-only | See `/tmp`, `/run` (your ssh agent, keyring) or `/mnt` (Windows drives in WSL) |
 | Write the repo's git objects and its own branch | Change the repo's config, hooks or other branches. Mushi Mushi checks every branch after each run, puts back any it did not make, and stops the run |
 | Reach allowed hosts over HTTPS | Reach any other host, any private address, or plain HTTP |
-| Use the agent's own sign-in for the sandbox | Read your `~/.cursor` or `~/.claude` sign-in, your GitHub token or your Mushi keys |
+| Use the agent's own sign-in for the sandbox | Read your `~/.cursor` or `~/.claude` sign-in, your GitHub token or your Mushi Mushi keys |
 
 Each run starts with an empty home folder of its own. Nothing a run writes
 there reaches the next run or another repo. The only thing kept is the
