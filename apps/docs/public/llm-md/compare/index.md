@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/compare
 
 ---
 title: Compare
-description: Honest, dated comparisons of Mushi Mushi with Sentry, Jam, PostHog and agency feedback tools. Every number links to its source.
+description: Honest, dated comparisons of Mushi Mushi with Sentry, Jam, PostHog, Gleap and agency feedback tools. Every number links to its source.
 ---
 
 # Compare Mushi Mushi with the tools you already know
@@ -23,6 +23,9 @@ together.
   an end user reporting one, and what each hands to your coding agent.
 - **[PostHog session replay vs Mushi Mushi](/compare/posthog-session-replay-vs-mushi)** —
   every session recorded versus the one where someone said it was broken.
+- **[Gleap vs Mushi Mushi](/compare/gleap-vs-mushi)** —
+  a support platform with a coding agent versus a bug report that explains
+  itself, and where Gleap is ahead.
 - **[Sentry alternatives for solo founders](/compare/sentry-alternatives-for-solo-founders)** —
   Sentry, Bugsnag, Rollbar, highlight.io, PostHog and Mushi Mushi: free caps,
   self-host, AI fixes, and a "pick this if" for each.
@@ -41,6 +44,8 @@ are not typed into the prose by hand; the few figures in the prose (dates,
 hardware minimums) link to their source. When a source page did not confirm a value, the row says
 "unverified — check before publishing" instead of guessing. The whole set is
 re-read quarterly; the date below is the last full pass.
+
+PostHog, Jam, Rollbar, BugHerd and Gleap were read on 2027-01-02.
 
 If a number here is wrong, [open an issue](https://github.com/kensaurus/mushi-mushi/issues)
 with the link and we will fix the row, not argue about it.

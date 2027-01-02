@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/compare/jam-vs-mushi
 
 ---
 title: Jam vs Mushi Mushi
-description: Jam.dev vs Mushi Mushi in 2026. A teammate recording a bug in the Jam extension versus a user reporting from your app, MCP handoff and free tiers.
+description: Jam.dev vs Mushi Mushi in 2026. A teammate recording a bug with Jam versus a user reporting from your app, MCP handoff and free tiers.
 ---
 
 # Jam vs Mushi Mushi
@@ -13,7 +13,7 @@ description: Jam.dev vs Mushi Mushi in 2026. A teammate recording a bug in the J
 
 Jam and Mushi Mushi both put console and network logs next to a bug so nobody has
 to ask "can you reproduce that?". The difference is who presses the button.
-With Jam, a person on or near your team records the bug in Chrome. With
+With Jam, a person on or near your team records the bug. With
 Mushi Mushi, the user who hit the bug reports it from inside your production app,
 and the report arrives with a diagnosis already written.
 
@@ -50,8 +50,8 @@ if you want a Jam link on a Mushi Mushi report, put it in the report's metadata.
 
 ## Pick Jam if
 
-- Your bugs are found by teammates, testers or support agents who can run a
-  Chrome extension.
+- Your bugs are found by teammates, testers or support agents who can install
+  a recorder.
 - A video is the artefact your tracker workflow expects.
 
 ## Pick Mushi Mushi if [#pick-mushi-if]
