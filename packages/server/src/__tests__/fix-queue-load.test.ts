@@ -134,6 +134,7 @@ function fakeDb(t: Record<string, Row[]>) {
       },
       order: () => b,
       limit: () => b,
+      range: (from: number, to: number) => ((rows = rows.slice(from, to + 1)), b),
       maybeSingle: () => Promise.resolve({ data: rows[0] ?? null, error: null }),
       then: (ok: (v: unknown) => unknown, fail?: (e: unknown) => unknown) => {
         // An inner embed drops rows whose report is missing, as PostgREST does.
