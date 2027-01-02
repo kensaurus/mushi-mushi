@@ -64,7 +64,7 @@ code wins ([runtime config](/concepts/runtime-config)).
 
 ## The checks every merge passes
 
-The console, an API key, MCP and Mushi's own verified merge all use the same
+The console, an API key, MCP and Mushi Mushi's own verified merge all use the same
 checks, on the pull request's latest commit:
 
 | Check | Passes when |

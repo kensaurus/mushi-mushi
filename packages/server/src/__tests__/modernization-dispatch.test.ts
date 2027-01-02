@@ -19,6 +19,7 @@ import {
   upgradeWord,
   findingsToResolve,
   isGroupableBump,
+  openUpgrades,
   repoLabel,
   selectMinorGroup,
   shadowedByGroup,
@@ -153,6 +154,41 @@ describe('selectMinorGroup', () => {
     const many = Array.from({ length: 30 }, (_, i) => finding({ id: `m${i}`, dep_name: `pkg-${String(i).padStart(2, '0')}` }))
     expect(selectMinorGroup({ project_id: P, repo_id: R }, many)).toHaveLength(25)
     expect(selectMinorGroup({ project_id: P, repo_id: R }, many, 3).map((f) => f.dep_name)).toEqual(['pkg-00', 'pkg-01', 'pkg-02'])
+  })
+})
+
+describe('openUpgrades: the list on Weekly insights and its number', () => {
+  const ids = (rows: ModernizationFindingRow[]) => openUpgrades(rows).map((f) => f.id)
+
+  it('one row per package and repo, the highest target', () => {
+    expect(ids([
+      finding({ id: 'old', suggested_version: '1.3.0' }),
+      finding({ id: 'new', suggested_version: '1.10.0' }),
+      finding({ id: 'mid', suggested_version: '1.9.0' }),
+      finding({ id: 'other-repo', repo_id: 'repo2' }),
+      finding({ id: 'other-package', dep_name: 'right-pad' }),
+    ])).toEqual(['new', 'other-repo', 'other-package'])
+  })
+
+  it('leaves out what "Start a fix" would refuse: the same version, a downgrade, a made-up version', () => {
+    expect(ids([
+      finding({ id: 'same', dep_name: 'a', current_version: '5.2.2', suggested_version: '5.2.2' }),
+      finding({ id: 'down', dep_name: 'b', current_version: '10.45.0', suggested_version: '8.55.0' }),
+      finding({ id: 'made-up', dep_name: 'c', suggested_version: 'latest stable' }),
+      finding({ id: 'made-up-with-report', dep_name: 'd', suggested_version: 'latest stable', related_report_id: 'rep' }),
+    ])).toEqual(['made-up-with-report'])
+  })
+
+  it('an older suggestion does not come back once a newer one was started or dismissed', () => {
+    const older = finding({ id: 'older', suggested_version: '1.3.0' })
+    expect(ids([older, finding({ id: 'x', suggested_version: '1.4.0', status: 'dispatched' })])).toEqual([])
+    expect(ids([older, finding({ id: 'x', suggested_version: '1.4.0', status: 'dismissed' })])).toEqual([])
+    expect(ids([older, finding({ id: 'x', suggested_version: '1.2.5', status: 'resolved' })])).toEqual(['older'])
+  })
+
+  it('a security finding keeps its word when a newer version stands in for it', () => {
+    const [top] = openUpgrades([finding({ id: 'sec', severity: 'security' }), finding({ id: 'new', suggested_version: '1.9.0' })])
+    expect(top).toMatchObject({ id: 'new', severity: 'security' })
   })
 })
 

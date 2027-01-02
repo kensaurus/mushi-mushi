@@ -217,6 +217,15 @@ describe('rules every pull request gets (ADR 0116)', () => {
     expect(run([added('docs/github-workflows.md', ['x'])], none).checks.find((c) => c.id === 'ci_config')!.status).toBe('not_needed')
   })
 
+  it('a legal line taken out of a whole rewritten file is placed by its file, never by "line 0"', () => {
+    const r = run([{ filename: 'src/legal/Terms.tsx', head: null, patch: '@@ -1 +0,0 @@\n-  <p>A refund takes 14 days and costs $20.</p>' }], none)
+    const item = r.checks.find((c) => c.id === 'facts')!
+    expect(item.status).toBe('fail')
+    expect(item.detail).toContain('(src/legal/Terms.tsx)')
+    const out = checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/x' })
+    expect(JSON.stringify(out)).not.toContain('.tsx:0')
+  })
+
   it('a changed content fact holds, and the check text lists it before and after', () => {
     const file = { filename: 'locales/en/pricing.json', head: null, patch: ['@@ -1 +1 @@', '-  "pro": "Pro, $9 a month"', '+  "pro": "Pro, $12 a month"'].join('\n') }
     const r = run([file], none)

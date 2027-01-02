@@ -67,7 +67,7 @@ when rules are in use and nothing is ready.
    not an owner or admin). Until someone approves a lesson, no agent, MCP tool or lessons
    file sees it. Each approval is written to the audit log first, one row per lesson; if
    that fails, nothing changes. If the lesson's text changes later (an edit,
-   or Mushi rewriting its summary), it waits for approval again.
+   or Mushi Mushi rewriting its summary), it waits for approval again.
 6. **Retrieval** — when an agent asks for lessons on a change, the best matches are
    packed into a token budget (3,000 by default), ranked by similarity, severity and
    how recent the lesson is.

@@ -27,7 +27,7 @@ export interface StorageProblem {
   projectId: string
   name: string
   status: 'failing' | 'degraded'
-  /** The check is over a week old: it reads "Not checked yet", not as a current failure (walk r9 #36). */
+  /** The check is over a week old: it reads "Not checked lately", not as a current failure (walk r9 #36). */
   stale: boolean
   error: string | null
   checkedAt: string | null
@@ -67,7 +67,7 @@ export function plainStorageError(raw: string | null, provider?: StorageProvider
  * A stored health status as the page shows it now. Health checks run only when a person asks, so
  * a bucket keeps its last result for ever: glot.it read "failing" from a check 206 days old (walk
  * r8 #36). A failure or trouble from a check over a week old proves nothing about today, so it
- * reads "Not checked yet" (`unknown`), with the old error kept beside it. Every Storage reader
+ * reads "Not checked lately" (`unknown`), with the old error kept beside it. Every Storage reader
  * (problem rows, the per-app list, the verdict, the readout) goes through this.
  */
 export function currentHealth(status: StorageHealth, checkedAt: string | null, now: number = Date.now()): StorageHealth {

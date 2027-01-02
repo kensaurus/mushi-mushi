@@ -130,6 +130,7 @@ beforeEach(() => {
     },
     {
       autoId: true,
+      maxRows: 1000,
       rpc: (fn, args) =>
         fn === 'vault_store_secret' ? '30000000-0000-4000-8000-000000000009' : fn === 'vault_get_secret' ? `stored-${String(args.secret_id)}` : null,
     },
@@ -291,6 +292,14 @@ describe('GET /v1/admin/byok/credits', () => {
   it('reads the balance of my own universal key', async () => {
     await call('GET', '/v1/admin/byok/credits')
     expect(db.rpcCalls.some((c) => c.fn === 'vault_get_secret' && c.args.secret_id === `vault-${MY_UNIVERSAL}`)).toBe(true)
+  })
+
+  it('adds up every AI call of the 30 days, not the first 1,000 the server sends', async () => {
+    db.tables.llm_invocations = Array.from({ length: 2500 }, (_, i) => ({
+      id: `call-${String(i).padStart(5, '0')}`, project_id: P_MUSHI, created_at: new Date().toISOString(), used_model: 'claude-haiku-5-5', cost_usd: 0.01, input_tokens: 1, output_tokens: 1, key_source: 'byok',
+    }))
+    const res = await call('GET', '/v1/admin/byok/credits')
+    expect(res.body.data?.spend30d).toMatchObject([{ provider: 'anthropic', calls: 2500, costUsd: 25 }])
   })
 })
 

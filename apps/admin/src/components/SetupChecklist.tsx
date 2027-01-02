@@ -520,7 +520,8 @@ function ChecklistRow({
             </span>
           )}
         </div>
-        <p className={`text-xs text-fg-muted ${current ? 'sm:truncate' : 'truncate'}`}>{step.description}</p>
+        {/* On a phone a later step's words were cut to "Add the report b…": they come when it is its turn. */}
+        <p className={`text-xs text-fg-muted ${current ? 'sm:truncate' : 'truncate max-sm:hidden'}`}>{step.description}</p>
         {diag && <SdkDiagnostic tone={diag.tone} lines={diag.lines} />}
         {fix.panel}
       </div>

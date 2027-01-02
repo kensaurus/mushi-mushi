@@ -14,7 +14,8 @@ import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
-import { Btn, ErrorAlert } from '../ui'
+import { Btn } from '../ui'
+import { PageLoadError } from '../PageLoadError'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { consoleDate } from '../../lib/format'
 
@@ -95,7 +96,7 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
 
   // On an app's Keys section: nothing while loading or when empty, so the section stays quiet.
   if (loading) return projectId ? null : <p className="text-xs text-fg-secondary">Loading connected apps…</p>
-  if (error) return <ErrorAlert message={`Could not load connected apps: ${error}`} onRetry={reload} />
+  if (error) return <PageLoadError resource="the connected apps" error={error} onRetry={reload} />
 
   const rows = data?.connections ?? []
   if (rows.length === 0) {

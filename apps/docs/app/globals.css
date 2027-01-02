@@ -1280,6 +1280,13 @@ article .nextra-border[class*='float-end'] {
   margin-inline-start: 1.25rem;
 }
 
+/* On a phone the title goes under it: beside it, a title broke after every word. */
+@media (max-width: 40rem) {
+  main h1 {
+    clear: both;
+  }
+}
+
 /* ---------------------------------------------------------------------------
  * Landing hero (CinematicEditorialHero). Since 2026-12-09 a grid: the copy and
  * the clip side by side from 1024px. The install box left it on 2026-12-20

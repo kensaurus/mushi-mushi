@@ -129,7 +129,7 @@ If you make it a required check on GitHub, GitHub itself refuses the merge until
 is green.
 
 It runs only on PRs from `cursor/…`, `mushi/…` and `copilot/…` branches, or a
-branch that names a Mushi report (`…/MUSHI-…`, as local workers and the LLM fix
+branch that names a Mushi Mushi report (`…/MUSHI-…`, as local workers and the LLM fix
 path name theirs), in
 your own repo, needs only `contents: read` and `checks: write`, and stops after
 20 minutes. It spends no Actions minutes on:

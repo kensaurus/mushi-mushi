@@ -6,8 +6,7 @@
  *          (`way`, `place`, `band`: useNeedsYouRun).
  */
 
-import { Suspense, useEffect, useRef, type ReactNode, type RefObject } from 'react'
-import { useNavigationType } from 'react-router-dom'
+import { Suspense, type ReactNode, type RefObject } from 'react'
 import { Btn } from '../ui'
 import { IconChevronDown, IconClose } from '../icons'
 import { ErrorBoundary } from '../ErrorBoundary'
@@ -16,6 +15,7 @@ import { PAGE_FOOT_SLOT_ID } from '../readout/ReadoutPanel'
 import { PANE_PAD, PHONE_FOOT } from '../../lib/pageLayout'
 import { OPEN_BUG_FOOT_ID, OPEN_BUG_LINE_ID, PANE_FOCUS } from '../../lib/bugPane'
 import { usePhone } from '../../lib/phone'
+import { useKeptScroll } from '../../lib/useKeptScroll'
 import { usePhoneOwnLine } from '../phone/PhoneBar'
 
 interface Props {
@@ -92,40 +92,4 @@ function Step({ label, shortcut, onClick, up = false }: { label: string; shortcu
       <IconChevronDown size={14} className={up ? 'rotate-180' : ''} />
     </Btn>
   )
-}
-
-/** Where each bug was read to, for this visit: Back and Forward return there, a fresh open starts at the top. */
-const readTo = new Map<string, number>()
-
-function useKeptScroll(ref: RefObject<HTMLElement | null>, id: string) {
-  const back = useNavigationType() === 'POP'
-  const wasBack = useRef(back)
-  wasBack.current = back
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const goal = wasBack.current ? (readTo.get(id) ?? 0) : 0
-    el.scrollTop = goal
-    // The report loads after the pane: follow until the place exists, or the person scrolls.
-    let waiting = goal > 0
-    const stop = () => { waiting = false }
-    const grow = goal > 0 && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
-      if (!waiting) return
-      el.scrollTop = goal
-      if (Math.abs(el.scrollTop - goal) < 2) stop()
-    }) : null
-    for (const child of el.children) grow?.observe(child)
-    const onScroll = () => { if (!waiting) readTo.set(id, el.scrollTop) }
-    el.addEventListener('scroll', onScroll, { passive: true })
-    el.addEventListener('wheel', stop, { passive: true })
-    el.addEventListener('pointerdown', stop, { passive: true })
-    el.addEventListener('keydown', stop)
-    return () => {
-      grow?.disconnect()
-      el.removeEventListener('scroll', onScroll)
-      el.removeEventListener('wheel', stop)
-      el.removeEventListener('pointerdown', stop)
-      el.removeEventListener('keydown', stop)
-    }
-  }, [ref, id])
 }

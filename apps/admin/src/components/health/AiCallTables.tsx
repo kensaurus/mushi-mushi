@@ -6,6 +6,7 @@
 
 import type { ReactNode } from 'react'
 import { consoleDate } from '../../lib/format'
+import { taskName } from '../../lib/llmOperations'
 import { usePhone } from '../../lib/phone'
 import { ResponsiveTable } from '../ResponsiveTable'
 import { BarCell } from '../signal/BarCell'
@@ -53,12 +54,12 @@ function CallsList({ label, children }: { label: string; children: ReactNode }) 
   return <ul className="divide-y divide-rule-subtle" aria-label={label}>{children}</ul>
 }
 
-function CallsRow({ name, calls, max, facts, action, children }: { name: string; calls: number; max: number; facts: string; action?: ReactNode; children?: ReactNode }) {
+function CallsRow({ name, calls, max, facts, action, children }: { name: ReactNode; calls: number; max: number; facts: string; action?: ReactNode; children?: ReactNode }) {
   return (
     <li className="flex items-center gap-3 py-2">
       <div className="min-w-0 flex-1 space-y-0.5 text-sm">
         <div className="flex items-center justify-between gap-3">
-          <code className="min-w-0 break-words font-medium text-fg">{name}</code>
+          <span className="min-w-0 break-words font-medium text-fg">{name}</span>
           <BarCell value={calls} max={max} tone="info" text={calls.toLocaleString('en-US')} />
         </div>
         <p className="text-fg-secondary tabular-nums">{facts}</p>
@@ -98,7 +99,7 @@ export function FunctionCallsTable({ byFunction, limit, filtered, onFilter }: { 
     return (
       <Btn kind="open" glyph="none" size="sm" variant="ghost" aria-pressed={isFiltered} onClick={() => onFilter?.(fn)}>
         {isFiltered ? 'Clear filter' : 'See calls'}
-        <span className="sr-only">{`: ${fn}`}</span>
+        <span className="sr-only">{`: ${taskName(fn)}`}</span>
       </Btn>
     )
   }
@@ -108,7 +109,7 @@ export function FunctionCallsTable({ byFunction, limit, filtered, onFilter }: { 
         {rows.slice(0, limit).map(([fn, f]) => (
           <CallsRow
             key={fn}
-            name={fn}
+            name={<span title={fn}>{taskName(fn)}</span>}
             calls={f.calls}
             max={max}
             facts={`${seconds(f.avgLatencyMs)}, slowest 5% ${seconds(f.p95LatencyMs ?? 0)} · ${cost(f.costUsd ?? 0)}`}
@@ -121,11 +122,11 @@ export function FunctionCallsTable({ byFunction, limit, filtered, onFilter }: { 
     )
   }
   return (
-    <CallsTable label="AI calls by function" columns={['Function', 'Calls', ...(limit ? [] : ['Average']), 'Slowest 5%', 'Cost', 'Problems', ...(onFilter ? [''] : [])]}>
+    <CallsTable label="AI calls by function" columns={['Task', 'Calls', ...(limit ? [] : ['Average']), 'Slowest 5%', 'Cost', 'Problems', ...(onFilter ? [''] : [])]}>
       {rows.slice(0, limit).map(([fn, f]) => {
         return (
           <tr key={fn} className="group/call border-t border-rule-subtle hover:bg-surface-hover">
-            <th scope="row" className="py-2 pr-3 pl-4 text-left font-normal"><code className="whitespace-nowrap text-sm text-fg">{fn}</code></th>
+            <th scope="row" className="py-2 pr-3 pl-4 text-left font-normal"><span className="whitespace-nowrap text-sm text-fg" title={fn}>{taskName(fn)}</span></th>
             <td className={NUMBER_CELL}><BarCell value={f.calls} max={max} tone="info" text={f.calls.toLocaleString('en-US')} /></td>
             {limit ? null : <td className={NUMBER_CELL}>{seconds(f.avgLatencyMs)}</td>}
             <td className={NUMBER_CELL}>{seconds(f.p95LatencyMs ?? 0)}</td>
@@ -154,7 +155,7 @@ export function ModelCallsTable({ byModel }: { byModel: LlmHealth['byModel'] }) 
     return (
       <CallsList label="AI calls by model">
         {rows.map(([model, m]) => (
-          <CallsRow key={model} name={model} calls={m.calls} max={max} facts={`${m.tokens.toLocaleString('en-US')} tokens`}>
+          <CallsRow key={model} name={<code>{model}</code>} calls={m.calls} max={max} facts={`${m.tokens.toLocaleString('en-US')} tokens`}>
             {m.errors > 0 ? <ProblemMark tone="danger">{`${m.errors} error${m.errors === 1 ? '' : 's'}`}</ProblemMark> : null}
           </CallsRow>
         ))}

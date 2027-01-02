@@ -197,6 +197,13 @@ describe('MushiCheckLine', () => {
     expect(host.querySelector('[data-testid="mushi-check-hits"]')).toBeNull()
   })
 
+  it('names the file alone when the hit has no line, never "file:0"', async () => {
+    const note = { id: 'destructive' as const, status: 'fail' as const, advisory: true, label: 'Destructive actions: 1 problem', detail: 'x', hits: [{ rule: 'destructive-preselected', file: 'src/N.tsx', line: 0, message: 'starts ticked' }] }
+    render(view({ outcome: 'pass', reasons: [], checks: [note] }))
+    await act(async () => button('1 note')!.click())
+    expect([...host.querySelectorAll('[data-testid="mushi-check-notes"] code')].map((c) => c.textContent)).toEqual(['src/N.tsx'])
+  })
+
   it('says when GitHub does not show the check, and has no override on a pass', () => {
     render(view({ outcome: 'pass', reasons: [], checks: [], postError: 'The Mushi GitHub App needs "Checks: Read and write".' }))
     // A pass GitHub never saw is not an OK.

@@ -18,7 +18,8 @@ import { useToast } from '../../lib/toast'
 import { mayManageActiveOrg } from '../../lib/orgPermissions'
 import { useEntitlements } from '../../lib/useEntitlements'
 import { useActiveProjectId } from '../ProjectSwitcher'
-import { ErrorAlert, SegmentedControl } from '../ui'
+import { SegmentedControl } from '../ui'
+import { PageLoadError } from '../PageLoadError'
 import { PanelSkeleton } from '../skeletons/PanelSkeleton'
 import { SettingsList, SettingsRow, SettingValue } from './SettingsRow'
 import { AUTOFIX_MODE_OPTIONS, autofixModeHelp, isAutofixMode, whoMergesWords, type AutofixMode } from './autofixMode'
@@ -60,7 +61,7 @@ export function AutofixModePanel() {
     setReadError(null)
     const res = await apiFetch<AutofixState>(`/v1/admin/projects/${projectId}/autofix`)
     if (!res.ok || !res.data) {
-      setReadError(res.error?.message ?? 'Retry in a moment.')
+      setReadError(`${res.error?.message ?? 'No answer'} (${res.error?.code ?? 'UNKNOWN'})`)
       return
     }
     const m = res.data.autofix_mode
@@ -102,7 +103,7 @@ export function AutofixModePanel() {
   if (!projectId) return null
   if (!mode) {
     return readError ? (
-      <ErrorAlert message={`Couldn't load what Mushi Mushi does with a bug: ${readError}`} onRetry={() => void load()} />
+      <PageLoadError resource="what Mushi Mushi does with a bug" error={readError} onRetry={() => void load()} />
     ) : (
       <PanelSkeleton rows={2} label="Loading the fix settings" />
     )

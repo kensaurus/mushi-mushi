@@ -102,6 +102,7 @@ import { authenticatorGate } from '../../_shared/owner-gates.ts'
 import { isLocalDevUrl } from '../../_shared/report-origin.ts'
 import { HOUSEKEEPING_ACTIONS } from '../../_shared/repo-housekeeping-acts.ts'
 import { PLACEMENT_ACTIONS } from '../../_shared/ci-placement.ts'
+import { branchJobsQuery } from '../../_shared/ci-failing-now.ts'
 import type { FixQueue } from '../../_shared/fix-queue.ts'
 import { homeHealthChecks } from './health-checks.ts'
 import { attachAffects, problemsByProject, type HealthCheck } from '../../_shared/health-checks.ts'
@@ -655,14 +656,7 @@ async function readHome(
       const jobs = slug
         ? await rows<CiJobRow>(
             'ci_jobs',
-            db
-              .from('ci_jobs')
-              .select('run_id, run_attempt, workflow_name, event, job_name, status, conclusion, infra, gh_created_at, completed_at')
-              .eq('project_id', id)
-              .eq('repo', slug)
-              .eq('head_branch', branch)
-              .order('gh_created_at', { ascending: false })
-              .limit(500),
+            branchJobsQuery(db, id, slug, branch),
           )
         : []
       return ciSignal({ repo: slug, branch, jobs, now })

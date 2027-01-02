@@ -115,8 +115,8 @@ describe('AI calls', () => {
   it('lists what the calls were for, most first, with time, cost and problems', async () => {
     await open('/health?tab=llm')
     expect(rows('AI calls by function')).toEqual([
-      ['classify-report', '900', '850 ms', '2.0 s', '$0.12', '60 by the backup model', 'See calls: classify-report'],
-      ['fix-worker', '100', '4.2 s', '9.0 s', '$3.46', '2 errors7 unpriced', 'See calls: fix-worker'],
+      ['Classify report', '900', '850 ms', '2.0 s', '$0.12', '60 by the backup model', 'See calls: Classify report'],
+      ['Auto-fix', '100', '4.2 s', '9.0 s', '$3.46', '2 errors7 unpriced', 'See calls: Auto-fix'],
     ])
     expect(rows('AI calls by model')).toEqual([['small-model', '900', '120,000', ''], ['large-model', '100', '45,000', '1 error']])
     const text = host.textContent!
@@ -134,7 +134,7 @@ describe('AI calls', () => {
 
   it('"See calls" opens the newest calls of that function', async () => {
     await open('/health?tab=llm')
-    await act(async () => button('See calls: fix-worker').click())
+    await act(async () => button('See calls: Auto-fix').click())
     expect(Object.fromEntries(new URLSearchParams(address.split('?')[1]))).toEqual({ fn: 'fix-worker', tab: 'activity' })
     expect(host.querySelectorAll('[data-testid="health-recent-calls"] th[scope="rowgroup"]')).toHaveLength(1)
   })
@@ -174,13 +174,13 @@ describe('Recent traces', () => {
 
   it('groups the newest calls and links each to its report', async () => {
     await open('/health?tab=activity')
-    expect(groups()).toEqual(['classify-reportsmall-model1 call', 'fix-workerlarge-modelerror1 call', 'classify-reportbackup-modelbackup model1 call'])
+    expect(groups()).toEqual(['Classify reportsmall-model1 call', 'Auto-fixlarge-modelerror1 call', 'Classify reportbackup-modelbackup model1 call'])
     expect(host.querySelectorAll('[data-testid="health-recent-calls"] a[href="/reports/r1"]')).toHaveLength(2)
   })
 
   it('keeps to the filters in the address, and says so when none match', async () => {
     await open('/health?tab=activity&recent=errors')
-    expect(groups()).toEqual(['fix-workerlarge-modelerror1 call'])
+    expect(groups()).toEqual(['Auto-fixlarge-modelerror1 call'])
     act(() => root.unmount())
     root = createRoot(host)
     await open('/health?tab=activity&recent=fallbacks&fn=fix-worker')

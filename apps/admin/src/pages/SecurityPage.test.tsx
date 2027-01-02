@@ -143,7 +143,7 @@ describe('SecurityPage', () => {
     expect(host.querySelector('[data-testid="security-finding"]')!.textContent).toContain('Checks failing')
     await openFinding()
     const line = host.querySelector('[data-testid="security-pr-checks"]')!
-    expect(line.textContent).toContain('Checks failing on PR #7: Build & Test. Mushi merges nothing until they pass.')
+    expect(line.textContent).toContain('Checks failing on PR #7: Build & Test. Mushi Mushi merges nothing until they pass.')
     expect(line.querySelector('a')!.getAttribute('href')).toBe('https://github.com/acme/app/pull/7')
     state.data = response({ findings: [finding({ state: 'fixing' })] })
     render()

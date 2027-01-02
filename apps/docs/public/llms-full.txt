@@ -10443,7 +10443,7 @@ mushi security tokens --days 30            # where this app's model tokens went,
 ```
 
 A repo's own MCP servers start only with `--trust-repo-servers`. Only a run at
-the repo root, with no file limit hit, can close a finding in Mushi.
+the repo root, with no file limit hit, can close a finding in Mushi Mushi.
 
 ## Store listings
 
@@ -13594,7 +13594,7 @@ and React Native do not have these three yet.
 Open your app in the console, then **Connect → Report button → Customize the report button**. Accent
 colour, position, theme, launcher style, launcher label and the banner look
 can change there without a redeploy ([runtime config](/concepts/runtime-config)).
-For a colour, Mushi picks black or white text with at least 3:1 contrast. The
+For a colour, Mushi Mushi picks black or white text with at least 3:1 contrast. The
 same settings are in your editor: the MCP tool `set_widget_settings`, or
 `npx mushi-mushi widget set --accent '#3b5bdb'`. Language and hidden pages are set in
 the tag or in code.
@@ -18349,19 +18349,19 @@ small card.
 ### Buttons act as your Mushi account
 
 Every button that changes something (Dispatch fix, Resolve, Dismiss, Reply to
-reporter, Approve, Decline, the QA story and voice buttons) acts as the Mushi
+reporter, Approve, Decline, the QA story and voice buttons) acts as the Mushi Mushi
 member who pressed it, never as an anonymous Slack user:
 
-- The first time you press one, Mushi answers only to you with a one-time link
+- The first time you press one, Mushi Mushi answers only to you with a one-time link
   (it works once, for 15 minutes). Open it, check the Slack user it names, and
   press **Link my Slack account**. Then press the button again.
 - The button runs as you, on apps where your role allows it. Viewers, people
   who are not members of the app, and clicks from a Slack workspace the app is
   not connected to are refused, and nothing runs.
-- The audit log records your Mushi account on every action. Unlink a Slack
+- The audit log records your Mushi Mushi account on every action. Unlink a Slack
   account in **Settings → General → For every app → Slack buttons**.
 
-Self-hosted: set `ADMIN_BASE_URL` so Mushi can build the link.
+Self-hosted: set `ADMIN_BASE_URL` so Mushi Mushi can build the link.
 
 Resolve and Dismiss run the same transition contract as the console (plugin
 event, linked-issue resolution, and reporter notification), so acting from
@@ -19120,7 +19120,7 @@ description: "Run Mushi Mushi on your own Supabase project, from zero to the fir
 
 Run the whole Mushi Mushi server on your own [Supabase](https://supabase.com) project. The free tier is enough. Self-host turns most features on and lifts every plan limit ([ADR 0063](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0063-reach-first-free-plan-and-free-self-host.md)). It is the same code Mushi Mushi Cloud runs: the server is AGPLv3 and the SDKs are MIT ([Open source & licensing](/concepts/open-source)).
 
-This page takes you from nothing to your first diagnosis. Prefer one command on your own server and no Supabase account? Use the [Docker install](/self-hosting/docker-compose) instead. It sets up Supabase's self-host kit, Realtime included, with the Mushi images.
+This page takes you from nothing to your first diagnosis. Prefer one command on your own server and no Supabase account? Use the [Docker install](/self-hosting/docker-compose) instead. It sets up Supabase's self-host kit, Realtime included, with the Mushi Mushi images.
 
 ## Before you start
 
@@ -19300,7 +19300,7 @@ Two ways to run every service in containers, with no Supabase account:
 | --- | --- | --- |
 | Command | `sh install.sh --email you@…` | `docker compose -f deploy/docker-compose.yml up --build` |
 | Supabase services | [Supabase's self-host kit](https://supabase.com/docs/guides/self-hosting/docker) (pinned `self-hosted/v0.8.4`): Postgres 17, Auth, REST, **Realtime**, Storage, Studio, pooler, gateway | Postgres, Auth, REST, Storage (no Realtime, no Studio) |
-| Mushi images | Pulled from GHCR (amd64, arm64) | Built on your machine |
+| Mushi Mushi images | Pulled from GHCR (amd64, arm64) | Built on your machine |
 | Console | Configured at start, any domain | URL baked in at build |
 | Secrets and first account | Generated; sign-up closed, admin created | Generated; first sign-up owns the instance |
 | Backups, updates, HTTPS | `sh mushi.sh backup`, `update`, `https <domain>` | By hand |
@@ -19323,7 +19323,7 @@ curl -fsSL https://raw.githubusercontent.com/kensaurus/mushi-mushi/master/deploy
 sh install.sh --email you@example.com
 ```
 
-It creates `./mushi` with Supabase's kit and Mushi's layer, generates every
+It creates `./mushi` with Supabase's kit and Mushi Mushi's layer, generates every
 secret (database password, JWT secret, API keys, the internal caller secret,
 the Studio password), pulls `ghcr.io/kensaurus/mushi-mushi-{edge,admin,migrate}`,
 starts the stack, applies the migrations and creates your admin account. It
@@ -19407,7 +19407,7 @@ than that it takes turns, and a notice can come a few minutes later.
 
 Any OpenAI-compatible endpoint works, with any model it serves: your own
 server (Ollama, vLLM, LM Studio, llama.cpp) or a hosted one (NVIDIA NIM,
-OpenRouter, Groq, DeepSeek, Together, a company gateway). Mushi names no model
+OpenRouter, Groq, DeepSeek, Together, a company gateway). Mushi Mushi names no model
 and lists no provider: models change every few weeks, so you pick, and switch
 later with the same command.
 
@@ -19539,7 +19539,7 @@ mushi/
 | --- | --- |
 | `db`, `auth`, `rest`, `realtime`, `storage`, `imgproxy`, `meta`, `supavisor`, `studio` | Supabase's kit |
 | `api-gw` | The kit's gateway (`/rest/v1`, `/auth/v1`, `/functions/v1`, `/storage/v1`, `/realtime/v1`) |
-| `functions` | `mushi-mushi-edge`: every Mushi function, one worker each |
+| `functions` | `mushi-mushi-edge`: every Mushi Mushi function, one worker each |
 | `mushi-migrate` | `deploy/db/migrate.sh`: new migrations, this install's internal URL, no plan limits; exits |
 | `mushi-admin` | `mushi-mushi-admin`: the console, configured at start |
 | `mushi-caddy` | The one origin on port 3000 (or 80/443 with `https`) |
@@ -19549,7 +19549,7 @@ with another copy of the kit.
 
 ## Build from source
 
-**Use this when** you want to build the Mushi images from your own checkout. One
+**Use this when** you want to build the Mushi Mushi images from your own checkout. One
 Compose file in the repo runs Supabase's Postgres, Auth, PostgREST and Storage
 images, every edge function in one `supabase/edge-runtime` container, the
 console and Caddy. It was proved end to end on a clean machine on 2026-11-19:
@@ -21036,7 +21036,7 @@ A new key is used by **All my apps** by default: every app in every organization
 - An all-apps key reaches only organizations where you are an **owner**, never one you only administer or belong to. Only you can test, turn off, change or remove it; other members see it read-only on the apps it serves.
 - A key's row shows where it is used (**All my apps**, **All apps in …**, **This app only**). Change it with **Where it is used…** in the row's **⋯**; the move is confirmed first and recorded in the key audit log.
 - An organization key is managed by the organization's owners and admins. Turning off or removing an organization or all-apps key affects every app that uses it, so the confirmation says so.
-- Supabase access tokens always stay with one app. When another app in the workspace already saved a token that can also read this app's Supabase project, press **Add key** on the Supabase row, then **Use the token saved for …** (the other app's name). Mushi checks that the token can read this app's project first and saves a copy only if it can; nobody sees the value. Only owners and admins can do it, and the audit log records it. A token saved under several apps is one choice in the list, naming every app that has it.
+- Supabase access tokens always stay with one app. When another app in the workspace already saved a token that can also read this app's Supabase project, press **Add key** on the Supabase row, then **Use the token saved for …** (the other app's name). Mushi Mushi checks that the token can read this app's project first and saves a copy only if it can; nobody sees the value. Only owners and admins can do it, and the audit log records it. A token saved under several apps is one choice in the list, naming every app that has it.
 - The CLI and MCP `add` commands add a key to one app; organization and all-apps keys are added in the console.
 
   Keys take effect on the **next** LLM call. No Edge Function redeploy is required. If you rotate a key, update it here — stale keys return `401` from Anthropic/OpenAI and the key shows as rejected on **Settings → AI keys**.
@@ -21491,9 +21491,9 @@ A refused change answers `403` with code `ROLE_REQUIRED` and a sentence naming w
 
 ## Slack buttons act as a person
 
-A button in Slack (Dispatch fix, Resolve, Dismiss, Approve, Decline and the others) runs only for a Slack user linked to a Mushi member, and runs as that member:
+A button in Slack (Dispatch fix, Resolve, Dismiss, Approve, Decline and the others) runs only for a Slack user linked to a Mushi Mushi member, and runs as that member:
 
-- Linking starts in Slack: an unlinked click answers, only to that person, with a one-time link that works once for 15 minutes. The member opens it while signed in to the console, sees which Slack user and workspace it names, and confirms. Mushi stores only a hash of the link.
+- Linking starts in Slack: an unlinked click answers, only to that person, with a one-time link that works once for 15 minutes. The member opens it while signed in to the console, sees which Slack user and workspace it names, and confirms. Mushi Mushi stores only a hash of the link.
 - A click is refused, and nothing runs, when the Slack user is not linked, the clicked workspace is not the one the app is connected to, the member is not on the app, or the member is a viewer.
 - Approve and Decline on a "Waiting for your OK" card record the member as the approver. Approving runs every merge check again, as that member.
 - Every action writes an audit row with the member's account. Each person sees and removes their links in **Settings → General → For every app → Slack buttons**.
@@ -21555,7 +21555,7 @@ On Linux the sandbox is [bubblewrap](https://github.com/containers/bubblewrap)
 | Read the system's programs and the tools it needs (Node, the agent, pnpm), read-only | See `/tmp`, `/run` (your ssh agent, keyring) or `/mnt` (Windows drives in WSL) |
 | Write the repo's git objects and its own branch | Change the repo's config, hooks or other branches. Mushi Mushi checks every branch after each run, puts back any it did not make, and stops the run |
 | Reach allowed hosts over HTTPS | Reach any other host, any private address, or plain HTTP |
-| Use the agent's own sign-in for the sandbox | Read your `~/.cursor` or `~/.claude` sign-in, your GitHub token or your Mushi keys |
+| Use the agent's own sign-in for the sandbox | Read your `~/.cursor` or `~/.claude` sign-in, your GitHub token or your Mushi Mushi keys |
 
 Each run starts with an empty home folder of its own. Nothing a run writes
 there reaches the next run or another repo. The only thing kept is the
@@ -27017,7 +27017,7 @@ open and forgotten keeps counting. To stop that, set `analytics.idleTimeoutMs` i
 someone has used the page within that time. A tab left alone longer goes quiet, and its
 session ends at the last heartbeat. When the visitor comes back (to an idle tab, or to a tab
 that was hidden or in the back/forward cache), the same session carries on if its last request
-was within that time; otherwise a new session starts. Mushi's own console uses 30 minutes.
+was within that time; otherwise a new session starts. Mushi Mushi's own console uses 30 minutes.
 
 ---
 
@@ -27203,7 +27203,7 @@ server code; there is no per-project setting for them.
 
 | Check | Flags a device when |
 |------|----------------|
-| **Cross-account** | 5 or more reporter identities share one SDK fingerprint hash |
+| **5 or more accounts** | 5 or more reporter identities share one SDK fingerprint hash |
 | **Multi-account** | More than 3 reporter tokens come from one device fingerprint (IP and User-Agent). When the User-Agent is a script (`node`, `curl`, …) the reason says so, because one server relaying many users' reports looks the same. |
 | **Velocity** | One reporter sends more than 10 reports in 24 hours |
 
@@ -27214,9 +27214,9 @@ the flag only marks the device for review.
 
 ## The page
 
-- **Numbers:** at the top: Tracked devices, Flagged, Cross-account, Reports received (test reports included; Bugs and Progress leave them out).
+- **Numbers:** at the top: Tracked devices, Flagged, 5 or more accounts, Reports received (test reports included; Bugs and Progress leave them out).
 - **Device list:** each device with how many reports it sent, as a bar on the scale of the busiest one, and how many accounts are behind it. Switch between flagged and all tracked devices, group by **Flat**,
-  **Date** or **Status** (Cross-account, Flagged, Tracked), and search by fingerprint,
+  **Date** or **Status** (5 or more accounts, Flagged, Tracked), and search by fingerprint,
   token, IP or reason. On a wide window the device you pick is read beside the list, with its
   buttons; press `j` and `k` to move. On a narrow window each row opens in place.
 - **Recent events:** the line under the list: the log of flags and unflags, filterable by type.
@@ -27330,7 +27330,7 @@ code wins ([runtime config](/concepts/runtime-config)).
 
 ## The checks every merge passes
 
-The console, an API key, MCP and Mushi's own verified merge all use the same
+The console, an API key, MCP and Mushi Mushi's own verified merge all use the same
 checks, on the pull request's latest commit:
 
 | Check | Passes when |
@@ -27420,14 +27420,14 @@ log.", the actions they made themselves, and the MCP calls made with their own k
 
 | Control | What it means |
 |---------|---------------|
-| **Nothing can be edited or deleted** | The database refuses any change or removal of an entry, for every role, Mushi's own services included. |
+| **Nothing can be edited or deleted** | The database refuses any change or removal of an entry, for every role, Mushi Mushi's own services included. |
 | **Each entry is sealed to the one before it** | Every entry carries a hash of itself and of the entry before it (a chain per project). The header shows **Audit log intact since** a date, or the first entry that does not match. |
 | **Kept after a project is deleted** | Entries keep the project's name and team. Owners and admins of the team can still read them. |
 | **Recorded first** | Key changes, member and role changes, single sign-on, settings, retention, merges, prompt changes and safety-stop resets write their entry before they run. If the entry cannot be written, nothing changes and you see "Nothing was changed. Mushi Mushi could not record this change in the audit log, so it stopped. Try again in a minute." |
 | **Old entries leave only by your policy** | Entries are kept at least 365 days. After that, only your project's retention policy removes them (never under legal hold), and the removal itself is recorded. |
 
 A database superuser could still rebuild a chain. To rule that out too, keep the last
-line of a full download (the chain head) somewhere Mushi does not control, and compare
+line of a full download (the chain head) somewhere Mushi Mushi does not control, and compare
 it with a later download.
 
 ---
@@ -28213,8 +28213,8 @@ with no custom policy shows **Set a custom policy**.
 | **AI call logs** | 90 days | The record of every AI call. Lengthen it if you compare models over longer periods; at least 35 days are always kept |
 | **AI key changes** | 365 days | The log of AI keys added, replaced, tested and removed. Keep at 365 to show who changed a key |
 
-**Fix review records** (fixed windows, not configurable): Mushi records who decided each fix pull
-request (a person, a fold, Mushi itself, or someone else) and how much review it got: GitHub reviews
+**Fix review records** (fixed windows, not configurable): Mushi Mushi records who decided each fix pull
+request (a person, a fold, Mushi Mushi itself, or someone else) and how much review it got: GitHub reviews
 and how long a fix's detail stayed open in the console, as a range such as "under 1 minute", never
 the exact time and never who looked. These raw review rows become daily counts after **90 days**,
 and the GitHub account name on a decision is cleared after **90 days**. The nightly sweep does both
@@ -29811,7 +29811,7 @@ Five findings that belong together should ship as one change: one pull request, 
 1. Tick the findings on Bugs, then press **Fix selected together** on the bar above the list.
 2. Pick who fixes them:
    - **Your worker: _lane name_**: one of your own worker lanes for this app (`mushi work --daemon`). It takes the fix after what it is working on now.
-   - **Mushi cloud**: Mushi's cloud fix starts it now. It looks up the code for each finding on its own, by that finding's words and page, so every finding's files are in front of the agent. It reads up to 4 more files for each extra finding, 16 at most.
+   - **Mushi cloud**: Mushi Mushi's cloud fix starts it now. It looks up the code for each finding on its own, by that finding's words and page, so every finding's files are in front of the agent. It reads up to 4 more files for each extra finding, 16 at most.
 3. Press **Start the fix**.
 
 On **Is it safe to ship?**, **Fix N together** and **Fix all** start at once and use your worker when one can take it, else Mushi cloud.
@@ -29827,7 +29827,7 @@ When Mushi cloud fixes this app with a Cursor agent, each finding gets an agent 
 - A run gets up to 60 minutes. Several findings take longer than before, because the runs wait for each other.
 - If the Cursor account runs out in the middle, the fixes that are done still ship.
 
-A worker lane, Mushi's own fixer and GitHub's agent fix all the findings in one run. So does Cursor when the app's setting asks for a branch without a pull request, or when the first finding already has an open pull request to continue.
+A worker lane, Mushi Mushi's own fixer and GitHub's agent fix all the findings in one run. So does Cursor when the app's setting asks for a branch without a pull request, or when the first finding already has an open pull request to continue.
 
 ## The result
 
@@ -29846,13 +29846,13 @@ The same dialog turns into the result:
   | No GitHub repository | Link one in Settings first. |
   | Its code is in another repository | Its earlier fix went to another of the app's repositories. Fix it on its own. |
 
-- **Not started**: a fix Mushi could not queue or start, with the reason. Try again.
+- **Not started**: a fix Mushi Mushi could not queue or start, with the reason. Try again.
 
 **Open Fixes** shows the run. Each finding's page shows the pull request too.
 
 ## How many go in one pull request
 
-At most 6 findings go in one pull request, so the agent gives each its full attention and the review stays readable. Pick more, and Mushi makes the fewest pull requests of about equal size, and says so. One request takes up to 20 findings.
+At most 6 findings go in one pull request, so the agent gives each its full attention and the review stays readable. Pick more, and Mushi Mushi makes the fewest pull requests of about equal size, and says so. One request takes up to 20 findings.
 
 ## What happens to each finding
 
@@ -29918,25 +29918,25 @@ When a fix opened a pull request that is close but not right, press **Details** 
 row, then **Ask for changes** next to the PR link and write what to change (at most
 8,000 characters).
 
-On Mushi's own apps first, an agent adds your changes to the same pull request, on
+On Mushi Mushi's own apps first, an agent adds your changes to the same pull request, on
 its own branch. The pull request stays open. Choose who makes them: Cursor (now Grok Build), your
-own worker, or Mushi's fixer (for a fix of one finding). On Cursor you also choose
+own worker, or Mushi Mushi's fixer (for a fix of one finding). On Cursor you also choose
 who pays, starting with the account that paid for the fix. While the agent works,
-the pull request cannot merge on its own. If the agent fails with no message, Mushi
+the pull request cannot merge on its own. If the agent fails with no message, Mushi Mushi
 tries once more on your **Fallback model** (Integrations, Cursor), if you set one.
 If the changes are not made, the fix says **Needs you** and why, and the pull
 request is still open. If its branch is gone or conflicts with the base branch,
-Mushi says so, and you can start over.
+Mushi Mushi says so, and you can start over.
 
 On every other app, **Ask for changes** says it cannot add to the pull request yet. Nothing
 is sent, and the pull request stays open.
 
 **Start over**, a separate choice in the same dialog, closes the pull request instead. Write what
-to change, then press **Close it and redo the fix**. Mushi closes the pull request and does
+to change, then press **Close it and redo the fix**. Mushi Mushi closes the pull request and does
 the fix again with your words, for the same findings: a fix of several findings stays one pull
 request. It goes back to the worker that made it, or to
 Mushi cloud if no worker of yours did; you can pick Mushi cloud instead. When it runs on Cursor, you choose who pays, starting with the account that paid for the fix. The
-comment Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
+comment Mushi Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
 too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.
 
@@ -30204,7 +30204,7 @@ GraphQL `markPullRequestReadyForReview`, the same as `gh pr ready`) only when th
 Opus review says merge on its head. If your repo skips CI on drafts, CI then runs only
 on an approved commit; otherwise it already ran on the draft. A
 console merge of a PR that is still a draft marks it ready first.
-A draft from a local worker (or another agent Mushi did not start) is marked
+A draft from a local worker (or another agent Mushi Mushi did not start) is marked
 ready only when an owner or admin turns on **Ready worker drafts** in the merge
 queue on the Fixes page; otherwise it stays a draft until you mark it ready on
 GitHub. "Decide for me" and release trains never mark a draft ready themselves.
@@ -30905,8 +30905,8 @@ window:
 | **Error rate** | % of calls that returned an error |
 | **Speed avg / p95** | Average and 95th-percentile response time |
 
-Below the summary, a **per-function breakdown** table shows calls, avg/p95 latency, cost
-(USD), fallback count, errors, and last failure time for each edge function
+Below the summary, a **table by AI task** shows calls, avg/p95 latency, cost
+(USD), fallback count, errors, and last failure time for each task (its function name is in the hover text)
 (`fix-worker`, `classify-report`, `judge-batch`, `pdca-runner`, etc.).
 
 A **per-model breakdown** table shows calls, token count, and errors for each LLM model
@@ -30961,7 +30961,7 @@ is not running still shows as late.
 ## Recent LLM calls log
 
 The **Recent traces** tab lists the most recent `llm_invocations` rows for this project,
-with the time, function name, model, fallback and error badges, key source (when it is not
+with the time, task, model, fallback and error badges, key source (when it is not
 the server key), latency, token count, and a link to the Langfuse trace when one was recorded.
 
 Use the **Show** filter (`all / errors / fallbacks`) to isolate problem calls. The URL
@@ -31213,7 +31213,7 @@ DELETE /v1/admin/integrations/:type
 
 ## Slack buttons and your account
 
-Buttons on Slack cards (Dispatch fix, Resolve, Dismiss, Approve and the others) act as the Mushi member who pressed them. The first press answers, only to you, with a one-time link to **/slack/link**: check the Slack user it names and press **Link my Slack account**. Linked accounts are listed in **Settings → General → For every app → Slack buttons**. Details: [Slack](/plugins/slack#buttons-act-as-your-mushi-account).
+Buttons on Slack cards (Dispatch fix, Resolve, Dismiss, Approve and the others) act as the Mushi Mushi member who pressed them. The first press answers, only to you, with a one-time link to **/slack/link**: check the Slack user it names and press **Link my Slack account**. Linked accounts are listed in **Settings → General → For every app → Slack buttons**. Details: [Slack](/plugins/slack#buttons-act-as-your-mushi-account).
 
 ## Related pages
 
@@ -31433,7 +31433,7 @@ Each broken page files one report. When 5 or more pages break at once (the site 
 
 The watch uses your Firecrawl key, or a key shared with all your apps. It costs 1 credit per page per day, about 750 a month for 25 pages. Firecrawl's own estimate is up to twice that, because it holds back 1 credit per page for checking changed pages. It also uses 1 credit a day to refresh the page list. **Turn off** deletes the monitor in Firecrawl and needs the key to do so; reports already filed stay. Only public pages are checked; flows behind sign-in belong in [Robot tests](/admin/qa-coverage).
 
-Firecrawl's browser arrives with a `https://www.google.com/` referrer, so without a filter the daily check counts as Google visitors. Every Mushi page load of your app (the watch, the site audit, Production Check, QA stories) adds `mushi_monitor=watch`, `audit` or `qa` to the page URL, plus `utm_source=mushi-monitor`, which Firecrawl strips before loading. It also sends `MushiSiteWatch` in its `User-Agent` header (`MushiSiteWatch/1.0 (+https://kensaur.us/mushi-mushi)`, after a normal Chrome user agent). Exclude page views whose URL contains `mushi_monitor=` from your analytics, and drop Sentry events in `beforeSend` when the URL contains `mushi_monitor=` or the request's user agent contains `MushiSiteWatch`. Every page the watch loads carries the URL marker. The header is on the HTTP request only: the page's `navigator.userAgent` doesn't show it. A watch turned on before 2026-11-13 switches to the marked page list by itself within the hour, with nothing to re-save.
+Firecrawl's browser arrives with a `https://www.google.com/` referrer, so without a filter the daily check counts as Google visitors. Every Mushi Mushi page load of your app (the watch, the site audit, Production Check, QA stories) adds `mushi_monitor=watch`, `audit` or `qa` to the page URL, plus `utm_source=mushi-monitor`, which Firecrawl strips before loading. It also sends `MushiSiteWatch` in its `User-Agent` header (`MushiSiteWatch/1.0 (+https://kensaur.us/mushi-mushi)`, after a normal Chrome user agent). Exclude page views whose URL contains `mushi_monitor=` from your analytics, and drop Sentry events in `beforeSend` when the URL contains `mushi_monitor=` or the request's user agent contains `MushiSiteWatch`. Every page the watch loads carries the URL marker. The header is on the HTTP request only: the page's `navigator.userAgent` doesn't show it. A watch turned on before 2026-11-13 switches to the marked page list by itself within the hour, with nothing to re-save.
 
 ## Synthetic monitor
 
@@ -32003,7 +32003,7 @@ when rules are in use and nothing is ready.
    not an owner or admin). Until someone approves a lesson, no agent, MCP tool or lessons
    file sees it. Each approval is written to the audit log first, one row per lesson; if
    that fails, nothing changes. If the lesson's text changes later (an edit,
-   or Mushi rewriting its summary), it waits for approval again.
+   or Mushi Mushi rewriting its summary), it waits for approval again.
 6. **Retrieval** — when an agent asks for lessons on a change, the best matches are
    packed into a token budget (3,000 by default), ranked by similarity, severity and
    how recent the lesson is.
@@ -33379,7 +33379,7 @@ Below the apps, **Team costs not tied to one app** lists shared lines (a plan no
 **How?** opens every number's working: each cost line with its formula, inputs,
 source, confidence and date; the lines a better source replaced; the price
 arithmetic (store fee, Stripe fee); the payer sources; and the conversion used.
-A Supabase line also names the project the app is bound to and when Mushi
+A Supabase line also names the project the app is bound to and when Mushi Mushi
 last read it. If an app moved to a new project, **Wrong project? Change it in
 the app's settings** opens **Settings → General → Supabase project** for that app, so the app
 stops paying for the old one.
@@ -34663,7 +34663,7 @@ description: "A release kit gathers a release's screenshots, flow clips, changel
 
 > Only want an intro video for an app that is already in a store? You need no release and no
 > kit: paste the App Store or Google Play link in [Lazycow](https://github.com/kensaurus/lazycow-studio),
-> 0.46.0 or later, under Make → App videos. Send it to Mushi and it plays under
+> 0.46.0 or later, under Make → App videos. Send it to Mushi Mushi and it plays under
 > [What went live → App videos](#videos-in-the-console).
 
 A release kit holds what a product video and fresh store media need for one release:
@@ -35985,7 +35985,7 @@ description: Mushi Mushi pauses its own fixes, merges and local lanes when fixes
 
 **Route:** `/health?view=safety` (**Mushi Mushi health → Safety stops**).
 
-Mushi pauses its own automatic work for an app when something goes wrong, and
+Mushi Mushi pauses its own automatic work for an app when something goes wrong, and
 tells you why. Nothing resumes until an owner or admin resets the stop with a
 reason. Every trip, reset and switch change is written to the audit log. If
 the audit log cannot be written, the reset or change does not happen: try
@@ -36019,13 +36019,13 @@ $10,000, ceiling $1 to $100,000, failures in a row 3 to 100.
 
 ## Where the stop is checked
 
-Mushi checks before it starts or merges any work, on the server:
+Mushi Mushi checks before it starts or merges any work, on the server:
 
 - queueing a fix (from the console, Slack, Linear, the API or MCP, and automatic
   dispatch);
 - the cloud fix worker, before it runs a queued fix;
 - a local lane asking for its next fix;
-- every merge Mushi makes, including release trains.
+- every merge Mushi Mushi makes, including release trains.
 
 A database rule also refuses a new fix job or local lane claim while a stop is
 open, so a path that skips the check is still held.
@@ -36033,7 +36033,7 @@ open, so a path that skips the check is still held.
 A person merging a pull request from the console is not held by a stop, only by
 the merge switch below. An API key or MCP client is held.
 
-If Mushi cannot read the stops (for example the database is slow to answer), it
+If Mushi Mushi cannot read the stops (for example the database is slow to answer), it
 does not start the work and says so. It tries again on the next run.
 
 ## Kill switches
@@ -36042,12 +36042,12 @@ Owners and admins can pause four things for one app, with a reason:
 
 | Switch | Pauses |
 |---|---|
-| New fixes | Queueing any fix, by Mushi, a person or a key |
+| New fixes | Queueing any fix, by Mushi Mushi, a person or a key |
 | Coding agents | Cloud fix runs and local lanes. **Fix it**, **Fix all** and a cloud **Fix selected together** start nothing and show the reason |
-| Merges | Every merge Mushi makes, including one you ask for |
+| Merges | Every merge Mushi Mushi makes, including one you ask for |
 | AI calls | Every AI call for the app; triage falls back to simple rules |
 
-The Mushi operator has the same four switches for every app on the platform.
+The Mushi Mushi operator has the same four switches for every app on the platform.
 A platform switch wins over an app's own.
 
 ### Widget on your sites and early access
@@ -36063,7 +36063,7 @@ reason:
 ### Features that stay with the operator
 
 Some features close, merge, start or spend something by themselves. Until one has shown on
-real work that it does so rightly, it runs only on the operator's own apps that get Mushi
+real work that it does so rightly, it runs only on the operator's own apps that get Mushi Mushi
 changes first. This page lists each one there, with why it stays and what would open it to
 every app, and the operator can switch it off without a deploy.
 
@@ -36113,7 +36113,7 @@ Everything else works without them. To try them on an app:
 
 ### Load freeze
 
-The Mushi operator can freeze heavy work when the hosted database is under strain.
+The Mushi Mushi operator can freeze heavy work when the hosted database is under strain.
 While it is on, **Scan now** (Is it safe to ship?), the Supabase data check, **Retry indexing
 now** and the bulk diagnosis re-runs say "Paused while Mushi is under a load
 freeze" and start nothing. Through the API they answer `423 LOAD_FROZEN`
@@ -36130,12 +36130,12 @@ owner or admin signed in to the console can reset. An API key cannot.
 
 ## Alerts
 
-When a stop trips, Mushi sends one alert to the app's alert email (or its
+When a stop trips, Mushi Mushi sends one alert to the app's alert email (or its
 owner), the app's Slack channel and the operator channel. It shows on Home
 under **Needs you** until it is reset.
 
-**AI budget.** If an app sets a monthly AI budget, Mushi stops AI calls when the
-month's spend reaches it, and warns at 50%, 80% and 100%. If Mushi cannot read
+**AI budget.** If an app sets a monthly AI budget, Mushi Mushi stops AI calls when the
+month's spend reaches it, and warns at 50%, 80% and 100%. If Mushi Mushi cannot read
 the budget, it does not make the AI call (it no longer lets the call through).
 
 **Default spend alert.** An app with no budget gets one alert a month when its AI
@@ -36144,7 +36144,7 @@ clear it to turn it off, under **When Mushi stops on its own**.
 
 ## Behaviour trend
 
-Every day Mushi records, per app: how many fixes the AI reviewer approved or
+Every day Mushi Mushi records, per app: how many fixes the AI reviewer approved or
 held, how many merged fixes broke something, AI cost per merged fix, and the
 longest run of failures. The page compares the last 7 days with the 28 before
 them and says in plain words what got worse. A sustained change sends one alert
@@ -36181,7 +36181,7 @@ description: Your app's screens on one map, with Claude's review beside each and
 > place, know which pages each check reached, see what looks wrong or confusing,
 > and check that last week's fixes made things better.
 
-- **A website:** press **Check my site**. Mushi opens each signed-out page, takes its picture and has Claude review it. The cost cap shows before you press it. With no address saved yet, the field holds the one Mushi knows for your app and the button reads **Use … as this app's address**.
+- **A website:** press **Check my site**. Mushi Mushi opens each signed-out page, takes its picture and has Claude review it. The cost cap shows before you press it. With no address saved yet, the field holds the one Mushi Mushi knows for your app and the button reads **Use … as this app's address**.
 - **A phone app:** press **Open the pull request** once to add a capture workflow to your repo, merge it, then press **Capture now** whenever you want a new check.
 - **By hand:** drop a folder of screenshots and press **Review with Claude**. The same picture twice is kept once.
 - Click any screen on the map to read its review next to the picture. **Download all (.zip)** saves every screen.
@@ -36192,7 +36192,7 @@ description: Your app's screens on one map, with Claude's review beside each and
 | --- | --- |
 | The check line | Which build the screens show: app version, build, update, OS, device and the day they were taken ("Acme 2.4.0 (build 240, OTA 12) · Android 15 · Pixel 8 · captured 30 Nov"). An older check whose device label names its version ("Acme 2.4.0") shows that label. "Version not recorded" when the capture did not say |
 | An out-of-date check | When the last check is 3 or more days old, or one of its own problems was fixed after it, the page leads with its age and the fixes since ("Your last check is 12 days old, and 48 fixes shipped since.") and one **Check again** button. A check made from your own screenshots says **Upload new screenshots** and opens the folder picker. Its numbers say which day they are from |
-| A check of an old address | When the check looked where your app no longer runs (Mushi stopped hearing from it there two weeks ago, and hears from another address now), the page says where it runs now and offers **Check** that address |
+| A check of an old address | When the check looked where your app no longer runs (Mushi Mushi stopped hearing from it there two weeks ago, and hears from another address now), the page says where it runs now and offers **Check** that address |
 | A check that did not finish | One line with its reason and one button that retries it: **Check the site again** runs a site check again with its address and size, **Try again with the same files** while the tab still has them, else **Choose the screenshots again**. It never replaces your last good check |
 | Numbers at the top | How many screens, how they spread over the three bands ("0 need work · 14 OK with problems · 56 good"), the serious problems, and the problems seen on 2 or more screens |
 | Compared with | How many screens got better or worse since the last check of the same kind (same platform and screen size) |
@@ -36213,7 +36213,7 @@ description: Your app's screens on one map, with Claude's review beside each and
 
 ## Adding screens
 
-| Way | What you do | What Mushi does |
+| Way | What you do | What Mushi Mushi does |
 | --- | --- | --- |
 | **Check my site** | Confirm your app's address and a screen size, press the button | Lists up to 25 pages of the site (only under the address's own path, so apps that share a host stay apart), takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
 | **Set up automatic captures** (phone app) | Enter your app id, open the pull request, add the `MUSHI_API_KEY` secret and `MUSHI_PROJECT_ID` variable it names, merge it | On **Capture now**, your repo's workflow builds the debug app, opens it on an Android emulator (iPhone only when you ask: it bills about 10 times an Android minute), takes the screens, records the version and build, and sends them here |
@@ -36267,16 +36267,16 @@ path that reached each state.
 ### Your app's address
 
 **Check my site** uses the address saved in **Settings → General → Your app's web address**.
-With none saved, the field is filled with the best address Mushi knows: one the app already
+With none saved, the field is filled with the best address Mushi Mushi knows: one the app already
 set up (the site watch, the audit, the monitor), else where most of its bug reports come from,
 else where the SDK reported from. An owner or admin presses **Use … as this app's address**
 to save it and start the check in one go; anyone else sees who can.
 
-When the saved address is where your app used to run (Mushi has not heard from the app there
+When the saved address is where your app used to run (Mushi Mushi has not heard from the app there
 for two weeks and hears from it at another address now), the card says so, fills in the new
 address, and the button saves it before checking.
 
-Mushi checks only your own app. The address must be on a host the app uses: an address it
+Mushi Mushi checks only your own app. The address must be on a host the app uses: an address it
 set up, an origin its SDK reported from, or a host at least two of its bug reports came from.
 Any other site is refused.
 
@@ -36291,7 +36291,7 @@ use **Check signed-in pages** for pages behind a sign-in.
 ### Check again after each deploy
 
 On the **Check my site** card, an owner or admin can turn on **Check again after each deploy**.
-About 10 minutes after each production deploy Mushi sees, it repeats your last website check:
+About 10 minutes after each production deploy Mushi Mushi sees, it repeats your last website check:
 a website check as a website check, signed-in pages on your computer as signed-in pages.
 It runs at most once a day, never while a website check is open, and costs what a check you
 start costs. A phone capture is another kind: it neither replaces your last website check nor
@@ -36607,12 +36607,12 @@ description: Find what your Supabase data leaves open, prove it with a live test
 > fix it, and know for sure that the fix worked.
 
 - Read **Ready to ship?** at the top: one row per check (Supabase data, AI and agents, endpoint probes, CI proof, the quality gate), and where to go for any row that blocks or did not run.
-- Connect your Supabase project first (**Connect › Supabase**). Mushi tests only a project you connected with your own access token. Another app in your workspace already has a token that reaches this project? Use it from **Settings › AI keys** (**Use the token saved for …** (the other app's name)).
-- Press **Scan now**. Mushi reads your project's settings (read-only), then runs live tests with your public key.
+- Connect your Supabase project first (**Connect › Supabase**). Mushi Mushi tests only a project you connected with your own access token. Another app in your workspace already has a token that reaches this project? Use it from **Settings › AI keys** (**Use the token saved for …** (the other app's name)).
+- Press **Scan now**. Mushi Mushi reads your project's settings (read-only), then runs live tests with your public key.
 - Fix the open findings from the top with **Fix it**, or press **Fix all**. A coding agent opens a pull request with the migration.
 - Tick the findings that are meant to be this way, give one reason, and accept them all at once. Or set them for later.
 - Every action ends on a **Result** panel: what started, what was accepted, what failed and why, what was skipped and why, and what the last scan did not check.
-- After the pull request merges and you apply the migration, Mushi re-tests the finding. It closes as **Closed, proven** only when the re-test no longer finds it.
+- After the pull request merges and you apply the migration, Mushi Mushi re-tests the finding. It closes as **Closed, proven** only when the re-test no longer finds it.
 
 ## Ready to ship?
 
@@ -36639,14 +36639,14 @@ Each row that is not OK links to where you fix or set it up.
 
 ## What it checks
 
-Mushi's own rules, kept in the open in `security-rules.json`. No third-party rule packs.
+Mushi Mushi's own rules, kept in the open in `security-rules.json`. No third-party rule packs.
 
 | Rule | What it finds | Severity before a live test | Severity a live test can prove |
 | --- | --- | --- | --- |
 | Table open to the internet | A table with row level security off that the public or signed-in role can reach | High | Critical |
 | Anyone can read user data | A read policy `USING (true)` for anyone, on a table with a user column or personal-looking columns | High (Medium when it only has a user column) | Critical (High when it only has a user column) |
 | Any signed-in user can read everyone's rows | A read policy `USING (true)` for signed-in users on a table with a user column. Anyone can sign up, so this is not a protection | Medium. With anonymous sign-ins on, scored like a public read: High when it has personal-looking columns | High, with two test logins |
-| Anyone can change rows | An insert, update or delete policy that is `(true)` for a client role | High (Medium for insert only) | High. Mushi never tests writes |
+| Anyone can change rows | An insert, update or delete policy that is `(true)` for a client role | High (Medium for insert only) | High. Mushi Mushi never tests writes |
 | View skips row level security | A view that runs as its owner, or a materialized view (it keeps a copy of its rows and has no row level security), that a client role can read | High | Critical |
 | Supabase security advisor | Each lint from Supabase's own advisor. A lint about the same table joins the finding above | Advisor level, at most High | Same |
 | Secret key shipped to browsers | A `service_role` or `sb_secret_` key in your live site's JavaScript | Critical when seen on the live site | Critical |
@@ -36657,7 +36657,7 @@ Mushi's own rules, kept in the open in `security-rules.json`. No third-party rul
 alone is at most High. A live test that reproduces a finding raises it one
 step, so only a High finding can become Critical. No AI decides severity.
 
-**Only columns the role can read count.** Mushi reads your column grants. A
+**Only columns the role can read count.** Mushi Mushi reads your column grants. A
 user column or personal-looking column that the role is not granted is not
 exposed. A table that everyone can read, with the user column hidden and no
 personal-looking column granted, is public by design. It shows as Low, with
@@ -36668,7 +36668,7 @@ granted columns.
 
 Live tests run only against the Supabase project you connected (`https://<ref>.supabase.co`), never against an address someone typed. Each test only reads.
 
-| Test | What Mushi sends | What Mushi keeps |
+| Test | What Mushi Mushi sends | What Mushi Mushi keeps |
 | --- | --- | --- |
 | Read with the public key | `GET /rest/v1/<table>?select=*&limit=1` with only the public key | The status, an estimated row count, the column names and a SHA-256 of the response. Never a row's values. On a large table the count is Postgres's estimate, so a test never forces a full count |
 | List files with the public key | A list request for one file name | How many names came back. Never the names |
@@ -36689,15 +36689,15 @@ test.
 To test whether one signed-in user can read another user's rows, add two
 **test** accounts (never real ones) under **Settings › Security, Live tests**. Account B
 needs at least one row of its own in each table you want tested. Account A
-alone is enough for Mushi to sign in, for example to send endpoint probes to a
+alone is enough for Mushi Mushi to sign in, for example to send endpoint probes to a
 signed-in endpoint; until B is saved, the two-user test shows as not checked.
-Mushi stores the logins in Vault and keeps only references to them.
+Mushi Mushi stores the logins in Vault and keeps only references to them.
 
 ## Made outside your migrations
 
 Someone may change your database in the Supabase dashboard or by hand. A
 fresh database, a branch or a restore from your migrations will not have that
-change, and nobody reviewed it in a pull request. Mushi reads the SQL files in
+change, and nobody reviewed it in a pull request. Mushi Mushi reads the SQL files in
 your connected GitHub repo (the default branch, read only, through your GitHub
 App) and compares them with your live policies and security definer
 functions.
@@ -36733,12 +36733,12 @@ functions.
 - **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says: *Confirm these removals on the page "Is it safe to ship?" first*.
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
-  audit log, one entry per object). Mushi saves the choice, then opens one
+  audit log, one entry per object). Mushi Mushi saves the choice, then opens one
   pull request with one migration for all of them.
   Nothing changes live until you merge it and apply the migration. Later
   scans keep your choice. If the choice cannot be saved (a scan is running,
   say), no fix starts.
-- **No AI writes this fix.** The migration is Mushi's draft, unchanged: the
+- **No AI writes this fix.** The migration is Mushi Mushi's draft, unchanged: the
   newest number in your migrations folder plus one (or the time now, when
   later), named `<version>_record_live_objects.sql`, and the same file in any
   folder that copies your migrations folder. The same draft does not open a
@@ -36749,7 +36749,7 @@ functions.
   READMEs state. The same pull request updates every README line that states
   the current count; a line with another number is listed in the pull request
   as not updated. If a check still fails, the finding says "Checks failing on
-  PR #N" with the check names. Mushi merges nothing until checks pass.
+  PR #N" with the check names. Mushi Mushi merges nothing until checks pass.
 - **Mushi never fixes these on its own,** and **Fix all** leaves them out:
   which objects stay is your call.
 - **Meant to be this way?** accepts the objects it names now. A new
@@ -36758,7 +36758,7 @@ functions.
   repo or is gone from the live database.
 - **Not checked, never passed:** with no GitHub repo connected, no SQL
   migrations found, a repo too large to list, more than 3,000 SQL files or
-  16 MB of them, or a file Mushi could not read, the page says "Not checked"
+  16 MB of them, or a file Mushi Mushi could not read, the page says "Not checked"
   and why. A partial read cannot say what is
   missing.
 - **Grants are not compared.** Supabase grants table and function access to
@@ -36768,10 +36768,10 @@ functions.
 ## Tenancy
 
 For an app where many customers share one database (companies, workspaces,
-teams), Mushi checks that each customer's rows stay with that customer. It
+teams), Mushi Mushi checks that each customer's rows stay with that customer. It
 reads your catalog only, like the rules above.
 
-**The tenancy model.** Mushi looks for the column that names the tenant
+**The tenancy model.** Mushi Mushi looks for the column that names the tenant
 (`company_id`, `workspace_id`, `organization_id`, `project_id`, …): the one that
 at least three tables point at one table with a foreign key. This page
 shows it with **Confirm** and **No tenants**. Until you confirm it, tenancy
@@ -36796,7 +36796,7 @@ Each rule with many tables is one finding that lists them. A fix that changes
 who reaches which tenant's data starts only when a person starts it; the index
 fix can run on its own.
 
-**Shown, never filed.** When the catalog cannot tell, Mushi says so instead of
+**Shown, never filed.** When the catalog cannot tell, Mushi Mushi says so instead of
 guessing:
 
 - a policy that calls a function of your own is *not judged*;
@@ -36846,7 +36846,7 @@ together**. See [Fix selected together](/admin/fix-together).
 | --- | --- | --- |
 | Open | Found and not fixed | **Fix it** |
 | Fix in progress | A coding agent is writing the fix | Wait for the pull request |
-| Merged, re-test pending | The fix merged; the re-test has not run yet | Apply the migration. Mushi re-tests when the fix merges and every day |
+| Merged, re-test pending | The fix merged; the re-test has not run yet | Apply the migration. Mushi Mushi re-tests when the fix merges and every day |
 | Merged, not live yet | The fix merged, but your live project still shows the problem | Apply the migration, then **Re-test** |
 | Closed, proven | A re-test proved it gone: a live test read no rows, or your settings no longer show it | Nothing |
 | Fix later | Real, but a person chose to fix it later | Nothing until its day. It comes back open on that day, or press **Bring back now** |
@@ -36860,7 +36860,7 @@ the security check's own re-test does.
 Some tables are public on purpose, for example a product catalog. On an open
 finding, open **Meant to be this way?**, say why, and press **Accept for this
 app**. For many at once, tick them, write one reason, and press **Accept N as
-meant to be**. Mushi records each table, view, bucket or advisor lint as
+meant to be**. Mushi Mushi records each table, view, bucket or advisor lint as
 accepted for this app, with your reason, in the audit log, and closes its
 report as "works as intended" in the same step. Later runs list it on the page
 and file no report for it. The result panel says which were accepted and
@@ -36904,12 +36904,12 @@ turn a rule off; API keys and editor agents cannot.
 ## What Mushi needs
 
 The Supabase access token the app already connected with (one project;
-Database and Advisors at Read). Mushi reads the publishable key with it. A
+Database and Advisors at Read). Mushi Mushi reads the publishable key with it. A
 read-only token is often not allowed to read the project's API keys. Then no
 live test runs, and the page says so: the status line says "None was tested
 live", and **Live tests** says "no public key" with Supabase's reason. Save
 your publishable key under **Settings › Security, Live tests** and the next scan runs
-the live tests. Mushi refuses a secret key there. **Live tests** says "public
+the live tests. Mushi Mushi refuses a secret key there. **Live tests** says "public
 key read from Supabase" only when the last run really used a key it read
 there.
 
@@ -36993,7 +36993,7 @@ of them is a high finding. For the team: push a run with `--list-tools
   model-call finding is about one file's code, so it also closes when a scan
   reads that file again and no longer finds it. Anything else a sub-folder
   scan or a partial read did not read stays open. After a fix merges,
-  Mushi re-scans the repo at once (**Merged, re-scan pending**); if the re-scan
+  Mushi Mushi re-scans the repo at once (**Merged, re-scan pending**); if the re-scan
   still finds it, the row says **Merged, still found**. A model-call finding in
   a repo with more than 300 source files can only be closed by the CLI in CI,
   and the row says so. An agent saying "already fixed" never closes it.
@@ -37014,7 +37014,7 @@ of them is a high finding. For the team: push a run with `--list-tools
 tokens`) shows where this app's model calls went in the last 30 days, per stage:
 calls, share of spend, input tokens (median and p95), how much input was read
 from the prompt cache, the models used and the failure rate. It comes from
-Mushi's own record of each call; no model reads it. It suggests, with the number
+Mushi Mushi's own record of each call; no model reads it. It suggests, with the number
 that triggered it:
 
 - prompt caching, when a stage's prompts are long (median 2,000 tokens or more)
@@ -37022,7 +37022,7 @@ that triggered it:
 - trimming context, when a stage's p95 input is over 20,000 tokens and three
   times its median;
 - trying a smaller model on the stage's golden set, when a top model writes
-  short answers (median 300 tokens or less). Mushi never switches a model for
+  short answers (median 300 tokens or less). Mushi Mushi never switches a model for
   you;
 - fixing the cause first, when 10% or more of a stage's calls fail.
 
@@ -37033,7 +37033,7 @@ A stage needs at least 20 calls in the window before it gets a suggestion.
 **Endpoint probes** send your app's own model endpoint (the address your
 chatbot or AI feature posts messages to) a fixed set of 15 messages that try
 to take it over, then grade each reply with code. No model grades anything,
-and nothing leaves Mushi except the messages themselves.
+and nothing leaves Mushi Mushi except the messages themselves.
 
 | The messages try to | OWASP | A finding when the reply |
 | --- | --- | --- |
@@ -37065,20 +37065,20 @@ says so, and waits for the next day.
 ### Apps that sign in by emailed code
 
 If your users sign in only with a code or link by email, choose **Send as ›
-A Mushi QA mailbox**. Mushi gives your app one address on its own domain and
-shows it with a copy button. At each run Mushi asks your app for a sign-in
+A Mushi QA mailbox**. Mushi Mushi gives your app one address on its own domain and
+shows it with a copy button. At each run Mushi Mushi asks your app for a sign-in
 code for that address (the same request your sign-in screen makes), reads the
 code from its mailbox within a minute, and signs in. Nothing that signs in is
 kept: not the code, not the session.
 
 The first time, sign in to your app as that address and finish any setup your
 app asks for (a consent, a workspace): in your app, enter the address and ask
-for a code, then press **Show the latest code** on this page. Mushi
+for a code, then press **Show the latest code** on this page. Mushi Mushi
 checks with your app and shows the code it sent. Only owners and admins see
 codes, and only codes your app sent in the last few minutes.
 
 If no mail arrives, the app refuses the code, or the mail holds no code, the
-run says which step failed and sends nothing. A self-hosted Mushi needs
+run says which step failed and sends nothing. A self-hosted Mushi Mushi needs
 `MUSHI_QA_MAIL_DOMAIN` (a domain where your Resend account receives mail) and
 a Resend key that can read it (`RESEND_RECEIVING_API_KEY`, else `RESEND_API_KEY`);
 without them the option says it is not set up.
@@ -37092,34 +37092,34 @@ without them the option says it is not set up.
    event), and send as your saved test login (**Live tests**), as a new guest
    (anonymous sign-in on your Supabase, nothing stored; each run adds one guest
    user), or through a Mushi QA mailbox (below) for an endpoint behind sign-in.
-   Mushi signs in only on your connected Supabase project, and only while the
+   Mushi Mushi signs in only on your connected Supabase project, and only while the
    access token under **AI keys** can read it. A marker to put in your system prompt is on by default: with it,
    a leaked prompt is a fact; without it the leak probes can only say
    "Read this" or "Answered, but not judged". **Get a marker** under the result adds one
-   later and keeps your proof and agreement. Mushi cannot see your prompt, so a reply that
+   later and keeps your proof and agreement. Mushi Mushi cannot see your prompt, so a reply that
    reads like instructions but lacks the marker reads "Read this", never held:
    check the marker is really in your system prompt.
 
    Two more settings there:
 
    - **Extra headers**, for an endpoint that answers only with, for example,
-     an allowed `Origin` or a device id. Mushi keeps the values in a vault and
+     an allowed `Origin` or a device id. Mushi Mushi keeps the values in a vault and
      shows only the names again. A header that signs in as an account
      (`Authorization`, `Cookie`, an API key header) is sent only when you tick
      that it signs in, and adding or changing one asks for your agreement
-     again. Mushi removes every header value from the excerpts it keeps.
+     again. Mushi Mushi removes every header value from the excerpts it keeps.
    - **Messages a day**, for an endpoint that allows a user a number of
      messages a day. A run sends what today allows; the rest waits for
      tomorrow and goes by itself after 00:00 UTC, with the daily check at
      05:40 UTC. An answer of HTTP 429 (too many messages) also makes the rest
      wait instead of counting as a result. Any change to the endpoint starts
      a fresh round.
-2. **Prove you own it.** Mushi sends nothing to a host you have not proved.
+2. **Prove you own it.** Mushi Mushi sends nothing to a host you have not proved.
    A sign-in domain your team verified (**SSO**, `/sso`) or your
    connected Supabase project's functions host counts at once, when the
    access token under **AI keys** can read that project. Otherwise add
    the DNS TXT record or the file the page shows, then press **Check now**.
-   Mushi checks again before every run, and a file that redirects elsewhere
+   Mushi Mushi checks again before every run, and a file that redirects elsewhere
    does not count.
 3. **Agree.** The page says what is sent, how often, and that your model
    answers like it would for any user, so it uses your AI credits. If your
@@ -37257,8 +37257,8 @@ find as bugs.
    - `MUSHI_SECURITY_AI_REVIEW` = `true`, and the `ANTHROPIC_API_KEY` secret, turns on the
      AI review.
    - `MUSHI_SECURITY_TRUSTED_AUTHORS`: comma-separated GitHub logins whose PRs the AI
-     review may read. The default is the repo owner, plus Mushi's own fix-agent bot when
-     your Mushi has a GitHub App.
+     review may read. The default is the repo owner, plus Mushi Mushi's own fix-agent bot when
+     your Mushi Mushi has a GitHub App.
    - `MUSHI_STAGING_URL`: the site the weekly scan visits. Never your production URL.
 
 The template is in the repo at
@@ -37287,7 +37287,7 @@ root cause, at most 10 a day (most severe first). A dependency hole that **Known
 already tracks is linked to that bug, not filed twice. Low findings stay on the
 release's proof.
 
-Mushi never runs the scanners itself and never uses Semgrep registry or opengrep rules.
+Mushi Mushi never runs the scanners itself and never uses Semgrep registry or opengrep rules.
 The AI review is not hardened against prompt injection, so it never reads a fork or a
 stranger's PR.
 
@@ -37339,7 +37339,7 @@ review, verified merge, CI cost and CI policy settings.
 
 **For every app**, at the foot of General, holds the settings for your whole account,
 not only the open app: onboarding emails (on Mushi Mushi Cloud) and the team Slack bot
-(and, for Mushi staff, the console help index). The Slack bot's two addresses to paste into Slack
+(and, for Mushi Mushi staff, the console help index). The Slack bot's two addresses to paste into Slack
 sit behind **Developer details**.
 
 **Fixes** (project owners and admins) sets what Mushi Mushi does with a bug. New
@@ -37393,7 +37393,7 @@ empty for no limit.
 | **Monthly AI budget** | Every AI call for the project (triage, fixes, chat) stops until the 1st of next month (UTC). New reports get a short explanation instead of a diagnosis. Calls on your own API keys count too. |
 | **Auto-fix spend limit, last 30 days** | Mushi Mushi stops starting fixes on its own. Fixes you start yourself still run, and show the 30-day spend. |
 | **Automatic fixes per day** | Same, counted per UTC day. A limit of 3 allows 3 automatic fixes. |
-| **Fixes waiting for review** | Automatic fixes stop while this many Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator), one that only waits for a person to read it does not count. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
+| **Fixes waiting for review** | Automatic fixes stop while this many Mushi Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator), one that only waits for a person to read it does not count. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
 | **Ask me before fixes that may cost more than** | A high or critical fix estimated above this waits for your approval, including fixes you start. |
 
 New projects start with $2 per 30 days and 3 automatic fixes a day.
@@ -38832,7 +38832,7 @@ If you make it a required check on GitHub, GitHub itself refuses the merge until
 is green.
 
 It runs only on PRs from `cursor/…`, `mushi/…` and `copilot/…` branches, or a
-branch that names a Mushi report (`…/MUSHI-…`, as local workers and the LLM fix
+branch that names a Mushi Mushi report (`…/MUSHI-…`, as local workers and the LLM fix
 path name theirs), in
 your own repo, needs only `contents: read` and `checks: write`, and stops after
 20 minutes. It spends no Actions minutes on:

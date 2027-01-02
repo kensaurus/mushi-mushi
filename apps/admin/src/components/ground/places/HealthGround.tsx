@@ -11,6 +11,7 @@ import { jobName, type HealthProblem } from '../../health/healthProblems'
 import type { CronJobHealth } from '../../health/KnownJobList'
 import type { LlmHealth } from '../../health/llmHealth'
 import { KNOWN_JOBS, type ScheduledJobRow } from '../../health/scheduledJobs'
+import { taskName } from '../../../lib/llmOperations'
 import { Lamp, type LampState } from '../placeMarks'
 import type { GroundScene } from '../GroundBand'
 import { PlaceGround } from '../PlaceGround'
@@ -50,7 +51,7 @@ export function healthLamps(jobs: readonly ScheduledJobRow[] | null, byJob: Reco
           return { id: job, name: jobName(job), state: s.failed || (f && callsFail(f)) ? 'failed' as const : s.overdue ? 'late' as const : s.tone === 'ok' ? 'ok' as const : 'unread' as const, ...calls }
         }) : []),
         ...Object.entries(byFunction ?? {}).filter(([fn, f]) => f.calls > 0 && !(byJob && (KNOWN_JOBS as readonly string[]).includes(fn))).sort((a, b) => b[1].calls - a[1].calls)
-          .map(([fn, f]) => ({ id: fn, name: jobName(fn).replaceAll('-', ' '), state: callsFail(f) ? 'failed' as const : 'ok' as const, calls: { errors: f.errors, of: f.calls } })),
+          .map(([fn, f]) => ({ id: fn, name: taskName(fn), state: callsFail(f) ? 'failed' as const : 'ok' as const, calls: { errors: f.errors, of: f.calls } })),
       ]
   return lamps.sort((a, b) => RANK[a.state] - RANK[b.state])
 }

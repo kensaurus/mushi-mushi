@@ -7,7 +7,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { createFakeDb, findQueries } from './__stubs__/fake-query-recorder.ts'
-import { agentPrReviewSchema } from '../../supabase/functions/_shared/fix-review.ts'
+import { AGENT_PR_REVIEW_SYSTEM_PROMPT, agentPrReviewSchema } from '../../supabase/functions/_shared/fix-review.ts'
 import {
   buildCursorReviewPrompt,
   CURSOR_REVIEW_FIELDS,
@@ -71,6 +71,17 @@ describe('the answer format', () => {
     expect(buildCursorReviewPrompt('S', 'P')).toContain('Follow the reported case through the code')
     // It settles doubts by reading only; a check that needs the code to run is named, never done.
     expect(buildCursorReviewPrompt('S', 'P')).toMatch(/run nothing from it: a check that needs the code to run is named in cause_proof_step, never done/)
+  })
+
+  it('asks for the proof of a looked-up answer, a check that can be closed, and a suggested answer', () => {
+    const api = agentPrReviewSchema.shape
+    const text = buildCursorReviewPrompt(AGENT_PR_REVIEW_SYSTEM_PROMPT, 'P')
+    expect(text).toContain('state the answer with the file and the line that show it')
+    expect(text).toContain('"verify on mobile" does not')
+    expect(text).toContain('then the answer you suggest and why')
+    // The API review reads the same wishes from the schema's own descriptions.
+    expect(api.needs_human_decision.description).toContain('then the answer you suggest and why')
+    expect(api.cause_proof_step.description).toContain('the result that would prove or disprove it')
   })
 })
 

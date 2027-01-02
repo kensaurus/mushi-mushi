@@ -43,7 +43,7 @@ open and forgotten keeps counting. To stop that, set `analytics.idleTimeoutMs` i
 someone has used the page within that time. A tab left alone longer goes quiet, and its
 session ends at the last heartbeat. When the visitor comes back (to an idle tab, or to a tab
 that was hidden or in the back/forward cache), the same session carries on if its last request
-was within that time; otherwise a new session starts. Mushi's own console uses 30 minutes.
+was within that time; otherwise a new session starts. Mushi Mushi's own console uses 30 minutes.
 
 ---
 

@@ -150,7 +150,7 @@ function NotFoundPage() {
   const { pathname } = useLocation()
   const { session } = useAuth()
   const home = session
-    ? { href: '/dashboard', label: 'Back to dashboard' }
+    ? { href: '/dashboard', label: 'Go to Home' }
     : { href: '/', label: 'Back to home' }
   // In the current routing tree, NotFoundPage is mounted under the
   // `/*` protected route (after ProtectedRoute → Layout), so anonymous
@@ -450,7 +450,7 @@ export function App() {
                     later route. Before this, IteratePage throwing left
                     /dashboard and /reports on the fallback until a reload. */}
                 <RouteErrorBoundary source="protected-route">
-                <Suspense fallback={<Loading text="Loading…" />}>
+                <Suspense fallback={<PageLoading />}>
                 <SentryRoutes>
                   {/* Plan 021: pages that are views of Apps, Mushi health or Team now
                       (lib/pageHubs.ts) redirect there with the query kept. */}

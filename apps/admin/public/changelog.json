@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2027-01-02-numbers-add-up-and-pages-open-at-the-top",
+      "date": "2027-01-02",
+      "title": "Numbers add up, and pages open at the top",
+      "summary": "The spend on your AI keys and the number of fixes stopped counting after 1,000 entries; now they count all, so yours may be higher than before. One open bug is enough to say so on Overview, which showed a green OK. A page opens at its top, and Back returns to where you read. Without a connection, the console says that and no longer asks you to pick a team."
+    },
+    {
       "id": "2027-01-02-mushi-verify-never-holds-a-merge",
       "date": "2027-01-02",
       "title": "The check \"Mushi verify\" never holds a merge",

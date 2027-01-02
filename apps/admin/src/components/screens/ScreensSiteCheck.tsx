@@ -414,7 +414,7 @@ export function ScreensSiteCheck({
       </div>
       {d?.moved && d.url ? (
         <HelpNote data-testid="screens-site-check-moved">
-          The saved address, {d.moved.from.replace(/^https?:\/\//i, '')}, is where your app used to run: Mushi last heard from it there on {shortDay(d.moved.lastSeenFrom)}. It runs at{' '}
+          The saved address, {d.moved.from.replace(/^https?:\/\//i, '')}, is where your app used to run: Mushi Mushi last heard from it there on {shortDay(d.moved.lastSeenFrom)}. It runs at{' '}
           {d.moved.to.replace(/^https?:\/\//i, '')} now. {d.canSave ? 'The button saves the new address in Settings, General, then checks it.' : 'An owner or admin can change it in Settings, General.'}
         </HelpNote>
       ) : null}

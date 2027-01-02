@@ -98,7 +98,7 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
       else if (!r.canPostChecks) {
         needs.push({
           key: `perm-${r.repo}`,
-          text: <>Mushi can't post checks on {r.repo} yet. Accept the new permission on GitHub so Mushi can post checks (“Checks: Read and write”, on <a className="underline" href="https://github.com/settings/installations" target="_blank" rel="noreferrer">GitHub, Applications</a>). Until then each pull request reads Not checked on GitHub, and the result shows here only.</>,
+          text: <>Mushi Mushi can't post checks on {r.repo} yet. Accept the new permission on GitHub so Mushi Mushi can post checks (“Checks: Read and write”, on <a className="underline" href="https://github.com/settings/installations" target="_blank" rel="noreferrer">GitHub, Applications</a>). Until then each pull request reads Not checked on GitHub, and the result shows here only.</>,
         })
       } else if (data.mode === 'block' && r.required === false && r.rulesUrl) {
         needs.push({

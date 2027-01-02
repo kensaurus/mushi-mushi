@@ -440,12 +440,12 @@ function ReportNotFound({ id }: { id: string }) {
           {id}
         </code>
       }
-      primary={{ href: '/reports', label: 'Back to reports' }}
+      primary={{ href: '/reports', label: 'Back to Bugs' }}
       secondary={{
-        // The Reports docs explain projects and report links; the old
+        // The Bugs docs explain projects and report links; the old
         // target (judge-loop) had nothing to do with a missing report.
         href: 'https://kensaur.us/mushi-mushi/docs/admin/reports',
-        label: 'Reports docs',
+        label: 'How Bugs works',
         external: true,
       }}
     />

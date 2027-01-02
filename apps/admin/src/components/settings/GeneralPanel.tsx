@@ -22,7 +22,8 @@ import { useLocation } from 'react-router-dom'
 import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
-import { Btn, Input, SecretInput, SelectField, ErrorAlert, Checkbox, ResultChip } from '../ui'
+import { Btn, Input, SecretInput, SelectField, Checkbox, ResultChip } from '../ui'
+import { PageLoadError } from '../PageLoadError'
 import { ClaudeModelSelect } from './ClaudeModelSelect'
 import { GENERAL_DEFAULTS } from './generalDefaults'
 import { GeneralReadout } from './GeneralReadout'
@@ -238,7 +239,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
   }
 
   if (loading) return <PanelSkeleton rows={4} label="Loading settings" inCard={false} />
-  if (error) return <ErrorAlert message={`Couldn't load your settings: ${error}`} onRetry={reload} />
+  if (error) return <PageLoadError resource="your settings" error={error} onRetry={reload} />
 
   // ── Statuses: what is saved, and what Mushi has actually confirmed ──────────
   // A channel id alone cannot post. slackCanPost covers an org or operator

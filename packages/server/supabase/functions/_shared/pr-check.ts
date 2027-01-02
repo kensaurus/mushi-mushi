@@ -160,6 +160,9 @@ const GROUP_WORDS: Record<PrRuleGroup, { name: string; pass: string; none: strin
   },
 }
 
+/** Where a hit is. A removed line, or a rule about a whole file, has no line: "Mark.tsx:0" named one. */
+const placeOf = (h: { file: string; line: number }): string => (h.line > 0 ? `${h.file}:${h.line}` : h.file)
+
 function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boolean, unread: readonly string[], allUnread: readonly string[] = unread): PrCheckItem {
   const w = GROUP_WORDS[group]
   const mine = hits.filter((h) => RULE_GROUP[h.rule] === group)
@@ -169,7 +172,7 @@ function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boole
       id: group,
       status: 'fail',
       label: `${w.name}: ${mine.length} ${mine.length === 1 ? 'problem' : 'problems'}`,
-      detail: `${first.message} (${first.file}:${first.line})${mine.length > 1 ? ` And ${mine.length - 1} more.` : ''}`,
+      detail: `${first.message} (${placeOf(first)})${mine.length > 1 ? ` And ${mine.length - 1} more.` : ''}`,
       hits: mine.slice(0, 40),
     }
   }
@@ -277,7 +280,7 @@ function factsItem(files: readonly PrCheckFile[], headDate: string | null | unde
       id: 'facts',
       status: 'pass',
       label: `Content facts: ${bumps.length} date ${bumps.length === 1 ? 'stamp' : 'stamps'} updated`,
-      detail: `Only a "last updated" date moved, to the day of the latest commit (${bumps[0]!.file}:${bumps[0]!.line}). Nothing to check.`,
+      detail: `Only a "last updated" date moved, to the day of the latest commit (${placeOf(bumps[0]!)}). Nothing to check.`,
       facts: bumps.slice(0, 20).map((c) => ({ file: c.file, line: c.line, before: c.before, after: c.after })),
     }
   }
@@ -288,7 +291,7 @@ function factsItem(files: readonly PrCheckFile[], headDate: string | null | unde
     id: 'facts',
     status: 'fail',
     label: `Content facts: ${changes.length} changed`,
-    detail: `It changes ${kind(first)} (${first.file}:${first.line}): "${first.before}" → "${first.after}". The owner checks facts before they ship.${changes.length > 1 ? ` And ${changes.length - 1} more.` : ''}${goneNote}`,
+    detail: `It changes ${kind(first)} (${placeOf(first)}): "${first.before}" → "${first.after}". The owner checks facts before they ship.${changes.length > 1 ? ` And ${changes.length - 1} more.` : ''}${goneNote}`,
     facts: changes.slice(0, 20).map((c) => ({ file: c.file, line: c.line, before: c.before, after: c.after })),
   }
 }
@@ -617,9 +620,9 @@ export function checkRunOutput(
   const facts = r.checks.flatMap((c) => c.facts ?? [])
   const parts: string[] = []
   if (facts.length) {
-    parts.push('Content facts changed, side by side:', '', '| Where | Before | After |', '| --- | --- | --- |', ...facts.slice(0, 30).map((f) => `| \`${cell(f.file)}:${f.line}\` | ${cell(f.before)} | ${cell(f.after)} |`), '')
+    parts.push('Content facts changed, side by side:', '', '| Where | Before | After |', '| --- | --- | --- |', ...facts.slice(0, 30).map((f) => `| \`${cell(placeOf(f))}\` | ${cell(f.before)} | ${cell(f.after)} |`), '')
   }
-  if (hits.length) parts.push('Every problem, by file and line:', '', ...hits.slice(0, 60).map((h) => `- \`${cell(h.file)}:${h.line}\` ${cell(h.message)}`))
+  if (hits.length) parts.push('Every problem, by file and line:', '', ...hits.slice(0, 60).map((h) => `- \`${cell(placeOf(h))}\` ${cell(h.message)}`))
   const text = parts.join('\n')
   return { conclusion, title, summary: cut(lines.join('\n'), 60000), text: cut(text, 60000) }
 }

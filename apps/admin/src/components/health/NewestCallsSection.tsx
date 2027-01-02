@@ -7,6 +7,7 @@
 import { Link } from 'react-router-dom'
 import { langfuseTraceUrl } from '../../lib/env'
 import { consoleDate } from '../../lib/format'
+import { taskName } from '../../lib/llmOperations'
 import { HeroPulseHealth, HeroSearch } from '../illustrations/HeroIllustrations'
 import { ResponsiveTable } from '../ResponsiveTable'
 import { StatusGlyph, TONE_INK } from '../signal/StatusGlyph'
@@ -68,7 +69,7 @@ export function NewestCallsSection({ recent, recentFilter, fnFilter, onRecentFil
       </Section>
 
       <Section
-        title={fnFilter ? `Newest AI calls · ${fnFilter}` : 'Newest AI calls'}
+        title={fnFilter ? `Newest AI calls · ${taskName(fnFilter)}` : 'Newest AI calls'}
         action={
           <FilterSelect
             label="calls"
@@ -91,7 +92,7 @@ export function NewestCallsSection({ recent, recentFilter, fnFilter, onRecentFil
           // Grouped by what the calls share, named once in full; one header row (round 3).
           <ResponsiveTable className="panel-bleed min-w-0 px-4" ariaLabel="Newest AI calls">
             <table className="w-full text-sm" data-testid="health-recent-calls">
-              <caption className="sr-only">AI calls, newest first, grouped by function and model</caption>
+              <caption className="sr-only">AI calls, newest first, grouped by task and model</caption>
               <thead>
                 <tr className="text-left text-fg-muted">
                   <th scope="col" className="py-1 pr-3 font-medium">Time</th>
@@ -107,7 +108,7 @@ export function NewestCallsSection({ recent, recentFilter, fnFilter, onRecentFil
                   <tr>
                     <th scope="rowgroup" colSpan={4} className="pt-2 pb-1 text-left font-normal">
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <code className="break-all font-mono font-semibold text-fg">{g.fn}</code>
+                        <span className="font-semibold text-fg" title={g.fn}>{taskName(g.fn)}</span>
                         <code className="break-all text-xs text-fg-secondary">{g.model}</code>
                         {g.fallback && <Badge tone="warn">backup model</Badge>}
                         {g.status !== 'success' && <Badge tone="danger">{g.status}</Badge>}

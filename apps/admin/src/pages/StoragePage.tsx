@@ -94,6 +94,12 @@ const HEALTH_STATUS: Record<StorageSetting['health_status'], { status: RunStatus
   failing: { status: 'failed', label: 'Needs attention' },
 }
 
+/** What a row shows now. An old failure is checked, only long ago: "Not checked yet" stood beside "checked 228 days ago". */
+function healthShown(status: StorageSetting['health_status'], checkedAt: string | null): { status: RunStatus; label: string } {
+  const now = currentHealth(status, checkedAt)
+  return now === 'unknown' && checkedAt ? { status: 'idle', label: 'Not checked lately' } : HEALTH_STATUS[now]
+}
+
 const PROVIDER_LABEL: Record<Provider, string> = {
   supabase: 'Supabase Storage',
   s3: 'AWS S3',
@@ -355,9 +361,9 @@ export function StoragePage() {
     problems.length > 0 ? (
       <ul className="space-y-2" aria-label="Storage problems" data-testid="storage-problems">
         {problems.map((pr, i) => {
-          // A failure from a check over a week old reads "Not checked yet", with its age first
+          // A failure from a check over a week old reads "Not checked lately", with its age first
           // (lib/storageView currentHealth, walk r9 #36).
-          const shown = HEALTH_STATUS[pr.stale ? 'unknown' : pr.status]
+          const shown = healthShown(pr.status, pr.checkedAt)
           return (
           <li key={pr.projectId} data-stale={pr.stale ? 'yes' : 'no'}>
             <StatusBannerShell
@@ -635,7 +641,7 @@ export function StoragePage() {
           const name = nameOf(st.project_id)
           const open = openAppId === st.project_id
           const isActive = st.project_id === activeProjectId
-          const health = HEALTH_STATUS[currentHealth(st.health_status, st.last_health_check_at)]
+          const health = healthShown(st.health_status, st.last_health_check_at)
           const stale = isStaleCheck(st.last_health_check_at)
           const usage = usageByProject?.get(st.project_id)
           const count = usage?.object_count ?? 0

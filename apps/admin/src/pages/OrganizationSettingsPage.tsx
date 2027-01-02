@@ -32,6 +32,7 @@ import { IconCheck, IconCopy, IconResend, IconUndo } from '../components/icons'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
 import { CiNotChecked } from '../components/ci/CiNotChecked'
+import { NoTeam } from '../components/NoTeam'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { ListRow, ListRows, PanelGroup } from '../components/ui/page-layout'
@@ -612,15 +613,17 @@ export function OrganizationSettingsPage() {
           ]}
           helpHowToUse={copy?.help?.howToUse ?? 'Change a role or remove someone in the list. Invites sends the email and shows who has not joined yet.'}
         />
-        <EmptyState
-          title="No team selected"
-          description="Pick a team in the team switcher at the top, or add your first app: every app belongs to a team."
-          action={
-            <Link to="/projects" className="inline-block">
-              <Btn variant="primary" kind="open" size="sm">Open Manage apps</Btn>
-            </Link>
-          }
-        />
+        <NoTeam>
+          <EmptyState
+            title="No team selected"
+            description="Pick a team in the team switcher at the top, or add your first app: every app belongs to a team."
+            action={
+              <Link to="/projects" className="inline-block">
+                <Btn variant="primary" kind="open" size="sm">Open Manage apps</Btn>
+              </Link>
+            }
+          />
+        </NoTeam>
       </div>
     )
   }

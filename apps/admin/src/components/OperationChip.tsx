@@ -35,7 +35,7 @@ export function OperationChip({
         className={`inline-flex max-w-full items-center rounded-sm px-1.5 py-px text-2xs leading-snug transition-opacity ${tone} ${maxWidthClass} ${className}`}
         title={info.description}
       >
-        <span className="truncate">{operation}</span>
+        <span className="truncate">{info.label}</span>
       </Link>
     </Tooltip>
   )

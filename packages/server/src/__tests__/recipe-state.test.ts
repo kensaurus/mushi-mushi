@@ -192,6 +192,12 @@ describe('ci', () => {
     expect(state({ ...base, run: { ...base.run, conclusion: 'failure' } })).toBe('drift')
     expect(state(base)).toBe('ok')
   })
+  it('a green run is not "CI passed" while checks of another workflow fail (Home says the same number)', () => {
+    const r = deriveElementState({ ...base, failing: ['e2e', 'scan'] }, NOW)
+    expect(r.state).toBe('drift')
+    expect(r.reason).toBe('2 code checks fail on your main branch: e2e, scan.')
+    expect(state({ ...base, failing: [] })).toBe('ok')
+  })
 })
 
 describe('deploy', () => {

@@ -136,7 +136,7 @@ export function editorConnectGuide(
 
 // ─── Errors ─────────────────────────────────────────────────────────────────
 
-/** 404: the page offers "Back to dashboard" (or home) and "Open docs". */
+/** 404: the page offers "Go to Home" and "Open docs". */
 export const NOT_FOUND_GUIDE: GuideLine = {
   pose: 'think',
   line: "This page isn't in my field notes. Head back, or look up its new name in the docs.",

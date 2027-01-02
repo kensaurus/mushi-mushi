@@ -11,7 +11,7 @@ description: Mushi Mushi pauses its own fixes, merges and local lanes when fixes
 
 **Route:** `/health?view=safety` (**Mushi Mushi health → Safety stops**).
 
-Mushi pauses its own automatic work for an app when something goes wrong, and
+Mushi Mushi pauses its own automatic work for an app when something goes wrong, and
 tells you why. Nothing resumes until an owner or admin resets the stop with a
 reason. Every trip, reset and switch change is written to the audit log. If
 the audit log cannot be written, the reset or change does not happen: try
@@ -45,13 +45,13 @@ $10,000, ceiling $1 to $100,000, failures in a row 3 to 100.
 
 ## Where the stop is checked
 
-Mushi checks before it starts or merges any work, on the server:
+Mushi Mushi checks before it starts or merges any work, on the server:
 
 - queueing a fix (from the console, Slack, Linear, the API or MCP, and automatic
   dispatch);
 - the cloud fix worker, before it runs a queued fix;
 - a local lane asking for its next fix;
-- every merge Mushi makes, including release trains.
+- every merge Mushi Mushi makes, including release trains.
 
 A database rule also refuses a new fix job or local lane claim while a stop is
 open, so a path that skips the check is still held.
@@ -59,7 +59,7 @@ open, so a path that skips the check is still held.
 A person merging a pull request from the console is not held by a stop, only by
 the merge switch below. An API key or MCP client is held.
 
-If Mushi cannot read the stops (for example the database is slow to answer), it
+If Mushi Mushi cannot read the stops (for example the database is slow to answer), it
 does not start the work and says so. It tries again on the next run.
 
 ## Kill switches
@@ -68,12 +68,12 @@ Owners and admins can pause four things for one app, with a reason:
 
 | Switch | Pauses |
 |---|---|
-| New fixes | Queueing any fix, by Mushi, a person or a key |
+| New fixes | Queueing any fix, by Mushi Mushi, a person or a key |
 | Coding agents | Cloud fix runs and local lanes. **Fix it**, **Fix all** and a cloud **Fix selected together** start nothing and show the reason |
-| Merges | Every merge Mushi makes, including one you ask for |
+| Merges | Every merge Mushi Mushi makes, including one you ask for |
 | AI calls | Every AI call for the app; triage falls back to simple rules |
 
-The Mushi operator has the same four switches for every app on the platform.
+The Mushi Mushi operator has the same four switches for every app on the platform.
 A platform switch wins over an app's own.
 
 ### Widget on your sites and early access
@@ -89,7 +89,7 @@ reason:
 ### Features that stay with the operator
 
 Some features close, merge, start or spend something by themselves. Until one has shown on
-real work that it does so rightly, it runs only on the operator's own apps that get Mushi
+real work that it does so rightly, it runs only on the operator's own apps that get Mushi Mushi
 changes first. This page lists each one there, with why it stays and what would open it to
 every app, and the operator can switch it off without a deploy.
 
@@ -139,7 +139,7 @@ Everything else works without them. To try them on an app:
 
 ### Load freeze
 
-The Mushi operator can freeze heavy work when the hosted database is under strain.
+The Mushi Mushi operator can freeze heavy work when the hosted database is under strain.
 While it is on, **Scan now** (Is it safe to ship?), the Supabase data check, **Retry indexing
 now** and the bulk diagnosis re-runs say "Paused while Mushi is under a load
 freeze" and start nothing. Through the API they answer `423 LOAD_FROZEN`
@@ -156,12 +156,12 @@ owner or admin signed in to the console can reset. An API key cannot.
 
 ## Alerts
 
-When a stop trips, Mushi sends one alert to the app's alert email (or its
+When a stop trips, Mushi Mushi sends one alert to the app's alert email (or its
 owner), the app's Slack channel and the operator channel. It shows on Home
 under **Needs you** until it is reset.
 
-**AI budget.** If an app sets a monthly AI budget, Mushi stops AI calls when the
-month's spend reaches it, and warns at 50%, 80% and 100%. If Mushi cannot read
+**AI budget.** If an app sets a monthly AI budget, Mushi Mushi stops AI calls when the
+month's spend reaches it, and warns at 50%, 80% and 100%. If Mushi Mushi cannot read
 the budget, it does not make the AI call (it no longer lets the call through).
 
 **Default spend alert.** An app with no budget gets one alert a month when its AI
@@ -170,7 +170,7 @@ clear it to turn it off, under **When Mushi stops on its own**.
 
 ## Behaviour trend
 
-Every day Mushi records, per app: how many fixes the AI reviewer approved or
+Every day Mushi Mushi records, per app: how many fixes the AI reviewer approved or
 held, how many merged fixes broke something, AI cost per merged fix, and the
 longest run of failures. The page compares the last 7 days with the 28 before
 them and says in plain words what got worse. A sustained change sends one alert

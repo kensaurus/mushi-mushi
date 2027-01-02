@@ -135,7 +135,7 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
       {q.loading && !s ? <p className="text-sm text-fg-secondary" role="status">Checking your workers…</p> : null}
       {q.error && !s ? (
         <p className="flex flex-wrap items-center gap-3 text-sm text-fg" role="alert">
-          <span className="min-w-0 flex-1">Mushi could not read this card. {q.errorMessage ?? 'The server did not answer.'}</span>
+          <span className="min-w-0 flex-1">Mushi Mushi could not read this card. {q.errorMessage ?? 'The server did not answer.'}</span>
           <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => asUserRetry(q.reload)}>Try again</Btn>
         </p>
       ) : null}

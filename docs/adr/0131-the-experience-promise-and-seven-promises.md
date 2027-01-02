@@ -145,6 +145,10 @@ the consensus at κ 0.81). Numbers and method: [docs/experience/validation.md](.
   check that needs the code to run stays open, is named, and shows on Sign-offs, where a person
   clears it with the decision. The rule is an instruction to the agent, not a sandbox. No second
   worker and no list of its own: 3 reviews since 22 December, and none left a check open.
+  *Amended 2027-01-02 (lead agent; asked for by a reader on DEV):* an answer the reviewer looked up
+  names the file and line that show it; an open check names the exact step and the result that closes
+  it; a decision left to the owner comes with a suggested answer. Wording only: no field, rule or
+  verdict changes.
 - **People filling in who reported a bug.** It is computed from evidence (see Consequences); a
   form field would be skipped or guessed.
 - **Committing the full plan.** It holds report text from private apps and this repository is

@@ -37,7 +37,8 @@ export function healthToneFor(card: OverviewCardCounts): HealthTone {
   if (heartbeat === 'never') return 'not-connected'
   if (heartbeat === 'dead') return 'silent'
 
-  if (card.open_reports > 5) return 'warn'
+  // One open bug is enough: under six, the card stood green "OK" or said nothing beside it.
+  if (card.open_reports > 0) return 'warn'
   // No user sessions this week is not evidence of health: a project nobody
   // used for 7 days rendered the same green "Healthy" as a busy one.
   // With "Count visits" off nobody counted, so there is nothing to call healthy either.

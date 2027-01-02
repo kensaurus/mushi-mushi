@@ -183,7 +183,7 @@ DELETE /v1/admin/integrations/:type
 
 ## Slack buttons and your account
 
-Buttons on Slack cards (Dispatch fix, Resolve, Dismiss, Approve and the others) act as the Mushi member who pressed them. The first press answers, only to you, with a one-time link to **/slack/link**: check the Slack user it names and press **Link my Slack account**. Linked accounts are listed in **Settings → General → For every app → Slack buttons**. Details: [Slack](/plugins/slack#buttons-act-as-your-mushi-account).
+Buttons on Slack cards (Dispatch fix, Resolve, Dismiss, Approve and the others) act as the Mushi Mushi member who pressed them. The first press answers, only to you, with a one-time link to **/slack/link**: check the Slack user it names and press **Link my Slack account**. Linked accounts are listed in **Settings → General → For every app → Slack buttons**. Details: [Slack](/plugins/slack#buttons-act-as-your-mushi-account).
 
 ## Related pages
 

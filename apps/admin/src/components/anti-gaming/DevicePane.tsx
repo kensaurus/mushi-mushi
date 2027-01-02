@@ -32,8 +32,11 @@ export interface ReporterDevice {
   created_at: string
 }
 
+/** The server's cross-account flag (CROSS_ACCOUNT_THRESHOLD). A device with 4 accounts is under Flagged, so the number is in the name. */
+export const MANY_ACCOUNTS = '5 or more accounts'
+
 function deviceState(d: ReporterDevice): { tone: SignalTone; word: string } {
-  if (d.cross_account_flagged) return { tone: 'danger', word: 'Cross-account' }
+  if (d.cross_account_flagged) return { tone: 'danger', word: MANY_ACCOUNTS }
   if (d.flagged_as_suspicious) return { tone: 'danger', word: 'Flagged' }
   if (isTrustedDevice(d)) return { tone: 'ok', word: 'Yours' }
   return { tone: 'off', word: 'Tracked' }
