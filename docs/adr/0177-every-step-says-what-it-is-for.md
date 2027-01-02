@@ -46,7 +46,10 @@ a person here, and each row is two runs. It is not user research.
 ## What gets worse
 
 - "Alarms" is to be read only while Ship is open. Nobody pressed it first before either, but it was a second thought.
-- The menu is up to 8 px longer with the longest step open. It scrolls no more than before for people who are no operators.
+- The menu is up to 8 px longer on a page inside a step, folded or opened by hand. Folded, it scrolls no more than before
+  for people who are no operators; for operators up to 8 px more.
+- With an open setup step that takes two lines and counts over 100, the longest pages push Settings 8 px out of view at
+  900 px. Before it was 14 px.
 - The arrow of the folded line points right, and newcomers are not sure whether it opens more rows or another page.
 
 ## Not chosen
