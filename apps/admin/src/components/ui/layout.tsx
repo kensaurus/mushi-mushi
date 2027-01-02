@@ -535,22 +535,6 @@ export function SnapshotSectionHint({
   return null
 }
 
-/** Same filter for one-line scope hints under page headers. */
-export function PageScopeHint({
-  text,
-  className = 'mb-1',
-}: {
-  text?: string | null
-  className?: string
-}) {
-  if (isDevFacingHint(text) || !text) return null
-  return (
-    <ContainedBlock tone="muted" className={className}>
-      <p className="text-xs leading-relaxed text-fg-muted">{text}</p>
-    </ContainedBlock>
-  )
-}
-
 /* ── FreshnessPill — "Updated 4 s ago" trust signal ─────────────────────── */
 
 interface FreshnessPillProps extends SectionFreshness {
