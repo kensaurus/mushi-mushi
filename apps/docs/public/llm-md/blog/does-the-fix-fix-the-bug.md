@@ -61,4 +61,4 @@ Few of our own fixes have this proof so far, and the switch that merges a fix on
 
 A proven fix can still sit in a branch that nobody released. That's why a bug in Mushi Mushi is **Live** when people have the fix, and **Confirmed** when something shows that it works for them. [From live to confirmed](/quickstart/live-to-confirmed) has the details.
 
-The whole story of this bug, with the three holds, how they were overruled and what other tools do better, is on [kensaur.us](https://kensaur.us/notes/one-bug/en/?utm_source=docs-blog&utm_medium=post&utm_campaign=one-bug-2027-01).
+The whole story of this bug, with the three holds, how they were overruled and what other tools do better, is on [kensaur.us](https://kensaur.us/notes/one-bug/en/).
