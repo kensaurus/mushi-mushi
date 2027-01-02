@@ -62,7 +62,7 @@ function flagTitle(name: string): string {
 }
 
 /** ADR 0122: "Get Mushi changes first", and what that means right now. */
-function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit: boolean; onSave: (value: 0 | 1, reason: string) => Promise<void> }) {
+function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit: boolean; onSave: (value: 0 | 1, reason: string) => Promise<boolean> }) {
   const [early, setEarly] = useState(ring.value === 0)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -110,9 +110,9 @@ function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit:
             loading={busy}
             onClick={async () => {
               setBusy(true)
-              await onSave(early ? 0 : 1, reason.trim())
+              const saved = await onSave(early ? 0 : 1, reason.trim())
               setBusy(false)
-              setReason('')
+              if (saved) setReason('')
             }}
           >
             {early ? 'Get changes first' : 'Get changes with everyone'}
@@ -124,7 +124,7 @@ function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit:
 }
 
 /** The Mushi operator moves a release flag on, or pulls it back, without a deploy. */
-function FlagRow({ flag, onSave, marks }: { flag: ReleaseFlagView; onSave: (stage: ReleaseStage, reason: string) => Promise<void>; marks?: SettingMarks | null }) {
+function FlagRow({ flag, onSave, marks }: { flag: ReleaseFlagView; onSave: (stage: ReleaseStage, reason: string) => Promise<boolean>; marks?: SettingMarks | null }) {
   const [stage, setStage] = useState<ReleaseStage>(flag.stage)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -165,9 +165,9 @@ function FlagRow({ flag, onSave, marks }: { flag: ReleaseFlagView; onSave: (stag
               loading={busy}
               onClick={async () => {
                 setBusy(true)
-                await onSave(stage, reason.trim())
+                const saved = await onSave(stage, reason.trim())
                 setBusy(false)
-                setReason('')
+                if (saved) setReason('')
               }}
             >
               Save stage
@@ -212,7 +212,7 @@ function LastChange({ state }: { state: Parameters<typeof lastChangeLine>[0] }) 
   )
 }
 
-function StopRow({ stop, canManage, onReset }: { stop: SafetyStop; canManage: boolean; onReset: (id: string, reason: string) => Promise<void> }) {
+function StopRow({ stop, canManage, onReset }: { stop: SafetyStop; canManage: boolean; onReset: (id: string, reason: string) => Promise<unknown> }) {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const short = reason.trim().length < 5
@@ -265,7 +265,7 @@ function SwitchEditor({
   title: string
   state: SwitchState
   canEdit: boolean
-  onSave: (next: Record<SwitchKey, boolean>, reason: string) => Promise<void>
+  onSave: (next: Record<SwitchKey, boolean>, reason: string) => Promise<boolean>
   testId: string
 }) {
   const [draft, setDraft] = useState<Record<SwitchKey, boolean>>(() => ({ dispatch: state.dispatch, fix: state.fix, merge: state.merge, llm: state.llm }))
@@ -305,9 +305,9 @@ function SwitchEditor({
             loading={busy}
             onClick={async () => {
               setBusy(true)
-              await onSave(draft, reason.trim())
+              const saved = await onSave(draft, reason.trim())
               setBusy(false)
-              setReason('')
+              if (saved) setReason('')
             }}
           >
             Save switches
@@ -322,7 +322,7 @@ function SwitchEditor({
  * The platform load freeze (Mushi operator only): while it is on, the e2e suite refuses to run
  * against production (examples/e2e-dogfood/tests/prod-guard.ts reads it from /health).
  */
-function LoadFreezeEditor({ frozen, canEdit, onSave }: { frozen: boolean; canEdit: boolean; onSave: (next: boolean, reason: string) => Promise<void> }) {
+function LoadFreezeEditor({ frozen, canEdit, onSave }: { frozen: boolean; canEdit: boolean; onSave: (next: boolean, reason: string) => Promise<boolean> }) {
   const [draft, setDraft] = useState(frozen)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -349,9 +349,9 @@ function LoadFreezeEditor({ frozen, canEdit, onSave }: { frozen: boolean; canEdi
             loading={busy}
             onClick={async () => {
               setBusy(true)
-              await onSave(draft, reason.trim())
+              const saved = await onSave(draft, reason.trim())
               setBusy(false)
-              setReason('')
+              if (saved) setReason('')
             }}
           >
             {draft ? 'Turn the load freeze on' : 'Lift the load freeze'}
@@ -373,7 +373,7 @@ function WidgetSwitchEditor({
   title: string
   state: WidgetSwitchState
   canEdit: boolean
-  onSave: (body: { paused: boolean; versions: string[] | null }, reason: string) => Promise<void>
+  onSave: (body: { paused: boolean; versions: string[] | null }, reason: string) => Promise<boolean>
   testId: string
 }) {
   const [paused, setPaused] = useState(state.paused)
@@ -421,9 +421,9 @@ function WidgetSwitchEditor({
             onClick={async () => {
               if (!parsed.ok) return
               setBusy(true)
-              await onSave({ paused, versions: paused ? parsed.versions : null }, reason.trim())
+              const saved = await onSave({ paused, versions: paused ? parsed.versions : null }, reason.trim())
               setBusy(false)
-              setReason('')
+              if (saved) setReason('')
             }}
           >
             {paused ? 'Turn the widget off' : 'Turn the widget back on'}
@@ -434,7 +434,7 @@ function WidgetSwitchEditor({
   )
 }
 
-function ThresholdEditor({ view, onSave }: { view: SafetyView; onSave: (patch: Record<string, number | null>) => Promise<void> }) {
+function ThresholdEditor({ view, onSave }: { view: SafetyView; onSave: (patch: Record<string, number | null>) => Promise<unknown> }) {
   const keys = Object.keys(THRESHOLD_LABELS)
   const initial = () => Object.fromEntries(keys.map((k) => [k, view.thresholds[k] == null ? '' : String(view.thresholds[k])]))
   const [draft, setDraft] = useState<Record<string, string>>(initial)
@@ -520,16 +520,18 @@ export function SafetyStopsPage() {
   const proof = useVerifyItsYou()
   const marks = useSettingMarks(projectId)
 
-  async function send(label: string, url: string, method: string, body: unknown, change?: string): Promise<void> {
+  /** True when it was saved: the editors empty the typed reason only then. */
+  async function send(label: string, url: string, method: string, body: unknown, change?: string): Promise<boolean> {
     // A change that lets agents do more is refused until the person verifies it (ADR 0144).
     const res = change ? await saveSetting(proof.ask, change, () => apiFetchMutate(url, { method, body: JSON.stringify(body) })) : await apiFetchMutate(url, { method, body: JSON.stringify(body) })
-    if (!res) return
+    if (!res) return false
     if (res.ok) {
       toast.success(label)
       reload()
     } else {
       toast.error('Not saved', res.error?.message ?? 'Try again in a minute.')
     }
+    return res.ok
   }
 
   if (!projectId) {

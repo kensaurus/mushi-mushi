@@ -35,7 +35,8 @@ export function ReleaseRollbackList({ trains, rollbackWorkflow }: Props) {
     setConfirming(null)
     setBusy(t.id)
     const res = await rollbackRelease(t.id, reason.trim(), t.merge_sha ?? '')
-    setReason('')
+    // Refused or no answer: the reason stays for the next try.
+    if (res.ok && res.data?.ok) setReason('')
     setBusy(null)
     setResults((r) => ({
       ...r,

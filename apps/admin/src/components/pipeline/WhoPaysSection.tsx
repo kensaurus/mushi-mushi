@@ -179,6 +179,7 @@ export function WhoPaysSection({ host, now, onChanged }: { host: WorkerHost; now
       setDraft(null)
       onChanged()
     }
+    return res.ok
   }
 
   return (
@@ -253,7 +254,8 @@ export function WhoPaysSection({ host, now, onChanged }: { host: WorkerHost; now
           tone="danger"
           loading={busy}
           onConfirm={async () => {
-            await save({ ...current, paused: true }, reason.trim() || undefined)
+            // Not stopped: the question stays open with what was typed.
+            if (!(await save({ ...current, paused: true }, reason.trim() || undefined))) return
             setConfirmStopAll(false)
             setReason('')
           }}
