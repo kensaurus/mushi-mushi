@@ -11,8 +11,10 @@
  */
 
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -20,6 +22,35 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8')
 const release = read('.github/workflows/release.yml')
 const registry = read('.github/workflows/publish-mcp-registry.yml')
+
+/** The signature step's own script, run with a stand-in `npm` and a `sleep` that only notes the seconds. */
+function runAudit(npmAudit) {
+  const step = release.replace(/\r\n/g, '\n').split('- name: Audit signatures of installed dependencies')[1].split('\n      - name:')[0]
+  const script = step.split('\n        run: |\n')[1].split('\n        env:\n')[0].replace(/^ {10}/gm, '')
+  const dir = mkdtempSync(join(tmpdir(), 'audit-step-'))
+  const bin = (name, body) => {
+    writeFileSync(join(dir, name), `#!/usr/bin/env bash\n${body}\n`)
+    chmodSync(join(dir, name), 0o755)
+  }
+  bin('npm', `if [ "$1" = install ]; then echo "$3" > installed; exit 0; fi
+pkg=$(cat installed); echo "$pkg" >> "$STAND_IN/audits"; n=$(grep -cxF "$pkg" "$STAND_IN/audits")
+late() { echo "npm error code E404"; echo "npm error 404 Not Found - GET https://registry.npmjs.org/-/npm/v1/attestations/$1 - Not found"; exit 1; }
+${npmAudit}
+echo "1 package has a verified registry signature"`)
+  bin('sleep', 'echo "$1" >> "$STAND_IN/sleeps"')
+  // jq for Windows ends its lines with \r\n unless told not to.
+  if (process.platform === 'win32') bin('jq', 'exec jq.exe -b "$@"')
+  try {
+    const r = spawnSync('bash', ['-e', '-c', script], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, STAND_IN: dir.replace(/\\/g, '/'), PUBLISHED: JSON.stringify([{ name: '@mushi-mushi/core', version: '2.0.0' }, { name: '@mushi-mushi/mcp', version: '3.0.0' }, { name: '@mushi-mushi/web', version: '2.0.0' }]) },
+    })
+    const lines = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8').trim().split(/\r?\n/) : [])
+    return { status: r.status, out: r.stdout + r.stderr, audits: lines('audits'), sleeps: lines('sleeps').map(Number) }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
 
 function pin(text, key) {
   const m = text.match(new RegExp(`${key}:\\s*(\\S+)`))
@@ -34,6 +65,45 @@ describe('release.yml signature audit', () => {
     assert.match(step, /npm install --ignore-scripts "/)
     assert.doesNotMatch(step, /npm install[^\n]*--no-save/)
   })
+
+  const ALL = ['@mushi-mushi/core@2.0.0', '@mushi-mushi/mcp@3.0.0', '@mushi-mushi/web@2.0.0']
+
+  it('passes without a wait when every signature is there', () => {
+    const r = runAudit('')
+    assert.equal(r.status, 0, r.out)
+    assert.deepEqual(r.audits, ALL)
+    assert.deepEqual(r.sleeps, [])
+  })
+
+  it('waits for the attestation page of a version this release published', () => {
+    const r = runAudit('[ "$pkg" = "@mushi-mushi/mcp@3.0.0" ] && [ "$n" -lt 3 ] && late "@mushi-mushi%2fmcp@3.0.0"')
+    assert.equal(r.status, 0, r.out)
+    assert.deepEqual(r.sleeps, [2, 4])
+  })
+
+  it('fails when that page never comes, after auditing the others, and one release waits 10 minutes at most', () => {
+    const r = runAudit('[ "$pkg" != "@mushi-mushi/web@2.0.0" ] && late "@mushi-mushi%2fcore@2.0.0"')
+    assert.equal(r.status, 1, r.out)
+    assert.ok(r.audits.includes('@mushi-mushi/web@2.0.0'))
+    assert.ok(r.sleeps.reduce((a, b) => a + b, 0) <= 600)
+    assert.match(r.out, /Not verified: @mushi-mushi\/core@2\.0\.0 @mushi-mushi\/mcp@3\.0\.0\n/)
+  })
+
+  for (const [what, line] of [
+    ['a wrong signature', 'echo "1 package has an invalid registry signature:"; exit 1'],
+    ['a missing signature', 'echo "1 package has a missing registry signature but the registry is providing signing keys:"; exit 1'],
+    ['an attestation page missing for a package this release did not publish', 'late "left-pad@1.3.0"'],
+    ['an attestation page missing for an older version of ours', 'late "@mushi-mushi%2fcore@1.0.0"'],
+    ['another 404', 'echo "npm error code E404"; echo "npm error 404 Not Found - GET https://registry.npmjs.org/left-pad - Not found"; exit 1'],
+  ]) {
+    it(`fails at once on ${what}, and still audits the others`, () => {
+      const r = runAudit(`if [ "$pkg" = "@mushi-mushi/core@2.0.0" ]; then ${line}; fi`)
+      assert.equal(r.status, 1, r.out)
+      assert.deepEqual(r.sleeps, [])
+      assert.deepEqual(r.audits, ALL)
+      assert.match(r.out, /Not verified: @mushi-mushi\/core@2\.0\.0\n/)
+    })
+  }
 })
 
 describe('release.yml publish credentials', () => {
