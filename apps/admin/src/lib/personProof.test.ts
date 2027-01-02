@@ -8,6 +8,7 @@
  *          an agent's own account (AGENT_ACCOUNT) is a final answer, never a proof request.
  */
 
+import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const auth = vi.hoisted(() => ({
@@ -54,6 +55,7 @@ import {
   type ProofResult,
 } from './personProof'
 import { coerceApiResult } from './apiEnvelope'
+import { NO_ANSWER, NOT_SENT } from './connection'
 
 const factor = (over: Partial<PersonFactor> = {}): PersonFactor => ({
   id: 'f1',
@@ -186,6 +188,23 @@ describe('the check through Supabase Auth', () => {
     auth.challengeAndVerify.mockResolvedValueOnce({ data: {}, error: null })
     expect(await verifyItsYou({ id: 't', type: 'totp' }, '123 456')).toEqual({ ok: true })
     expect(auth.challengeAndVerify).toHaveBeenCalledWith({ factorId: 't', code: '123456' })
+  })
+
+  it('without an answer it does not call the code or the passkey wrong', async () => {
+    const lost = new AuthRetryableFetchError('Failed to fetch', 0)
+    auth.challengeAndVerify.mockResolvedValueOnce({ data: null, error: lost })
+    expect(await verifyItsYou({ id: 't', type: 'totp' }, '123456')).toEqual({ ok: false, error: NO_ANSWER })
+    auth.authenticate.mockResolvedValueOnce({ data: null, error: lost })
+    expect(await verifyItsYou({ id: 'f1', type: 'webauthn' })).toEqual({ ok: false, error: NO_ANSWER })
+    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    auth.challengeAndVerify.mockResolvedValueOnce({ data: null, error: lost })
+    expect(await verifyItsYou({ id: 't', type: 'totp' }, '123456')).toEqual({ ok: false, error: NOT_SENT })
+    offline.mockRestore()
+  })
+
+  it('a code the server refused is still called wrong', async () => {
+    auth.challengeAndVerify.mockResolvedValueOnce({ data: null, error: new AuthApiError('Invalid TOTP code entered', 422, 'mfa_verification_failed') })
+    expect(await verifyItsYou({ id: 't', type: 'totp' }, '123456')).toEqual({ ok: false, error: 'That code did not work. Check the time on your phone and try the newest code.' })
   })
 
   it('a cancelled passkey prompt says so in plain words and does not count', async () => {

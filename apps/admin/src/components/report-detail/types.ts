@@ -85,7 +85,13 @@ export interface ReportFixAttempt {
   /** Set once the PR landed (webhook, console merge, or ci-sync poll). */
   merged_at?: string | null
   /** It was merged past a gate: what, when and why. Only for who may read the audit log. */
-  merge_override?: { said: string; reason: string | null; at: string } | null
+  merge_override?: {
+    said: string
+    reason: string | null
+    at: string
+    /** What the AI review still asked for then; absent when that is not known for sure. */
+    points?: Array<{ kind: 'decision' | 'blocker' | 'major' | 'minor' | 'removes'; text: string }>
+  } | null
   /** Its change reached the default branch: own merge or a batch (2026-12-05). */
   shipped_at?: string | null
   /** The merged PR this fix shipped in when its own PR closed unmerged (a batch, F1). */

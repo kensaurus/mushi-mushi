@@ -51,6 +51,9 @@ export const FIXED_NAMES = {
  */
 export const MUSHI_FIX_SCOPE = "Bugs whose Mushi Mushi fix merged or went live and still holds, confirmed or not. A merged one may not have reached your users yet. Timeline and Judge's \"Bugs with a fix\" also count bugs your team marked fixed. Home counts the confirmed ones, and the ones that came back, apart from the live ones."
 
+/** Two pairs on Fixes that read as a contradiction to newcomers (BL-458): the line's "being fixed", and the age on Bugs. */
+export const BEING_WRITTEN_SCOPE = 'The fixes an agent is writing now. "Being fixed" at the top of the page also counts the bugs whose fix waits for you. The days on a row count from its last try at a fix; on Bugs they count from the day it was reported.'
+
 export const VISIT_NAMES = {
   pageViews7d: 'page views in the last 7 days',
   journeyVisits: 'Visits',

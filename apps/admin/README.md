@@ -347,7 +347,7 @@ The sidebar is the same for every account (console audit 2026-10-20): nine pages
 
 - **Pages** — Home, Bugs, Fixes, Apps, Connect, Integrations, Checks, Team, Settings (`CORE_NAV_PATHS` in `navRegistry.ts`). "Checks" (`/checks`) is a launcher for every automatic check: Scheduled tests, Mushi health, Full-stack audit, User stories, App blueprint, Design system, Content checks, Triage grading, Lessons, AI prompts.
 - **Labs** — per-feature opt-in (`src/lib/labs.ts`, `LAB_FEATURES`): To-do list, Similar bugs, Voice reports, Spam & abuse, Pull requests, Code map, UX runs, Improvement runs, Editor agents, Agent skills, AI prompts, Experiments, Research, Releases, Reporter updates, Plugins, Processing jobs, Tester rewards, SQL query. Stored in `localStorage:'mushi:labs'`. Every page stays reachable by URL and from ⌘K whether or not its Lab is on; a page reached that way shows a one-line "Add it in Settings › Display & sidebar" pointer in the sidebar.
-- **Footer** — "Set up · n/m" while required setup is incomplete, Help & support, privacy posture, density / theme / focus, the user card.
+- **Footer** — Help & support, privacy posture, density / theme / focus, the user card.
 
 The six section ids (`start`, `plan`, `do`, `check`, `act`, `workspace`) still exist in the registry for the PDCA stage chips and the palette groups; they no longer render as sidebar sections.
 

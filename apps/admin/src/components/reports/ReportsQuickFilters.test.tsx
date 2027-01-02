@@ -53,13 +53,25 @@ describe('the state tabs and severity numbers', () => {
   const numbers = () => [...host.querySelectorAll<HTMLElement>('[data-testid="reports-severity-counts"] button')]
 
   it('says in sight what the Live tab holds while it is open, for its rows also say Closed and Merged', () => {
-    const means = () => host.querySelector('[data-testid="reports-live-means"]')?.textContent ?? null
+    const means = () => host.querySelector('[data-testid="reports-tab-means"]')?.textContent ?? null
     show()
     expect(means()).toBeNull()
     show({ status: 'fixed', part: 'views' })
     expect(means()).toBe('Closed as fixed, not confirmed. Some are not live.')
     expect(tab('Live').title).toBe(means())
     show({ status: 'fixed', part: 'counts' })
+    expect(means()).toBeNull()
+  })
+
+  // BL-458: the other tabs together were fewer than All, and nothing said why.
+  it('says on All what it counts that Open does not, only when there is such a row and no source is picked', () => {
+    const means = () => host.querySelector('[data-testid="reports-tab-means"]')?.textContent ?? null
+    const withUpdates = { ...FACETS, bySourceKind: { ...FACETS.bySourceKind, update: 27 } }
+    show({ status: '' })
+    expect(means()).toBeNull()
+    show({ status: '', facets: withUpdates })
+    expect(means()).toBe('All also counts library updates. Open does not.')
+    show({ status: '', facets: withUpdates, source: 'user' })
     expect(means()).toBeNull()
   })
 

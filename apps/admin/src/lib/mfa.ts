@@ -48,7 +48,7 @@ export async function readTwoStepStatus(): Promise<TwoStepStatus> {
 export const TWO_STEP_READ_FAILED = 'Could not check two-step sign-in. Reload the page to try again.'
 
 /** The sentence when the sign-in server did not answer (no connection, or a gateway in front of it did). Null: it answered. */
-function notAnswered(error: { name?: string } | null): string | null {
+export function notAnswered(error: { name?: string } | null): string | null {
   if (error?.name !== 'AuthRetryableFetchError') return null
   return noNetwork() ? NOT_SENT : NO_ANSWER
 }

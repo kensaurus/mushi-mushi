@@ -94,6 +94,8 @@ export interface SetupLead {
   known: boolean
   /** The required step that is open. */
   openStep: SetupStep | null
+  /** Which of the required steps that is: 3 of 4. Null: none is open. */
+  openStepAt: { at: number; of: number } | null
   /** The report button is in, and nobody has reported anything yet. */
   firstReport: boolean
 }
@@ -110,11 +112,12 @@ export function startsWithoutButton(goal: GoalId | null, firstStepDone: boolean)
 export function setupLead(setup: Pick<UseSetupStatusResult, 'data' | 'error' | 'activeProject' | 'selectors' | 'isStepIncomplete'>, { canEdit, sdkFree }: { canEdit: boolean; sdkFree: boolean }): SetupLead {
   const project: SetupProject | null = setup.activeProject
   const incomplete = !!project && !setup.selectors.done && setup.selectors.required_complete < setup.selectors.required_total
+  const required = incomplete ? project.steps.filter((s) => s.required) : []
+  const at = required.findIndex((s) => !s.complete && !(sdkFree && (s.id === 'sdk_installed' || s.id === 'first_report_received')))
   return {
     known: !!setup.data || !!setup.error,
-    openStep: incomplete
-      ? (project.steps.find((s) => s.required && !s.complete && !(sdkFree && (s.id === 'sdk_installed' || s.id === 'first_report_received'))) ?? null)
-      : null,
+    openStep: required[at] ?? null,
+    openStepAt: at < 0 ? null : { at: at + 1, of: required.length },
     firstReport: canEdit && !sdkFree && !!project && !setup.isStepIncomplete('sdk_installed') && project.report_count === 0,
   }
 }
@@ -164,8 +167,9 @@ function needOf(task: HomeTask): MenuNeed {
 
 /** What the menu says needs you: Home's order, without what waits in another app. An open setup step leads, as on Home. */
 export function menuNeeds(list: Pick<HomeList, 'ordered'>, setup: SetupLead): MenuNeed[] {
-  const first: MenuNeed[] = setup.openStep
-    ? [{ id: 'setup_step', count: null, words: plainSetupSteps([setup.openStep])[0]!.label, to: HOME }]
+  const { openStep, openStepAt: place } = setup
+  const first: MenuNeed[] = openStep
+    ? [{ id: 'setup_step', count: null, words: `${plainSetupSteps([openStep])[0]!.label}${place ? ` (${place.at}\u00a0of\u00a0${place.of})` : ''}`, to: HOME }]
     : setup.firstReport
       ? [{ id: 'first_report', count: null, words: 'Send your first bug report', to: HOME }]
       : []

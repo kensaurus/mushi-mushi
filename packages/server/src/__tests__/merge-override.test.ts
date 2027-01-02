@@ -16,7 +16,7 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
 }))
 
 import { auditReaderOf } from '../../supabase/functions/api/routes/audit-trail.ts'
-import { loadMergeOverride, mergeOverrideOf, type MergeAuditRow } from '../../supabase/functions/_shared/merge-override.ts'
+import { loadMergeOverride, mergeOverrideOf, openPointsOf, type MergeAuditRow } from '../../supabase/functions/_shared/merge-override.ts'
 import { synthesizeFixTimeline, withMergeOverride } from '../../supabase/functions/_shared/fix-timeline.ts'
 
 const OWNER = '11111111-1111-4111-8111-111111111111'
@@ -59,6 +59,39 @@ describe('what a merge past a gate says', () => {
     expect((await loadMergeOverride(dbOf([{ ...pr, action: 'pull_request.merged' }]), fix, { rows: 'all' }))?.said).toBe('Merged over a hold by an account with owner or admin rights')
     expect(await loadMergeOverride(dbOf([{ ...row(), project_id: 'p2' }]), fix, { rows: 'all' })).toBeNull()
     expect(await loadMergeOverride(dbOf([row({ resource_id: 'f9' })]), fix, { rows: 'all' })).toBeNull()
+  })
+})
+
+describe('what the AI review still asked for at the merge', () => {
+  const review = (over: Record<string, unknown> = {}) => ({
+    id: 'r1', project_id: 'p1', fix_attempt_id: 'f1', head_sha: 'abc', reviewed_at: '2026-10-25T05:00:00.000Z',
+    findings: [{ severity: 'minor', issue: 'A name is misspelt.' }, { severity: 'blocker', issue: 'The cart loses its items.' }], removes_behavior: ['The gift note'], needs_human_decision: 'Keep the old prices?', ...over,
+  })
+  const points = async (reviews: unknown[], meta: Record<string, unknown> = {}, reader: Parameters<typeof loadMergeOverride>[2] = { rows: 'all' }) =>
+    (await loadMergeOverride(makeFakeDb({ audit_logs: [row({}, { merged_head_sha: 'abc', ...meta })] as never, fix_reviews: reviews as never }) as never, fix, reader))?.points
+
+  it('comes with the reason: the decision, the findings by weight, then what users lose', async () => {
+    expect(await points([review()])).toEqual([
+      { kind: 'decision', text: 'Keep the old prices?' }, { kind: 'blocker', text: 'The cart loses its items.' }, { kind: 'minor', text: 'A name is misspelt.' }, { kind: 'removes', text: 'The gift note' },
+    ])
+  })
+
+  it('finds the review of a combined fix on its lead', async () => {
+    expect(await points([review({ fix_attempt_id: 'lead' })], { fix_attempt_ids: ['lead', 'f1'] })).toHaveLength(4)
+  })
+
+  it('says nothing when the stored review is about another commit, came after the merge, or belongs to another app', async () => {
+    expect(await points([review({ head_sha: 'def' })])).toBeUndefined()
+    expect(await points([review({ reviewed_at: '2026-10-25T07:00:00.000Z' })])).toBeUndefined()
+    expect(await points([review({ project_id: 'p2' })])).toBeUndefined()
+    expect(await points([review()], { merged_head_sha: null })).toBeUndefined()
+    // Failed checks were passed, not the review.
+    expect(await points([review()], { review_override: undefined, gate_overrides: ['CI_FAILED'] })).toBeUndefined()
+    expect(await points([review()], {}, { rows: 'none' })).toBeUndefined()
+  })
+
+  it('leaves out what has no words', () => {
+    expect(openPointsOf({ findings: [null, { severity: 'major' }, { severity: 'odd', issue: 'x' }], removes_behavior: 'x', needs_human_decision: ' ' })).toEqual([])
   })
 })
 

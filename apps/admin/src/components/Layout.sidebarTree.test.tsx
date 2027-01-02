@@ -158,13 +158,13 @@ describe('the menu shows where you are', () => {
   })
 
   // ADR 0176: the pages of a closed step are in the search and one press away; only what waits is named, over the menu.
-  it('names a closed step alone beside an open one, and with its pages on Home', () => {
+  it('says what a closed step is for, beside an open one and on Home, where no page names stand', () => {
     renderAt('/fixes')
-    expect(nav().querySelector('[data-place-row="catch"]')!.textContent).toBe('1Catch')
+    expect(nav().querySelector('[data-place-row="catch"]')!.textContent).toBe('1CatchKnow what is wrong')
     act(() => root!.unmount())
     root = createRoot(container!)
     renderAt('/dashboard')
-    expect(nav().querySelector('[data-place-row="catch"]')!.textContent).toMatch(/^1CatchBugs · \d+\smore$/)
+    expect(nav().querySelector('[data-place-row="catch"]')!.textContent).toBe('1CatchKnow what is wrong')
     expect(stepNow()).toEqual([])
   })
 
@@ -479,7 +479,7 @@ describe('what needs you stands over the menu, once', () => {
       expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['First: 3 code checks fail', '9 bugs need you'])
       expect(box.compareDocumentPosition(nav().querySelector('[data-testid="place-menu"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       // The step numbers, and how many more pages a step has, are the only digits of the menu itself.
-      expect(nav().querySelector('[data-testid="place-menu"]')!.textContent!.replace(/More: \d+ pages/, '').replace(/· \d+\smore/g, '').replace(/[1-5](?=Catch|Fix|Check|Ship|Improve)/g, '')).not.toMatch(/\d/)
+      expect(nav().querySelector('[data-testid="place-menu"]')!.textContent!.replace(/and\s\d+\smore/, '').replace(/[1-5](?=Catch|Fix|Check|Ship|Improve)/g, '')).not.toMatch(/\d/)
       act(() => root!.unmount())
       root = createRoot(container!)
     }

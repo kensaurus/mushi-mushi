@@ -57,7 +57,7 @@ import { bugTitle } from '../lib/plainTitle'
 import { reportDetailPath } from '../lib/reportUrl'
 import { fixQueueHeadline, queueRowsShown, showAllLabel, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { factWords, shippedBeforeRead } from '../lib/facts'
-import { FIXED_NAMES, MUSHI_FIX_SCOPE } from '../lib/numberNames'
+import { BEING_WRITTEN_SCOPE, FIXED_NAMES, MUSHI_FIX_SCOPE } from '../lib/numberNames'
 import { InfoHint } from '../components/ui/fields'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
 import { QueueState } from '../components/fixes/QueueState'
@@ -183,7 +183,7 @@ function OneAppQueue() {
             data-testid={`fixes-queue-${s.id}`}
             after={
               <>
-                {s.id === 'done' ? <InfoHint content={MUSHI_FIX_SCOPE} /> : null}
+                {s.id === 'done' ? <InfoHint content={MUSHI_FIX_SCOPE} /> : s.id === 'working' ? <InfoHint content={BEING_WRITTEN_SCOPE} /> : null}
                 {s.id === 'needs_you' && needsYouSince && (
                   <span className="ml-auto text-xs font-normal" data-testid="fixes-needs-you-since">{needsYouSince}</span>
                 )}
@@ -303,7 +303,7 @@ function OneAppQueue() {
         listRef={inHand.listRef}
         list={list}
         listTestId="fixes-queue-list"
-        foot={<PaneFoot title="Supervision" words={unread ? `${factWords('fixes.shipped_before_read_30d', unread)} went live before anyone read the change` : 'Not checked yet'} shown={supervisionShown} onShow={showSupervision} data-testid="fixes-supervision-line" />}
+        foot={<PaneFoot title="Supervision" words={unread ? `${factWords('fixes.shipped_before_read_30d', unread)} went live unread. Some may be read by now` : 'Not checked yet'} shown={supervisionShown} onShow={showSupervision} data-testid="fixes-supervision-line" />}
         label={supervisionShown ? 'Fixes: supervision' : 'The selected fix'}
         itemId={supervisionShown ? 'supervision' : inHand.rowId}
         paneTestId="fixes-side-pane"

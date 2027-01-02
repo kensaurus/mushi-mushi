@@ -8,6 +8,7 @@ regenerating it.** Plans stay the source of truth for their own detail
 parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
+- **Delta 2027-01-02 (numbers that seem to contradict):** 1 closed (BL-458).
 - **Delta 2027-01-02 (small ones):** 4 closed (BL-123, BL-336, BL-395, BL-408) · 1 not planned (BL-374).
 - **Delta 2027-01-02 (units of sent values):** 1 new (BL-460: a value sent from CI has no unit).
 - **Delta 2027-01-02 (questions to reporters):** 1 new (BL-459: whether the question was seen).
@@ -129,13 +130,13 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 144 · **Not planned:** 37 · **Recently closed:** 198
+- **Open items:** 143 · **Not planned:** 37 · **Recently closed:** 199
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 9 |
-| tech-debt | 35 |
+| tech-debt | 34 |
 | known-bug | 17 |
 | decision-needed | 18 |
 | unfinished-feature | 20 |
@@ -148,7 +149,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 140 |
+| relevant | 139 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -342,7 +343,6 @@ parked work is visible in one place.
 | BL-455 | product | Refunds and payment disputes change nothing in the app: the Stripe events `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed` and `refund.failed` are not handled. A dispute names no customer, only its charge. | relevant | med | `supabase/functions/stripe-webhooks`; the version 2 check of 2027-01-01 | — |
 | BL-456 | decision-needed | Keys for agents have no end date. Proposal: 90 days, with a notice 14 days before. The owner decides. | relevant | med | `supabase/functions/api`, `/mcp` page; the version 2 check of 2027-01-01 | — |
 | BL-457 | tech-debt | The restore was practised once from a logical dump (2027-01-01, `docs/DEPLOYMENT.md` 6.2). Not practised: the dashboard's own daily backup, taking over our triggers on `auth.users` and our policies on `storage.objects` from `managed.sql`, and putting Storage files back. Storage files have no copy outside the project. | relevant | med | `docs/DEPLOYMENT.md` 6.2; the version 2 check of 2027-01-01 | — |
-| BL-458 | tech-debt | Numbers and words on the console that are right but seem to contradict each other (newcomer test, 2027-01-01). (a) "3 being fixed" also counts the fixes that wait for you, "2 fixes being written" on Fixes does not. (b) The tabs on Bugs add up to less than All, because library updates are left out of Open. (c) Supervision counts changes nobody read before they went live, Changes to read those nobody has read since. (d) A bug's age counts from the report on Bugs and from the last fix on Fixes. **Done when:** a newcomer can say why each pair differs, or the pair shows one number | relevant | low | `apps/admin/src/components/fixes/FixGroup.tsx`; `packages/server/supabase/functions/_shared/open-bugs.ts`; `apps/admin/src/components/fixes/FixSupervisionStrip.tsx`; `apps/admin/src/lib/fixQueue.ts` | session |
 | BL-459 | tech-debt | Nobody knows how often a person saw the question "Does the fix work for you?". Opening the report is stored, showing the notice is not, so "asked 20, answered 1" cannot tell a question nobody saw from one nobody answered. It needs a column (a migration) and a call from the SDK when the notice is shown. **Done when:** the bug page and the reporter numbers say shown, opened and answered apart. | relevant | low | `packages/core/src/reporter-ui.ts`; `packages/server/supabase/functions/api/routes/reporter-inbox.ts` | — |
 | BL-460 | tech-debt | A value sent to `POST /v1/ingest/metrics` has no unit, so the console shows 0.83 where a person expects 83 %. Whoever sends it chooses the name, so the server cannot know which values are shares; a guess from the name would be wrong for some. It needs an optional unit field in the ingest contract, and the console prints it. **Done when:** a value that came with a unit is shown with it, and one without reads as now. | relevant | low | `packages/server/supabase/functions/api/routes/public.ts` | — |
 
@@ -395,6 +395,7 @@ would bring it back.
 
 | ID | Title | Closed | Evidence |
 |---|---|---|---|
+| BL-458 | Numbers on the console that are right but seem to contradict each other | 2027-01-02 | the counts stay, the words say why they differ: the (i) beside "fixes being written" (`BEING_WRITTEN_SCOPE`), the line on the All tab (`ReportsQuickFilters.test.tsx`), and "went live unread. Some may be read by now" under Supervision. A newcomer agent could say why each of the four pairs differs |
 | BL-408 | Texts said that a draft holds back your CI, or that marking it ready starts it | 2027-01-02 | the merge queue and the batch page say "Still a draft" and what comes next; `queueDetailKind` knows the old stored words and the new ones; `pipeline-view.test.ts`. ADR 0047 keeps the label it quoted then |
 | BL-336 | Two repo checks were red on master and no workflow ran them | 2027-01-02 | both are green; `check:secondary-link-brand` runs in the lint job, and `check:activation-contract` asks only for the route and the MCP catalog |
 | BL-123 | A broken step of the example's end-to-end tests read as skipped | 2027-01-02 | a later step of the same story fails now and names the earlier one (`user-story-triage.spec.ts`, `full-pdca.spec.ts`). A missing key or sign-in still skips. A page without text stays skipped in `inbox-no-unicode-escapes.spec.ts` on purpose: the dead-button sweep covers it. Type checked, not run: these tests need an account |

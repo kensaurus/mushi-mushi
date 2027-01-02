@@ -5342,22 +5342,70 @@ main details > summary > h3 {
 .docs-paste pre code > span { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------------------
- * Large text on a phone: at 150 % a 390 px screen is 260 px wide. The header
- * pushed the logo off the left edge: first the GitHub mark goes (the footer keeps
- * a link to the GitHub questions), then the space between.
+ * Large text on a phone. The header pushed the logo off the left edge, when the
+ * page was zoomed and also when only the letters were larger. So the row asks how
+ * many letters fit (the page's rem, which a width in @media does not know). In
+ * this order go: what an upright phone never shows, the mark, the place of the chip,
+ * GitHub (the footer keeps a link to its questions), the space between, the button's
+ * sides, and last the button (the menu has the Quickstart too). At the usual size nothing changes from 375 px up.
  * ------------------------------------------------------------------------- */
-@media (max-width: 22rem) {
+.nextra-navbar {
+  container: docs-navbar / inline-size;
+}
+
+@container docs-navbar (max-width: calc(29.5rem + 48px)) {
+  .docs-logo-suffix,
+  .nextra-navbar nav > .mushi-auth-signed-out a[href$='/login'] {
+    display: none;
+  }
+}
+
+@container docs-navbar (max-width: calc(23.5rem + 48px)) {
+  .docs-logo-face {
+    display: none;
+  }
+}
+
+@container docs-navbar (max-width: calc(22rem + 21px)) {
+  /* Named twice: it has to win over the start page's own rule for the chip (landing.css). */
+  .nextra-navbar nav .docs-logo-beta.docs-logo-beta {
+    position: absolute;
+    top: -0.6rem;
+    right: 0;
+    margin-left: 0;
+    font-size: 0.5rem;
+    padding: 0 3px;
+    line-height: 1.3;
+  }
+}
+
+@container docs-navbar (max-width: calc(18rem + 48px)) {
   .nextra-navbar nav > a[href*='github.com'] {
     display: none;
   }
 }
 
-@media (max-width: 18rem) {
+@container docs-navbar (max-width: calc(17rem + 24px)) {
   .nextra-navbar nav {
     gap: 0.5rem;
     padding-inline: 0.75rem;
   }
+}
 
+@container docs-navbar (max-width: calc(16rem + 24px)) {
+  .nextra-navbar nav > :is(.mushi-auth-signed-in, .mushi-auth-signed-out) a {
+    min-width: 0;
+    padding-inline: 0.5rem;
+  }
+}
+
+@container docs-navbar (max-width: calc(14.6rem + 24px)) {
+  .nextra-navbar nav > :is(.mushi-auth-signed-in, .mushi-auth-signed-out) {
+    display: none;
+  }
+}
+
+@media (max-width: 18rem) {
   .nextra-breadcrumb {
     flex-wrap: wrap;
   }

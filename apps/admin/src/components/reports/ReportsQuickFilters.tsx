@@ -74,11 +74,13 @@ export function ReportsQuickFilters({ status, severity, source = '', days = '', 
     hint: b.value === 'open' ? (openChipNote(facets, status, source) ?? 'Bugs waiting for a decision') : b.hint,
   }))
 
+  // Many rows of Live say Closed or Merged, and All is more than the other tabs together (BL-458). A phone shows no hint (ADR 0139 §3, 0169).
+  const means = tab === 'fixed' ? DONE_STATUS_HINT.fixed : tab === ALL && !source && (facets?.bySourceKind?.update ?? 0) > 0 ? 'All also counts library updates. Open does not.' : null
+
   return (
     <div className={`flex min-w-0 flex-wrap items-stretch gap-y-1 ${part === 'views' ? 'grow' : 'sm:flex-nowrap'}`}>
       {part === 'counts' ? null : <SegmentedControl value={tab} options={tabs} onChange={(id) => onSetFilter('status', id === ALL ? '' : id)} ariaLabel="Bugs by state" appearance="tabs" className="ground-tabs min-w-0 max-sm:basis-full" />}
-      {/* Many of its rows say Closed or Merged, and a phone shows no hint (ADR 0139 §3, 0169). */}
-      {part === 'counts' || tab !== 'fixed' ? null : <p className="min-w-0 grow basis-60 self-center px-3 text-xs leading-4 text-fg max-sm:basis-full max-sm:px-0 max-sm:pb-1.5 max-sm:text-sm" data-testid="reports-live-means">{DONE_STATUS_HINT.fixed}</p>}
+      {part === 'counts' || !means ? null : <p className="min-w-0 grow basis-60 self-center px-3 text-xs leading-4 text-fg max-sm:basis-full max-sm:px-0 max-sm:pb-1.5 max-sm:text-sm" data-testid="reports-tab-means">{means}</p>}
       {part === 'views' ? null : retry ? (
         <p className="flex min-h-9 min-w-0 flex-1 items-center gap-2 bg-surface-overlay px-3 text-sm text-fg" data-testid="reports-counts-unknown">
           How many bugs: not known

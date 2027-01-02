@@ -66,7 +66,7 @@ afterEach(() => {
 async function rows(input: object, over: Partial<HomeListInput> = {}): Promise<Map<string, MenuNeed>> {
   const server = (await import(/* @vite-ignore */ pathToFileURL(resolve(__dirname, '../../../../packages/server/supabase/functions/_shared/project-home.ts')).href)) as { buildNeedsYou: (i: object) => never[] }
   const items = server.buildNeedsYou({ projectId: P, health: [], criticalWaiting: null, pipeline: null, sdk: null, ...input })
-  const setup = { known: true, openStep: null, firstReport: false }
+  const setup = { known: true, openStep: null, openStepAt: null, firstReport: false }
   const list = homeList({
     projectId: P,
     home: { data: { needsYou: { status: 'ok', data: items, connect: null, error: null }, fixFirst: null as never, ownerGates: [], partial: [] }, failed: false },

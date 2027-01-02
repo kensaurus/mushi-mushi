@@ -32804,7 +32804,8 @@ checklist:
 ### Name your project
 Enter a project name and create it. That is the only input: the create call also
 makes your report key (`report:write`), so there is no separate key step. The
-screen shows **2 of 4 done** under the Set up title, the same count as the sidebar and Home.
+screen shows **2 of 4 done** under the Set up title, the same count as Home. The
+menu names the step to do next and its place, for example **Add the report button (3 of 4)**.
 
 ### See a sample diagnosis
 Click **Send test report**. The report goes through the real ingest path. Its

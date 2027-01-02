@@ -151,7 +151,7 @@ export function rememberStartingPointFlag(projectId: string, on: boolean): void 
   rememberBool(projectId, on)
 }
 
-/** Home's read says whether the goal's first step is done (the sidebar's "Set up" hides then). */
+/** Home's read says whether the goal's first step is done (the menu's first step follows it). */
 export function rememberGoalFirstStepDone(projectId: string, done: boolean): void {
   rememberBool(`${projectId}:first`, done)
 }

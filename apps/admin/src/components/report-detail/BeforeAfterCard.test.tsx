@@ -65,6 +65,22 @@ describe('BeforeAfterCard', () => {
     expect(line(withIt(null))).toBeNull()
   })
 
+  it('shows what the AI review still asked for: two in the open, more behind one press', () => {
+    const fix = { id: 'f1', pr_url: 'https://example.test/pr/51', pr_number: 51, pr_state: 'merged', agent: 'cursor_cloud', merged_at: '2026-10-25T06:04:31Z' }
+    const points = [{ kind: 'decision', text: 'Keep the old prices?' }, { kind: 'blocker', text: 'The cart loses its items.' }, { kind: 'removes', text: 'The gift note' }]
+    const shown = (some?: unknown[]) => render({ ...report, fix_attempts: [{ ...fix, merge_override: { said: 'Merged over a hold', reason: 'Checked by hand', at: fix.merged_at, ...(some ? { points: some } : {}) } }] } as unknown as ReportDetail).querySelector('[data-testid="merge-override-points"]')
+    expect(shown()).toBeNull()
+    expect(shown([])).toBeNull()
+    const two = shown(points.slice(0, 2))!
+    expect(two.tagName).toBe('DIV')
+    expect(two.textContent).toBe('2 points of the AI review were still openNeeded a decision: Keep the old prices?Blocker: The cart loses its items.')
+    const three = shown(points)!
+    expect(three.tagName).toBe('DETAILS')
+    expect(three.hasAttribute('open')).toBe(false)
+    expect(three.querySelector('summary')!.textContent).toBe('3 points of the AI review were still open')
+    expect(three.querySelectorAll('li')).toHaveLength(3)
+  })
+
   // F3: the merge time, not when the agent finished and opened the PR.
   it('a merged PR shows when it merged, not when it was opened', () => {
     const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()

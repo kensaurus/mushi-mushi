@@ -42,6 +42,7 @@ let compose: typeof import('../../supabase/functions/api/routes/recipe-compose.t
 let actions: typeof import('../../supabase/functions/_shared/design-actions.ts')
 
 beforeAll(async () => {
+  process.env.GIT_CEILING_DIRECTORIES = tmpdir() // a repository above the temp folder is not the fixture's
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => process.env[k] } }
   scan = await import('../../supabase/functions/_shared/design-scan.ts')
   schema = await import('../../supabase/functions/_shared/recipe-schema.ts')
