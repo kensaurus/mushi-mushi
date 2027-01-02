@@ -8,8 +8,10 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VoiceSessionsList } from './VoiceSessionsList'
+
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: true }) }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -52,6 +54,21 @@ describe('VoiceSessionsList', () => {
     expect(row.querySelector('svg')).not.toBeNull()
     expect(row.textContent).not.toContain('Could not tell what to do')
     expect(row.textContent).toContain('never merges, deploys, deletes')
+  })
+
+  // On a wide screen they stood at the far edge, with the whole page between the question and its answer (2027-01-02).
+  it('puts Confirm and Cancel under what they answer, and the links of a request beside it', () => {
+    const at = new Date().toISOString()
+    const sessions = [
+      { id: 's1', status: 'awaiting_confirm', source: 'web', action: 'create_report', summary: 'Dead button', transcript: 'The button is dead', confirm_token: 't', created_at: at, expires_at: new Date(Date.now() + 600_000).toISOString() },
+      { id: 's2', status: 'completed', source: 'web', action: 'create_report', summary: 'Old bug', transcript: 'An old bug', report_id: 'r1', created_at: at },
+    ]
+    act(() => root.render(createElement(MemoryRouter, null, createElement(VoiceSessionsList, { sessions: sessions as never, onConfirm: () => {}, onCancel: () => {}, pendingId: null, intakeEnabled: true }))))
+    const [waiting, done] = [...host.querySelectorAll('[data-testid="voice-sessions"] li')].filter((li) => li.parentElement!.hasAttribute('data-testid'))
+    const words = [...waiting!.querySelectorAll('p')].find((p) => p.textContent === 'Dead button')!.parentElement!
+    expect([...words.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Confirm', 'Cancel'])
+    expect(waiting!.querySelectorAll('button')).toHaveLength(2)
+    expect(done!.querySelector('a')!.textContent!.trim()).toBe('Report')
   })
 
   it('says why a request was refused or failed in the words of the server', () => {

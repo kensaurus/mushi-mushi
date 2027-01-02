@@ -90,7 +90,7 @@ export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, in
             const awaiting = canEditProject && canConfirmVoiceSession(s)
             const busy = pendingId === s.id
             return (
-              // The state, what was asked, and what to do next each keep a column of their own; below that they stack.
+              // The state, what was asked with its answer, and where it went each keep a column of their own; below that they stack.
               <li key={s.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2.5 text-sm first:pt-0 last:pb-0 lg:flex-nowrap">
                 <span className="flex w-40 shrink-0 flex-col items-start gap-1 max-lg:w-auto">
                   <Badge tone={voiceStatusTone(status)}>{voiceStatusLabel(status)}</Badge>
@@ -130,19 +130,20 @@ export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, in
                       You can&rsquo;t confirm this request from here. Ask someone with edit access to this project, or send it again.
                     </p>
                   )}
+                  {/* Under what they answer, on every width: at the far edge of a wide screen nobody saw them together. */}
+                  {awaiting && (
+                    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 lg:mt-2">
+                      <Btn kind="save" variant="ghost" size="sm" onClick={() => onConfirm(s)} loading={busy} disabled={busy} title="Start exactly what the transcript says">
+                        Confirm
+                      </Btn>
+                      <Btn kind="quiet" variant="cancel" size="sm" onClick={() => onCancel(s)} disabled={busy} title="Discard this request">
+                        Cancel
+                      </Btn>
+                    </div>
+                  )}
                 </div>
-                {(awaiting || s.report_id || s.pr_url) && (
+                {(s.report_id || s.pr_url) && (
                   <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 max-lg:order-4 max-lg:basis-full">
-                    {awaiting && (
-                      <>
-                        <Btn kind="save" variant="ghost" size="sm" onClick={() => onConfirm(s)} loading={busy} disabled={busy} title="Start exactly what the transcript says">
-                          Confirm
-                        </Btn>
-                        <Btn kind="quiet" variant="cancel" size="sm" onClick={() => onCancel(s)} disabled={busy} title="Discard this request">
-                          Cancel
-                        </Btn>
-                      </>
-                    )}
                     {s.report_id && (
                       <Link to={`/reports/${s.report_id}`} className={LINK}>
                         Report
