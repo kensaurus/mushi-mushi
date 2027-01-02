@@ -101,6 +101,12 @@ describe('bulk SDK upgrade actions in "What needs you, per app"', () => {
     container.remove()
   })
 
+  it('a pull request that did not open says why under the row', () => {
+    hook.state['p-idle'] = { status: 'failed', error: 'The GitHub token cannot write to this repo.' }
+    act(() => root.render(createElement(MemoryRouter, null, createElement(ProjectNextStepsPanel, { projects: [READY, { ...IDLE }] }))))
+    expect(container.querySelector('[data-testid="sdk-pr-failed-p-idle"]')?.textContent).toBe('The GitHub token cannot write to this repo.')
+  })
+
   it('Merge all ready asks first, lists each PR, and merges only on confirm', () => {
     act(() => button(/Merge all ready \(1\)/).click())
     expect(hook.mergePr).not.toHaveBeenCalled()
