@@ -119,7 +119,7 @@ describe('rankApps', () => {
     card({ name: 'broken', error: 'could not be composed', worst: 'error' }),
   ]
 
-  it('broken first, then by score: CI failing today and serious risks outrank a long bug list', () => {
+  it('broken first, then by score: failing checks and serious risks outrank a long bug list', () => {
     const ranked = rankApps(apps, NONE, NOW)
     expect(ranked.map((r) => r.card.name)).toEqual(['broken', 'ci-red', 'risky', 'many-bugs', 'one-bug', 'clear'])
     expect(ranked[0]!.tier).toBe(0)
@@ -191,7 +191,7 @@ describe('what is said first on All apps (ADR 0167, 0168)', () => {
     expect(plain.facts).toContain('The worst one is first.')
     expect(said.action).toMatchObject({ label: 'See what failed', projectId: 'ci-red' })
     // The CI page shows 2 hours by itself: failures from this morning were not there (2026-12-27).
-    expect(said.action!.to).toBe('/ci?broke=today&project=ci-red#ci-broke')
+    expect(said.action!.to).toBe('/ci?broke=main&project=ci-red#ci-broke')
   })
 
   it('has no button when no app needs you, and says nothing with no apps', () => {
@@ -200,7 +200,7 @@ describe('what is said first on All apps (ADR 0167, 0168)', () => {
   })
 
   it('red CI alone is told as what it is, not as a small chore', () => {
-    expect(lead([card({ name: 'a', ciFailsToday: 4 }), card({ name: 'b' })])).toEqual({ headline: 'No app needs you right now.', facts: '1 app had code checks fail today.' })
+    expect(lead([card({ name: 'a', ciFailsToday: 4 }), card({ name: 'b' })])).toEqual({ headline: 'No app needs you right now.', facts: '1 app has failing code checks.' })
   })
 
   it('never says clear over a read that failed, and counts a group as a group', () => {

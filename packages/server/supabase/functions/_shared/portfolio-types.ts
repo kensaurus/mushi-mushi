@@ -84,10 +84,11 @@ export interface PortfolioCard {
    */
   unreadable: PortfolioReadPart[]
   /**
-   * CI job failures on this app today (UTC calendar day, `ci_jobs.ci_kind =
-   * 'code_failure'`; a lost runner or an expired queue is not counted, ADR
+   * Code checks that fail now on the app's main branch, the number Home shows
+   * (ci-failing-now.ts `failingByApp`). A stopped machine is not counted (ADR
    * 0033). null when the app has no GitHub repo, or the read failed (then
-   * `unreadable` lists `ci`). Added 2026-11-18 for the Apps page heat grid.
+   * `unreadable` lists `ci`). The name is from 2026-11-18, when it counted
+   * the failures of today; kept, because the console and the API share it.
    */
   ciFailsToday?: number | null
 }
