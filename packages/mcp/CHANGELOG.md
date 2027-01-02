@@ -1,5 +1,14 @@
 # @mushi-mushi/mcp
 
+## 0.44.3
+
+### Patch Changes
+
+- 47fe3eb: The built-in docs search knows the Gleap comparison and the post on checking that a fix really fixes the bug.
+- 47fe3eb: The docs search calls the first AI step "quick check", like the console.
+- Updated dependencies [47fe3eb]
+  - @mushi-mushi/core@1.53.1
+
 ## 0.44.2
 
 ### Patch Changes

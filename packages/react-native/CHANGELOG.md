@@ -1,5 +1,15 @@
 # @mushi-mushi/react-native
 
+## 0.30.6
+
+### Patch Changes
+
+- 47fe3eb: The notice about your reports now asks "A fix for your bug is ready. Does it work for you?" before any other update, in every language the widget speaks. "View" opens that report. Before, the question was counted into "3 updates on your reports" and was easy to miss. A reply from the developer still comes first.
+- Updated dependencies [47fe3eb]
+- Updated dependencies [47fe3eb]
+  - @mushi-mushi/core@1.53.1
+  - @mushi-mushi/web@1.53.1
+
 ## 0.30.5
 
 ### Patch Changes

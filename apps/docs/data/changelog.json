@@ -1,28 +1,21 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
-    "highlights": [],
-    "packages": []
-  },
-  {
     "majorMinor": "1.53",
     "headline": null,
     "pending": false,
     "versions": [
+      "1.53.1",
       "1.53.0"
     ],
     "highlights": [],
     "packages": [
       {
         "name": "@mushi-mushi/core",
-        "version": "1.53.0"
+        "version": "1.53.1"
       },
       {
         "name": "@mushi-mushi/web",
-        "version": "1.53.0"
+        "version": "1.53.1"
       },
       {
         "name": "mushi-mushi",
@@ -2053,6 +2046,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.44.3",
       "0.44.2",
       "0.44.1",
       "0.44.0"
@@ -2065,7 +2059,7 @@
       },
       {
         "name": "@mushi-mushi/mcp",
-        "version": "0.44.2"
+        "version": "0.44.3"
       }
     ]
   },
@@ -2510,7 +2504,7 @@
       },
       {
         "name": "@mushi-mushi/react-native",
-        "version": "0.30.5"
+        "version": "0.30.6"
       }
     ]
   },
