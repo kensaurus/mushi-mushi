@@ -6,7 +6,9 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { stageStuckWords } from './PipelineFunnel'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { PipelineFunnel, stageStuckWords } from './PipelineFunnel'
 import { diagnosedStuckParts, needsYouCount } from '../../lib/pipelineSignals'
 
 const group = (id: string, count: number, tone: 'stuck' | 'moving' | 'done' = 'stuck') => ({ id, count, tone }) as never
@@ -22,6 +24,14 @@ describe('diagnosedStuckParts', () => {
 // Console walk r8 (2026-12-11, #4): header "Stuck 12", What's stuck 2 + 5 + 3 + 1 + 1, Home "9 stuck",
 // but the boxes read "8 stuck · 1 waiting" + "2 stuck" and Merged (count 0, a held revert) sat under
 // "Empty now", so the visible parts summed to 11.
+it('says over which days the fixes at the last stop went live, and at no other stop', () => {
+  const stop = (id: string, label: string, count: number) => ({ id, label, count, stuck: 0, oldestAt: null, groups: [] })
+  const html = renderToStaticMarkup(createElement(PipelineFunnel, { stages: [stop('merged', 'Merged', 2), stop('deployed', 'Deployed', 1)] as never, selected: null, onSelect: () => {}, now: 0 }))
+  const [before, last] = html.split('data-testid="pipeline-stage-deployed"')
+  expect(last).toContain('last 7 days')
+  expect(before).not.toContain('last 7 days')
+})
+
 describe('the stops add up to the Stuck total (r8 #4)', () => {
   const g = (id: string, count: number, stage: string) => ({ id, count, tone: 'stuck', stage, items: [] }) as never
   const stages = [
