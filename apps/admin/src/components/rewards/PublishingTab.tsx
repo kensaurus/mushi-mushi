@@ -702,7 +702,7 @@ export function PublishingTab({ paused = false, canEdit = true }: { paused?: boo
             </ul>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge-subtle/40 pt-3">
               <p className="text-xs text-fg-secondary">
-                1,000 pts ≈ $10 gift card or $13 Mushi Mushi Pro credit (1.3×). Points are stamped at submit time.
+                1,000 pts ≈ $10 gift card or $13 Mushi Mushi credit (1.3×). Points are stamped at submit time.
               </p>
               <Btn kind="save" variant="ghost" size="sm" loading={savingBounties} onClick={handleSaveBounties}>
                 Save bounties

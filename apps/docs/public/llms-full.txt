@@ -5732,7 +5732,7 @@ Mushi Mushi Bounties is the crowd-testing marketplace built into the evolution l
 Developers publish their app or website to a public listing. Testers — real humans
 who are not on the team — sign up, use the app, and earn **mushi-points** for every
 accepted bug report, accessibility finding, or localization note. 1,000 points are
-worth $13 of Mushi Mushi Pro credit (a 1.3× premium) or a $10 gift card via Tremendous.
+worth $13 of Mushi Mushi credit (a 1.3× premium) or a $10 gift card via Tremendous.
 Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
 
 This is not a synthetic monitor, a survey, or a focus group. It is the same
@@ -5792,7 +5792,7 @@ An app can set a minimum reputation score. A tester below it cannot join that ap
 Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
 Testers see their balance update in real time. Where redeeming is switched on, the options are:
 
-- **Mushi Mushi Pro credit** — 1,000 mushi-points → $13 of Mushi Mushi Pro (the 1.3× premium
+- **Mushi Mushi credit** — 1,000 mushi-points → $13 off a paid Mushi Mushi plan (the 1.3× premium
   is a platform coupon, not cash compensation; no 1099 event).
 - **Gift cards** — 1,000 mushi-points → $10 face value via Tremendous (taxable
   at FMV; KYC is required from $400 a year and gift cards are capped at $599 a year; Tremendous holds the money-transmitter
@@ -5811,12 +5811,12 @@ Testers see their balance update in real time. Where redeeming is switched on, t
 The rewards model is deliberately conservative:
 
 - **mushi-points are closed-loop platform currency.** They are redeemable only
-  for Mushi Mushi Pro features or (optionally) for third-party gift cards via Tremendous.
+  for a paid Mushi Mushi plan or (optionally) for third-party gift cards via Tremendous.
   They have no exchange rate to USD and cannot be transferred between testers.
 - **The 1.3× Pro-upgrade premium is a coupon**, not compensation. It is funded
   by Mushi Mushi (the platform discounts its own product). The IRS classifies
   issuer-funded discounts as price adjustments, not income (Anikeev safe harbor).
-  No 1099 event is triggered when a tester applies points toward Mushi Mushi Pro.
+  No 1099 event is triggered when a tester applies points toward a Mushi Mushi plan.
 - **Gift-card cash-out is a separate tax event.** When a tester redeems points
   for a Tremendous gift card, the face value is taxable income at FMV at the time
   of redemption. Mushi Mushi requires KYC (W-9 for US, W-8BEN for international)
@@ -5889,7 +5889,7 @@ Source: https://kensaur.us/mushi-mushi/docs/concepts/classification
 
 ---
 title: How Mushi Mushi reads a bug report
-description: How Mushi Mushi turns a raw bug report and screenshot into a plain-English diagnosis. The fast filter, the diagnosis and vision steps, and what gets stored.
+description: How Mushi Mushi turns a raw bug report and screenshot into a plain-English diagnosis. The quick check, the diagnosis and vision steps, and what gets stored.
 ---
 
 # How Mushi Mushi reads a bug report
@@ -29729,7 +29729,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/fine-tuning
 
 ---
 title: Fine-tuning
-description: Fine-tuning jobs in Mushi Mushi export classified reports, train a small OpenAI or Bedrock model, validate it, and swap it in for the fast filter or diagnosis.
+description: Fine-tuning jobs in Mushi Mushi export classified reports, train a small OpenAI or Bedrock model, validate it, and swap it in for the quick check or diagnosis.
 ---
 
 # Fine-tuning
@@ -29751,7 +29751,7 @@ Click **New job** and choose:
 | Field | Options |
 | ----- | ------- |
 | **Vendor / base model** | **OpenAI — gpt-4o-mini (self-service)**, the default, or **Bedrock — Claude 3 Haiku (requires AWS setup)** |
-| **Promote to stage** | `stage1` (fast filter) or `stage2` (diagnosis). Type it exactly. |
+| **Promote to stage** | `stage1` (quick check) or `stage2` (diagnosis). Type it exactly. |
 
 Bedrock training is off unless the server sets `MUSHI_BEDROCK_FINETUNE_ENABLED=1` and
 `BEDROCK_OUTPUT_S3_URI`, and the project has AWS credentials as a BYOK key.
@@ -33849,7 +33849,7 @@ every step:
 | The line says | Button |
 |---|---|
 | "A newer Diagnosis prompt scores 72% vs 61% for the one in use. It waits for your approval." | **Review and approve** |
-| "Fast filter has a test version that gets no reports … Start it on 1 in 10 reports." | **Start on 1 in 10 reports** |
+| "Quick check has a test version that gets no reports … Start it on 1 in 10 reports." | **Start on 1 in 10 reports** |
 | "A newer Diagnosis prompt scores 49% vs no grade yet … Not enough grades yet: 6 more needed." | **Open grading** (points at Triage grading's Run button) |
 | "No report is graded yet, so no two versions can be compared." | **Open grading** |
 | "Each step runs one prompt; nothing is being tested." | none |
@@ -33859,7 +33859,7 @@ grades and more than 5% better than the version in use. Every button that gives 
 version reports opens the approval dialog (see [Approvals](#approvals)). Built-in
 versions are never switched to from here; clone them first.
 
-Under it, **Which version reads the reports?** has one row per AI step (Fast filter, Diagnosis,
+Under it, **Which version reads the reports?** has one row per AI step (Quick check, Diagnosis,
 Grading, Fix writer, …). A bar shows how the step's reports are split between the version in use
 and the one being tested, with each version's name and score beside it, and a verdict ("Testing on
 half of reports, waiting for grades", "Not started: gets no reports"). A row opens that step's
@@ -33942,7 +33942,7 @@ your problem:
 
 | Step | Prompt controls |
 |-------|----------------|
-| **Fast filter** (`stage1`) | The first read of every report and how sure it is: edit if its facts are wrong, or if reports stop there that needed a full diagnosis |
+| **Quick check** (`stage1`) | The first read of every report and how sure it is: edit if its facts are wrong, or if reports stop there that needed a full diagnosis |
 | **Diagnosis** (`stage2`) | Category, severity and component: edit if labels are wrong |
 | **Grading** (`judge`) | The grader: edit if its scores don't match your own judgement |
 | **Fix writer** (`fix`) | Code patch generation |
@@ -34344,7 +34344,7 @@ robots:
 > diagnosed. This page is where you find what broke and replay the affected jobs.
 
 Processing jobs is the operational view of the background jobs that read and sort new
-reports (the fast filter and classification stages). Use it to monitor throughput, find failures, try stuck
+reports (the quick check and classification stages). Use it to monitor throughput, find failures, try stuck
 items, and recover from outages.
 
 ---
@@ -34390,11 +34390,11 @@ last 14 days. A healthy pipeline completes about as many as it creates, with few
 
 ## Stage breakdown
 
-Counts per pipeline stage, shown as **Fast filter** (`stage1`), **Classify** (`stage2`),
+Counts per pipeline stage, shown as **Quick check** (`stage1`), **Classify** (`stage2`),
 **Judge** and **Fix suggestion**. If one stage has a disproportionate backlog, that's the
 bottleneck. Example:
 
-- **Fast filter has 200 pending** → new reports are not being read. Check the LLM key and
+- **Quick check has 200 pending** → new reports are not being read. Check the LLM key and
   recent AI calls in [Mushi Mushi health](/admin/health), and the prompt in [AI prompts](/admin/prompt-lab).
 
 ---

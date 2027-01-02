@@ -15,7 +15,7 @@ export const COST_STAGE_DEFINITIONS: CostStageDefinition[] = [
   {
     category: 'ingest',
     label: 'Ingest & classify',
-    plain: 'Every new bug report — fast filter + full classification.',
+    plain: 'Every new bug report: quick check and diagnosis.',
     examples: 'fast-filter, classify-report',
   },
   {

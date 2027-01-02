@@ -274,7 +274,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/fine-tuning.md",
     keywords: ["admin", "fine-tuning", "fine", "tuning"],
     headings: ["Start a job", "Job steps", "See also"],
-    excerpt: "Fine-tuning jobs in Mushi Mushi export classified reports, train a small OpenAI or Bedrock model, validate it, and swap it in for the fast filter or diagnosis.",
+    excerpt: "Fine-tuning jobs in Mushi Mushi export classified reports, train a small OpenAI or Bedrock model, validate it, and swap it in for the quick check or diagnosis.",
   },
   {
     title: "Fix selected together",
@@ -985,7 +985,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "concepts/classification.md",
     keywords: ["concepts", "classification", "reads", "bug", "report"],
     headings: ["Outputs", "Vision air-gap", "BYOK"],
-    excerpt: "How Mushi Mushi turns a raw bug report and screenshot into a plain-English diagnosis. The fast filter, the diagnosis and vision steps, and what gets stored.",
+    excerpt: "How Mushi Mushi turns a raw bug report and screenshot into a plain-English diagnosis. The quick check, the diagnosis and vision steps, and what gets stored.",
   },
   {
     title: "Closed-loop evolution: the thesis",

@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_129 configuration knobs across 19 sections · last regenerated 2027-01-01._
+_129 configuration knobs across 19 sections · last regenerated 2027-01-02._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -1487,7 +1487,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `prompt-lab.stage`
 
-**Summary** — Picks which AI step you're editing prompts for — fast-filter, classifier, fix-worker, or judge.
+**Summary** — Picks which AI step you're editing prompts for: quick check, diagnosis, fix or review.
 
 **How it works** — Each stage has its own active prompt id. Switching tabs scopes every action below (create new version, set traffic split, replay) to that stage's prompts only — they don't cross-pollinate.
 

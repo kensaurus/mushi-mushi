@@ -236,7 +236,7 @@ export function TesterHomePage() {
                   mark={<Badge tone="info">{r.status === 'processing' ? 'Processing' : 'Pending'}</Badge>}
                   title={
                     <Link to="/tester/wallet" className={ROW_LINK}>
-                      {r.kind === 'mushi_pro_credit' ? 'Mushi Mushi Pro credit' : `Gift card — $${r.faceValueUsd?.toFixed(0) ?? '?'}`}
+                      {r.kind === 'mushi_pro_credit' ? 'Mushi Mushi credit' : `Gift card — $${r.faceValueUsd?.toFixed(0) ?? '?'}`}
                     </Link>
                   }
                   sub={`${r.pointsSpent.toLocaleString()} pts · ${consoleDate(r.requestedAt)}`}

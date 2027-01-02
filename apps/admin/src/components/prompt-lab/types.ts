@@ -91,7 +91,7 @@ export interface PromptLabData {
 }
 
 export const STAGE_LABELS: Record<string, string> = {
-  stage1: 'Fast filter',
+  stage1: 'Quick check',
   stage2: 'Diagnosis',
   judge: 'Grading',
   fix: 'Fix writer',

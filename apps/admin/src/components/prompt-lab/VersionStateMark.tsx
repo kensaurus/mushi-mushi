@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/prompt-lab/VersionStateMark.tsx
  * PURPOSE: One word and one mark for a prompt version's state, on AI prompts and on Triage
  *          grading → Prompts (2026-11-19: the same 0%-traffic version read "◆ Not started" in
- *          the Versions table, "Candidate" in the Fast filter table and "testing" on Prompts).
+ *          the Versions table, "Candidate" in the Quick check table and "testing" on Prompts).
  *          With `detailed`, a running test says how many reports it gets in words
  *          ("Testing on half of reports") instead of "Traffic 50%".
  */

@@ -173,7 +173,7 @@ describe('AI prompts: the open step', () => {
     await render()
     expect(button('Clone prompt v2')).toBeDefined()
     expect(button('Clone prompt f1')).toBeUndefined()
-    const row = buttons().find((b) => b.textContent?.startsWith('Fast filter'))!
+    const row = buttons().find((b) => b.textContent?.startsWith('Quick check'))!
     await act(async () => row.click())
     expect(button('Clone prompt f1')).toBeDefined()
     expect(button('Clone prompt v2')).toBeUndefined()

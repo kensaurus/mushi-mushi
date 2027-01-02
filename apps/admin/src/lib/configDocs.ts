@@ -1733,7 +1733,7 @@ const PROMPT_LAB: ConfigDoc[] = [
     id: 'prompt-lab.stage',
     label: 'Pipeline stage',
     summary:
-      "Picks which AI step you're editing prompts for — fast-filter, classifier, fix-worker, or judge.",
+      "Picks which AI step you're editing prompts for: quick check, diagnosis, fix or review.",
     howItWorks:
       "Each stage has its own active prompt id. Switching tabs scopes every action below (create new version, set traffic split, replay) to that stage's prompts only — they don't cross-pollinate.",
     default: { value: 'classifier (most-used)' },

@@ -21,7 +21,7 @@ every step:
 | The line says | Button |
 |---|---|
 | "A newer Diagnosis prompt scores 72% vs 61% for the one in use. It waits for your approval." | **Review and approve** |
-| "Fast filter has a test version that gets no reports … Start it on 1 in 10 reports." | **Start on 1 in 10 reports** |
+| "Quick check has a test version that gets no reports … Start it on 1 in 10 reports." | **Start on 1 in 10 reports** |
 | "A newer Diagnosis prompt scores 49% vs no grade yet … Not enough grades yet: 6 more needed." | **Open grading** (points at Triage grading's Run button) |
 | "No report is graded yet, so no two versions can be compared." | **Open grading** |
 | "Each step runs one prompt; nothing is being tested." | none |
@@ -31,7 +31,7 @@ grades and more than 5% better than the version in use. Every button that gives 
 version reports opens the approval dialog (see [Approvals](#approvals)). Built-in
 versions are never switched to from here; clone them first.
 
-Under it, **Which version reads the reports?** has one row per AI step (Fast filter, Diagnosis,
+Under it, **Which version reads the reports?** has one row per AI step (Quick check, Diagnosis,
 Grading, Fix writer, …). A bar shows how the step's reports are split between the version in use
 and the one being tested, with each version's name and score beside it, and a verdict ("Testing on
 half of reports, waiting for grades", "Not started: gets no reports"). A row opens that step's
@@ -116,7 +116,7 @@ your problem:
 
 | Step | Prompt controls |
 |-------|----------------|
-| **Fast filter** (`stage1`) | The first read of every report and how sure it is: edit if its facts are wrong, or if reports stop there that needed a full diagnosis |
+| **Quick check** (`stage1`) | The first read of every report and how sure it is: edit if its facts are wrong, or if reports stop there that needed a full diagnosis |
 | **Diagnosis** (`stage2`) | Category, severity and component: edit if labels are wrong |
 | **Grading** (`judge`) | The grader: edit if its scores don't match your own judgement |
 | **Fix writer** (`fix`) | Code patch generation |

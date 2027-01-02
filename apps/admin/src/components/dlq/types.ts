@@ -81,7 +81,7 @@ export function queueStatusLabel(value: string): string {
 }
 
 const STAGE_LABELS: Record<string, string> = {
-  stage1: 'Fast filter',
+  stage1: 'Quick check',
   stage2: 'Classify',
   judge: 'Judge',
   'fix-suggestion': 'Fix suggestion',

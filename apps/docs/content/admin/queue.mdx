@@ -17,7 +17,7 @@ import { Callout } from 'nextra/components'
 > diagnosed. This page is where you find what broke and replay the affected jobs.
 
 Processing jobs is the operational view of the background jobs that read and sort new
-reports (the fast filter and classification stages). Use it to monitor throughput, find failures, try stuck
+reports (the quick check and classification stages). Use it to monitor throughput, find failures, try stuck
 items, and recover from outages.
 
 ---
@@ -63,11 +63,11 @@ last 14 days. A healthy pipeline completes about as many as it creates, with few
 
 ## Stage breakdown
 
-Counts per pipeline stage, shown as **Fast filter** (`stage1`), **Classify** (`stage2`),
+Counts per pipeline stage, shown as **Quick check** (`stage1`), **Classify** (`stage2`),
 **Judge** and **Fix suggestion**. If one stage has a disproportionate backlog, that's the
 bottleneck. Example:
 
-- **Fast filter has 200 pending** → new reports are not being read. Check the LLM key and
+- **Quick check has 200 pending** → new reports are not being read. Check the LLM key and
   recent AI calls in [Mushi Mushi health](/admin/health), and the prompt in [AI prompts](/admin/prompt-lab).
 
 ---
