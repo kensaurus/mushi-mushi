@@ -1,5 +1,11 @@
 # @mushi-mushi/core
 
+## 1.53.1
+
+### Patch Changes
+
+- 47fe3eb: The notice about your reports now asks "A fix for your bug is ready. Does it work for you?" before any other update, in every language the widget speaks. "View" opens that report. Before, the question was counted into "3 updates on your reports" and was easy to miss. A reply from the developer still comes first.
+
 ## 1.53.0
 
 ### Patch Changes
