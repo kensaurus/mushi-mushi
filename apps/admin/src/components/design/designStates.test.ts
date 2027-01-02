@@ -21,7 +21,7 @@ describe('driftState', () => {
   })
 
   it('needs the person when the scan warned or failed, and says a scan is running', () => {
-    expect(driftState(run({ status: 'warn', score: 0, counts: { 'color-literal': 1 }, storedFindings: 1 }), false, NOW)).toEqual({ state: 'needs_you', words: '1 place off your design' })
+    expect(driftState(run({ status: 'warn', score: 0, counts: { off_token_color: 1 }, storedFindings: 1 }), false, NOW)).toEqual({ state: 'needs_you', words: '1 place off your design' })
     expect(driftState(run({ status: 'fail', score: 80, truncated: true }), false, NOW).state).toBe('blocks')
     expect(driftState(run({ status: 'fail', score: 80 }), true, NOW).state).toBe('running')
   })
