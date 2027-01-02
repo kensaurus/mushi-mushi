@@ -117,7 +117,7 @@ interface ProjectSwitcherProps {
 }
 
 export function ProjectSwitcher({ pictureOnly = false, teamSlot, menu }: ProjectSwitcherProps = {}) {
-  const chipLook = menu ? `on-pine menu-app ${menu === 'rail' ? 'menu-app-rail' : ''}` : pictureOnly ? 'min-h-11 min-w-11 justify-center' : undefined
+  const chipLook = menu ? `on-pine menu-app ${menu === 'rail' ? 'menu-app-rail' : ''}` : pictureOnly ? 'min-h-[44px] min-w-[44px] max-[18rem]:min-w-[min(44px,2.25rem)] max-[18rem]:px-0 justify-center' : undefined
   const pictureSize = pictureOnly || menu ? 24 : 14
   const setup = useSetupStatus()
   const snapshots = useProjectSnapshots()
