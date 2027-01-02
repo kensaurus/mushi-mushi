@@ -5,6 +5,7 @@
  *          directly, so they work even while the Mushi API refuses a
  *          one-step session with MFA_REQUIRED.
  */
+import { NO_ANSWER, NOT_SENT, noNetwork } from './connection'
 import { supabase } from './supabase'
 
 export const MFA_REQUIRED_EVENT = 'mushi:mfa-required'
@@ -46,6 +47,12 @@ export async function readTwoStepStatus(): Promise<TwoStepStatus> {
 
 export const TWO_STEP_READ_FAILED = 'Could not check two-step sign-in. Reload the page to try again.'
 
+/** The sentence when the sign-in server did not answer (no connection, or a gateway in front of it did). Null: it answered. */
+function notAnswered(error: { name?: string } | null): string | null {
+  if (error?.name !== 'AuthRetryableFetchError') return null
+  return noNetwork() ? NOT_SENT : NO_ANSWER
+}
+
 export interface Enrolment {
   factorId: string
   /** An SVG data URL to show as an image. */
@@ -68,7 +75,7 @@ export async function startEnrolment(): Promise<{ ok: true; enrolment: Enrolment
   const apps = factors?.totp?.length ?? 0
   const friendlyName = apps > 0 ? `${FRIENDLY_NAME} ${apps + 1}` : FRIENDLY_NAME
   const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName })
-  if (error || !data) return { ok: false, error: error?.message ?? 'Could not start two-step sign-in.' }
+  if (error || !data) return { ok: false, error: notAnswered(error) ?? error?.message ?? 'Could not start two-step sign-in.' }
   return { ok: true, enrolment: { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret } }
 }
 
@@ -79,11 +86,14 @@ export async function startEnrolment(): Promise<{ ok: true; enrolment: Enrolment
 export async function verifyCode(factorId: string | readonly string[], code: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const clean = code.replace(/\s+/g, '')
   if (!/^\d{6}$/.test(clean)) return { ok: false, error: 'Enter the 6-digit code from your app.' }
+  let unanswered: string | null = null
   for (const id of typeof factorId === 'string' ? [factorId] : factorId) {
     const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: id, code: clean })
     if (!error) return { ok: true }
+    unanswered ??= notAnswered(error)
   }
-  return { ok: false, error: 'That code did not work. Check the time on your phone and try the newest code.' }
+  // One app without an answer: the code may be right, so it is not called wrong.
+  return { ok: false, error: unanswered ?? 'That code did not work. Check the time on your phone and try the newest code.' }
 }
 
 export async function removeFactor(factorId: string): Promise<{ ok: true } | { ok: false; error: string }> {
