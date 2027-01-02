@@ -5345,12 +5345,19 @@ main details > summary > h3 {
  * Large text on a phone. The header pushed the logo off the left edge, when the
  * page was zoomed and also when only the letters were larger. So the row asks how
  * many letters fit (the page's rem, which a width in @media does not know). In
- * this order go: the mark, the place of the chip, GitHub (the footer keeps a link
- * to its questions), the space between, and last the button (the menu has the Quickstart
- * too). At the usual size nothing changes from 375 px up.
+ * this order go: what an upright phone never shows, the mark, the place of the chip,
+ * GitHub (the footer keeps a link to its questions), the space between, the button's
+ * sides, and last the button (the menu has the Quickstart too). At the usual size nothing changes from 375 px up.
  * ------------------------------------------------------------------------- */
 .nextra-navbar {
   container: docs-navbar / inline-size;
+}
+
+@container docs-navbar (max-width: calc(29.5rem + 48px)) {
+  .docs-logo-suffix,
+  .nextra-navbar nav > .mushi-auth-signed-out a[href$='/login'] {
+    display: none;
+  }
 }
 
 @container docs-navbar (max-width: calc(23.5rem + 48px)) {
@@ -5359,7 +5366,7 @@ main details > summary > h3 {
   }
 }
 
-@container docs-navbar (max-width: calc(20.4rem + 48px)) {
+@container docs-navbar (max-width: calc(22rem + 21px)) {
   /* Named twice: it has to win over the start page's own rule for the chip (landing.css). */
   .nextra-navbar nav .docs-logo-beta.docs-logo-beta {
     position: absolute;
@@ -5382,6 +5389,13 @@ main details > summary > h3 {
   .nextra-navbar nav {
     gap: 0.5rem;
     padding-inline: 0.75rem;
+  }
+}
+
+@container docs-navbar (max-width: calc(16rem + 24px)) {
+  .nextra-navbar nav > :is(.mushi-auth-signed-in, .mushi-auth-signed-out) a {
+    min-width: 0;
+    padding-inline: 0.5rem;
   }
 }
 
