@@ -62,7 +62,7 @@ const rank = (id: string) => {
 export function PricingTiersTable() {
   return (
     <>
-    <DocsTable>
+    <DocsTable className="docs-plans">
       <thead>
         <tr>
           <th>Plan</th>

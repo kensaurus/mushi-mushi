@@ -4611,6 +4611,32 @@ main .sample-dx__trail h3:first-child {
   font-weight: 600;
 }
 
+/* Nine columns beside "On this page": tighter cells and links that wrap, so nobody scrolls for "Sign up". */
+@media (min-width: 768px) {
+  .docs-table > .docs-plans :is(th, td) {
+    padding-inline: 0.5rem !important;
+  }
+
+  .docs-plans th {
+    letter-spacing: 0.06em;
+  }
+
+  .docs-plans .docs-pricing-tier-cta {
+    white-space: normal;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px), (min-width: 1280px) and (max-width: 1399px) {
+  .docs-table > .docs-plans :is(th, td) {
+    padding-inline: 0.3rem !important;
+    font-size: 0.85rem;
+  }
+
+  .docs-table > .docs-plans th {
+    font-size: 0.62rem;
+  }
+}
+
 /* The plan cards (/pricing) and the feature cards (/what-it-does). The style went with the old landing
    page on 2026-12-26 and "Builder$29 / moUp to 3 apps" ran on in one line. */
 .landing-diagnosis-card {
