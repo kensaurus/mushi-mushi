@@ -4593,6 +4593,68 @@ main .sample-dx__trail h3:first-child {
   font-weight: 600;
 }
 
+/* The plan cards (/pricing) and the feature cards (/what-it-does). The style went with the old landing
+   page on 2026-12-26 and "Builder$29 / moUp to 3 apps" ran on in one line. */
+.landing-diagnosis-card {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 0.45rem;
+  height: 100%;
+  padding: 1.15rem 1.2rem 1.25rem;
+  border: 1px solid var(--mushi-rule);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--mushi-paper) 92%, white);
+}
+
+.landing-diagnosis-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.375rem;
+  height: 2.375rem;
+  margin-bottom: 0.3rem;
+  border: 1px solid color-mix(in oklch, var(--mushi-vermillion) 18%, transparent);
+  border-radius: 0.65rem;
+  color: var(--mushi-vermillion);
+  background: color-mix(in oklch, var(--mushi-vermillion) 8%, transparent);
+}
+
+.landing-diagnosis-card .landing-diagnosis-name {
+  margin: 0;
+  font-family: var(--mushi-font-display);
+  font-size: 1.2rem;
+  line-height: 1.2;
+  color: var(--mushi-ink);
+}
+
+.landing-diagnosis-card .landing-diagnosis-role {
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--mushi-ink-muted);
+}
+
+.landing-diagnosis-card .docs-pricing-tier-cta {
+  white-space: normal;
+}
+
+.dark .landing-diagnosis-card {
+  background: color-mix(in oklab, var(--mushi-dark-paper) 88%, black);
+}
+
+.dark .landing-diagnosis-glyph {
+  border-color: color-mix(in oklch, var(--mushi-vermillion) 28%, transparent);
+  background: color-mix(in oklch, var(--mushi-vermillion) 15%, transparent);
+}
+
+.dark .landing-diagnosis-card .landing-diagnosis-name {
+  color: var(--mushi-dark-ink);
+}
+
+.dark .landing-diagnosis-card .landing-diagnosis-role {
+  color: var(--mushi-dark-ink-muted);
+}
+
 /* ---------------------------------------------------------------------------
  * Consent bar — <MushiSiteAnalytics />. First-party funnel measurement is
  * opt-in; the bar shows once, bottom-anchored, and disappears on either

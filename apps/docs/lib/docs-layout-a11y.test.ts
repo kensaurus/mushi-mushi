@@ -84,4 +84,16 @@ describe('docs layout accessible names', () => {
     expect(input).toContain('aria-label="Search docs"')
     expect(input).toContain('placeholder="Search documentation…"')
   })
+
+  it('has a style for every card class the price and feature pages use (2027-01-02)', () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const css = readFileSync(join(here, '../app/globals.css'), 'utf8')
+    for (const file of ['PricingTiersTable.tsx', 'FeatureTour.tsx']) {
+      const src = readFileSync(join(here, '../components', file), 'utf8')
+      const used = [...new Set([...src.matchAll(/className="(landing-[\w-]+)"/g)].map((m) => m[1]))]
+      expect(used, file).toContain('landing-diagnosis-card')
+      // The bare class is styled, not only its dark or nested form.
+      for (const name of used) expect(css, `${file}: ${name}`).toMatch(new RegExp(`\\n(\\.landing-diagnosis-card )?\\.${name} \\{`))
+    }
+  })
 })
