@@ -4505,6 +4505,14 @@ main .sample-dx__trail h3:first-child {
   line-height: 1.3 !important;
 }
 
+/* Large text on a phone: a file name with its line was wider than the page. */
+@media (max-width: 20rem) {
+  .landing-ba__file {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 [lang='ja'] .docs-editorial-hero__title,
 [lang='ja'] .landing-section-title,
 [lang='ja'] .landing-promise__quote blockquote p {
