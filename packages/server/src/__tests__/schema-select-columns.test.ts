@@ -437,10 +437,6 @@ const OUTSIDE_SNAPSHOT: Record<string, string> = {
   qa_story_coverage_24h: 'materialized view',
   // Read with a client on the kensaurus-shared database, not this one (kensaurus-spine/price.ts).
   kensaurus_model_prices: 'kensaurus-shared database',
-  // fine-tune.ts labelled_judge_only reads a table that does not exist; judge agreement lives in
-  // classification_evaluations.classification_agreed, but every agreed id through .in() outgrows
-  // the URL: it needs a project filter and a join or RPC, not a rename.
-  judge_results: 'missing table; labelled_judge_only needs a designed read',
   // Remove once the migration is live and fixtures/public-columns.json is refreshed.
   user_notice_settings: 'new table in 20261225120000_user_notice_settings, not live yet',
   needs_you_mails: 'new table in 20270101154000_needs_you_mails, not live yet',
