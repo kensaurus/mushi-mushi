@@ -14,6 +14,7 @@ import { log } from './logger.ts'
 import { errorForLog } from './log-error.ts'
 import { UX_CAPTURES_BUCKET } from './ux-runs.ts'
 import { baselineCapturePath, pickBaselineCaptures, type BaselineCandidate, type CaptureSourceRow } from './ux-timeline.ts'
+import { readRows } from './paged-read.ts'
 
 const plog = log.child('ux-baseline-pin')
 /** Runs a pin looks through for each screen's newest capture. */
@@ -53,11 +54,10 @@ export async function currentCaptures(
   if (runErr) return { ok: false, code: 'DB_ERROR', message: runErr.message }
   const runs = (runRows ?? []) as Array<{ id: string; kind: string; pr_state: string | null; platform?: string | null }>
   if (!runs.length) return { ok: false, code: 'NO_CAPTURES', message: 'No finished UX run or scorecard run to pin yet. Run `mushi-ux scorecard --sync` first.' }
-  const { data: surfRows, error: sErr } = await db
+  const { data: surfRows, error: sErr } = await readRows('ux_surfaces', (count) => db
     .from('ux_surfaces')
-    .select('run_id, surface_key, kind, path, label, status, score, penalty_before, penalty_after, capture_hash, cost_usd, thumbs, facts')
-    .in('run_id', runs.map((r) => r.id))
-    .limit(5000)
+    .select('run_id, surface_key, kind, path, label, status, score, penalty_before, penalty_after, capture_hash, cost_usd, thumbs, facts', { count })
+    .in('run_id', runs.map((r) => r.id)))
   if (sErr) return { ok: false, code: 'DB_ERROR', message: sErr.message }
   const order = new Map(runs.map((r, i) => [r.id, i]))
   const runById = new Map(runs.map((r) => [r.id, r]))

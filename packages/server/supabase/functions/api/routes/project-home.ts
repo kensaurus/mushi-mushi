@@ -131,6 +131,7 @@ import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from '../../_shared/judge-agreement.ts'
 import { readLiveUrl } from '../../_shared/live-url.ts'
 import { isMissingVisitsColumn } from '../../_shared/count-visits.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const hlog = log.child('project-home')
 
@@ -801,7 +802,7 @@ async function readHome(
   const sitemapP = whole(() => timed('sitemap', settle(
     (async () => {
       const [views, bugs, sdkOrigins, keyRows, watchRow, sites, broken] = await Promise.all([
-        rows<{ route: string }>('session_page_views', db.from('session_page_views').select('route').eq('project_id', id).gte('ts', weekStart).order('ts', { ascending: false }).limit(PAGE_VIEW_SAMPLE)),
+        rows<{ route: string }>('session_page_views', readRows('session_page_views', (count) => db.from('session_page_views').select('route', { count }).eq('project_id', id).gte('ts', weekStart).order('ts', { ascending: false }), { atMost: PAGE_VIEW_SAMPLE })),
         openBugsP.then((r) => {
           if (!r.ok) throw r.error
           return r.value

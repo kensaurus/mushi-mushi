@@ -17,6 +17,7 @@ import { appCost, calibrate, vendorsNotBilled, resolveLines, splitShared, type A
 import { breakEven, combinePayers, CURRENCIES, PRICE_PERIODS, priceOption, resolvePrices, type AppPrice, type BreakEvenResult, type ChannelMix, type Currency, type PayerSource, type PriceOption, type PricePeriod, type ResolvedPrices } from './model.ts'
 import { BENCHMARK_CATEGORIES, D35_BENCHMARK, isBenchmarkCategory, PRICES, type BenchmarkCategory, type ListPrice } from './vendor-fees.ts'
 import type { StripeAppFacts } from '../connectors/stripe.ts'
+import { readRows } from '../paged-read.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -213,15 +214,15 @@ export async function buildBreakEven(
 
   const [ledger, entries, snaps, rcInstances, stripeInstances, appInputs, orgInputs, storedLines, overrides] = await Promise.all([
     buildSpendLedger(db, { organizationId, projects: projects.map((p) => ({ id: p.id, name: p.name })), now }).catch((err) => ({ error: err instanceof Error ? err.message : String(err) }) as const),
-    when<Row>('imported bills', () => db.from('spend_ledger_entries').select('project_id, vendor, service, amount_usd, day').eq('organization_id', organizationId).in('project_id', ids).gte('day', sinceDay).limit(20000)),
+    when<Row>('imported bills', () => readRows('spend_ledger_entries', (count) => db.from('spend_ledger_entries').select('project_id, vendor, service, amount_usd, day', { count }).eq('organization_id', organizationId).in('project_id', ids).gte('day', sinceDay))),
     when<Row>('connector snapshots', () =>
       db.from('connector_snapshots').select('kind, project_id, connector_instance_id, ok, error, observed_at, snapshot').in('project_id', ids).eq('is_current', true).in('kind', ['supabase', 'sentry', 'app_store_connect', 'play_console', 'revenuecat', 'stripe'])),
     read<Row>('RevenueCat connections', db.from('connector_instances').select('id, status').eq('organization_id', organizationId).eq('kind', 'revenuecat')),
     read<Row>('Stripe connections', db.from('connector_instances').select('id, status').eq('organization_id', organizationId).eq('kind', 'stripe')),
     when<Row>('break-even prices', () => db.from('break_even_app_inputs').select('*').eq('organization_id', organizationId).in('project_id', ids)),
     read<Row>('break-even team settings', db.from('break_even_org_inputs').select('*').eq('organization_id', organizationId).limit(1)),
-    read<Row>('imported cost lines', db.from('cost_model_lines').select('*').eq('organization_id', organizationId).limit(5000)),
-    read<Row>('cost overrides', db.from('cost_model_overrides').select('*').eq('organization_id', organizationId).limit(5000)),
+    read<Row>('imported cost lines', readRows('cost_model_lines', (count) => db.from('cost_model_lines').select('*', { count }).eq('organization_id', organizationId))),
+    read<Row>('cost overrides', readRows('cost_model_overrides', (count) => db.from('cost_model_overrides').select('*', { count }).eq('organization_id', organizationId))),
   ])
   const readErrors = [entries, snaps, rcInstances, stripeInstances, appInputs, orgInputs, storedLines, overrides].map((r) => r.error).filter((e): e is string => !!e)
   const led: SpendLedgerResponse | null = 'apps' in ledger ? ledger : null

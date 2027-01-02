@@ -55,6 +55,7 @@ import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
 import { portfolioAccess } from './portfolio-access.ts'
 import { NO_UPKEEP_FIXES } from '../../_shared/upkeep-link.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 type Db = ReturnType<typeof getServiceClient>
@@ -293,7 +294,7 @@ export function registerRecipeChangeRoutes(app: Hono<{ Variables: Variables }>, 
       db.from('projects').select('id, name').in('id', ids),
       db.from('deploy_observations').select('project_id, observed_version, observed_at, ok').in('project_id', ids).order('observed_at', { ascending: false }).limit(500),
       db.from('fix_attempts').select('project_id, merged_at:shipped_at, files_changed').in('project_id', ids).or(NO_UPKEEP_FIXES).order('shipped_at', { ascending: false, nullsFirst: false }).limit(500),
-      db.from('ci_workflow_runs').select('project_id, est_billable_minutes').in('project_id', ids).limit(5000),
+      readRows('ci_workflow_runs', (count) => db.from('ci_workflow_runs').select('project_id, est_billable_minutes', { count }).in('project_id', ids)),
     ])
     const { lines, error: storeError } = await stores
     // A failed read must not turn into "nothing is waiting to ship".

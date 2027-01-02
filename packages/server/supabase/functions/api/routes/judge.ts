@@ -9,6 +9,7 @@ import { isClassifierCategory } from '../../_shared/report-category.ts';
 import { personAgreement, storedBreakdownAgreed, type CorrectedReportRow } from '../../_shared/judge-breakdown.ts';
 import { latestGradePerReport } from '../../_shared/judge-agreement.ts';
 import { reportTitle } from '../../_shared/report-display-title.ts';
+import { readRows } from '../../_shared/paged-read.ts';
 
 /** A valid ISO instant from a query value, or null (never a raw filter string). */
 function isoOrNull(raw: string | undefined): string | null {
@@ -650,12 +651,12 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
     if (projectIds.length === 0)
       return c.json({ ok: true, data: { buckets: Array(10).fill(0), total: 0 } });
 
-    const { data } = await db
+    const { data, error } = await readRows('classification_evaluations', (count) => db
       .from('classification_evaluations')
-      .select('judge_score')
+      .select('judge_score', { count })
       .in('project_id', projectIds)
-      .not('judge_score', 'is', null)
-      .limit(2000);
+      .not('judge_score', 'is', null));
+    if (error) return dbError(c, error);
     const buckets = Array(10).fill(0) as number[];
     for (const row of data ?? []) {
       const s = Math.max(0, Math.min(0.9999, Number(row.judge_score ?? 0)));

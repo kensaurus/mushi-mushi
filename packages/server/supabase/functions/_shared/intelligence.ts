@@ -8,6 +8,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { NO_UPKEEP_FIXES, NO_UPKEEP_REPORTS } from './upkeep-link.ts'
+import { readRows } from './paged-read.ts'
 
 export interface ReportStats {
   total: number
@@ -79,14 +80,13 @@ export async function computeWeeklyStats(
   const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000)
 
   const [reportsRes, fixesRes, judgeRes] = await Promise.all([
-    db
+    readRows('reports', (count) => db
       .from('reports')
-      .select(TYPICAL_REPORT_FIELDS.join(','))
+      .select(TYPICAL_REPORT_FIELDS.join(','), { count })
       .eq('project_id', projectId)
       .or(NO_UPKEEP_REPORTS)
       .gte('created_at', start.toISOString())
-      .lt('created_at', end.toISOString())
-      .limit(2000),
+      .lt('created_at', end.toISOString())),
     db
       .from('fix_attempts')
       .select('status, started_at, completed_at')

@@ -29,6 +29,7 @@ import { RADAR_VULN_GATE } from './radar/gates.ts'
 import { recordRun, type RadarRunSummary } from './radar/record.ts'
 import { runNativeConfigCheck, type NativeConfigRunSummary } from './native-config-db.ts'
 import type { PluginFacts } from './native-config/plugin-facts.ts'
+import { readRows } from './paged-read.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -640,11 +641,10 @@ async function checkProject(db: Db, projectId: string, deps: VulnWatchDeps, trig
   // Persist dependency_vulns.
   const groupOf = new Map<string, VulnGroup>()
   for (const g of outcome.groups) for (const m of g.matches) groupOf.set(matchKey(m), g)
-  const { data: existingRows, error: exErr } = await db
+  const { data: existingRows, error: exErr } = await readRows('dependency_vulns', (count) => db
     .from('dependency_vulns')
-    .select('id, source_path, ecosystem, package_name, installed_version, advisory_id, status, report_id, group_key, kind')
-    .eq('repo_id', repoId)
-    .limit(20_000)
+    .select('id, source_path, ecosystem, package_name, installed_version, advisory_id, status, report_id, group_key, kind', { count })
+    .eq('repo_id', repoId))
   if (exErr) throw new Error(`could not read dependency_vulns: ${exErr.message}`)
   type Row = { id: string; source_path: string; ecosystem: string; package_name: string; installed_version: string; advisory_id: string; status: string; report_id: string | null; group_key: string; kind: string }
   // The state before this run's writes, read once.
@@ -874,12 +874,11 @@ async function settleAdvisoryReports(
   i: { projectId: string; repoId: string; runId: string | null; sha: string; now: Date; facts: ScanReadFacts },
 ): Promise<{ closed: number; reopened: number }> {
   const out = { closed: 0, reopened: 0 }
-  const { data: rows, error } = await db
+  const { data: rows, error } = await readRows('dependency_vulns', (count) => db
     .from('dependency_vulns')
-    .select('report_id, status, kind, ecosystem, package_name, installed_version, source_path, advisory_id, fixed_version')
+    .select('report_id, status, kind, ecosystem, package_name, installed_version, source_path, advisory_id, fixed_version', { count })
     .eq('repo_id', i.repoId)
-    .not('report_id', 'is', null)
-    .limit(20_000)
+    .not('report_id', 'is', null))
   if (error) throw new Error(`could not read dependency_vulns: ${error.message}`)
   const byReport = new Map<string, AdvisoryRowFacts[]>()
   for (const r of (rows ?? []) as Array<AdvisoryRowFacts & { report_id: string }>) {

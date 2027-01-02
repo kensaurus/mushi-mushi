@@ -79,7 +79,8 @@ function fakeDb(tables: Record<string, unknown>, chunkCount: number) {
           if (opts?.head) return countChain
           return chain
         },
-        eq: () => chain, is: () => chain, limit: async () => ({ data: tables[`${table}:list`] ?? [], error: null }),
+        eq: () => chain, is: () => chain, order: () => chain, limit: async () => ({ data: tables[`${table}:list`] ?? [], error: null }),
+        range: async () => ({ data: tables[`${table}:list`] ?? [], count: ((tables[`${table}:list`] ?? []) as unknown[]).length, error: null }),
         maybeSingle: async () => ({ data: tables[table] ?? null, error: null }),
       }
       const countChain = { eq: () => countChain, is: () => Promise.resolve({ count: chunkCount, error: null }) }

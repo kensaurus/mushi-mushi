@@ -47,6 +47,7 @@ const log = rootLog.child('bug-guards')
 export { BUG_GUARD_FLAGS } from './bug-guards-ship.ts'
 import { recordRecurrence } from './bug-guards-recurrence.ts'
 import { isBugFix } from './upkeep-link.ts'
+import { readRows } from './paged-read.ts'
 
 /** The most live guards Mushi check reads for one repository. */
 export const MAX_LIVE_GUARDS = 500
@@ -416,8 +417,8 @@ function toListRow(g: Record<string, unknown>): GuardListRow {
 export async function guardSummary(db: SupabaseClient, projectId: string, days = 90, now = new Date()): Promise<{ coverage: GuardCoverage; removed: GuardListRow[]; lax: GuardListRow[]; days: number }> {
   const since = new Date(now.getTime() - days * 86_400_000).toISOString()
   const [{ data: shipped }, { data: guards }] = await Promise.all([
-    db.from('fix_attempts').select('report_id, agent').eq('project_id', projectId).not('shipped_at', 'is', null).gte('shipped_at', since).not('report_id', 'is', null).limit(2000),
-    db.from('bug_guards').select(LIST_COLUMNS).eq('project_id', projectId).order('created_at', { ascending: false }).limit(2000),
+    readRows('fix_attempts', (count) => db.from('fix_attempts').select('report_id, agent', { count }).eq('project_id', projectId).not('shipped_at', 'is', null).gte('shipped_at', since).not('report_id', 'is', null)),
+    readRows('bug_guards', (count) => db.from('bug_guards').select(LIST_COLUMNS, { count }).eq('project_id', projectId).order('created_at', { ascending: false })),
   ])
   const rows = ((guards ?? []) as Array<Record<string, unknown>>).map(toListRow)
   const coverage = guardCoverage({

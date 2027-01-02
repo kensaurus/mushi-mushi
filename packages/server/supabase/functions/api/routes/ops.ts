@@ -93,6 +93,7 @@ import { projectOrgRow } from '../../_shared/project-org.ts'
 import { rulesFrom, validTimeZone } from '../../_shared/ops-rules.ts'
 import { clientIpOf } from '../../_shared/edge-proxy.ts'
 import { retryAfter } from '../../_shared/retry-after.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const olog = log.child('ops-routes')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -513,8 +514,8 @@ async function coverage(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   const [apps, cov, today, alerts, mutes, settings] = await Promise.all([
     orgApps(db, org.orgId),
     db.rpc('ops_coverage', { p_organization_id: org.orgId }),
-    db.from('ops_events').select('category, kind, amount_minor, currency, slack_error').eq('organization_id', org.orgId).gte('occurred_at', dayStart).limit(10_000),
-    db.from('ops_events').select('project_id, severity, thread_key, acked_at, occurred_at').eq('organization_id', org.orgId).eq('category', 'alerts').gte('occurred_at', new Date(now.getTime() - 7 * 86_400_000).toISOString()).limit(2000),
+    readRows('ops_events', (count) => db.from('ops_events').select('category, kind, amount_minor, currency, slack_error', { count }).eq('organization_id', org.orgId).gte('occurred_at', dayStart)),
+    readRows('ops_events', (count) => db.from('ops_events').select('project_id, severity, thread_key, acked_at, occurred_at', { count }).eq('organization_id', org.orgId).eq('category', 'alerts').gte('occurred_at', new Date(now.getTime() - 7 * 86_400_000).toISOString())),
     // `*`: the scope column may not exist yet; a scoped (one alert) mute is not an app mute.
     db.from('ops_mutes').select('*').eq('organization_id', org.orgId),
     readOpsSettings(db as never, org.orgId),

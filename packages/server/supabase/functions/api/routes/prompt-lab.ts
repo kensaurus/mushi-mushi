@@ -13,6 +13,7 @@ import {
 import { projectConfigDenied } from '../helpers.ts';
 import { rolloutChange } from '../../_shared/prompt-governance.ts';
 import { approvePromptRollout } from '../../_shared/prompt-rollout.ts';
+import { readRows } from '../../_shared/paged-read.ts';
 
 export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): void {
   // ADR 0089: golden-set checks, approvals, proposals and drift are
@@ -205,12 +206,12 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
         new Set((prompts ?? []).map((p) => p.version).filter(Boolean)),
       );
       if (versionList.length > 0) {
-        const { data: costRows } = await db
+        const { data: costRows } = await readRows('llm_invocations', (count) => db
           .from('llm_invocations')
-          .select('prompt_version, cost_usd')
+          .select('prompt_version, cost_usd', { count })
           .in('project_id', projectIds)
           .in('prompt_version', versionList)
-          .not('cost_usd', 'is', null);
+          .not('cost_usd', 'is', null));
         for (const row of costRows ?? []) {
           const cur = promptCostByVersion.get(row.prompt_version) ?? { totalCostUsd: 0, calls: 0 };
           cur.totalCostUsd += Number(row.cost_usd);

@@ -40,6 +40,7 @@ import {
   type AffectedScreen,
   type AuditFinding,
 } from '../../_shared/work-modes.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 // deno-lint-ignore no-explicit-any
@@ -198,15 +199,14 @@ async function applyCap(db: Db, body: CollapseBody, closing: ReadonlySet<string>
   const nowIso = now.toISOString()
   const { data: settings } = await db.from('project_settings').select('code_audit_open_cap').eq('project_id', body.projectId).maybeSingle()
   const cap = codeAuditOpenCap((settings as { code_audit_open_cap?: unknown } | null)?.code_audit_open_cap)
-  const { data: openData, error } = await db
+  const { data: openData, error } = await readRows('reports', (count) => db
     .from('reports')
-    .select('id, status, created_at, closed_reason, pattern_key, custom_metadata')
+    .select('id, status, created_at, closed_reason, pattern_key, custom_metadata', { count })
     .eq('project_id', body.projectId)
     .eq('source', 'code_audit')
     .is('parent_report_id', null)
     .in('status', [...CODE_AUDIT_OPEN_STATUSES])
-    .order('created_at', { ascending: true })
-    .limit(MAX_ROWS)
+    .order('created_at', { ascending: true }), { atMost: MAX_ROWS })
   if (error) return null
   type OpenRow = { id: string; status: string; created_at: string; closed_reason: string | null; pattern_key: string | null; custom_metadata: Record<string, unknown> | null }
   const open = ((openData ?? []) as OpenRow[]).filter((r) => !closing.has(r.id))
@@ -400,15 +400,14 @@ export function registerCodeAuditCollapseRoutes(app: Hono, deps: CollapseRouteDe
     const db = deps.getServiceClient()
     const denied = await allowed(c, deps, db, projectId, false)
     if (denied) return denied
-    const { data, error } = await db
+    const { data, error } = await readRows('reports', (count) => db
       .from('reports')
-      .select('id, project_id, source, status, severity, title, description, created_at, custom_metadata, pattern_key, parent_report_id')
+      .select('id, project_id, source, status, severity, title, description, created_at, custom_metadata, pattern_key, parent_report_id', { count })
       .eq('project_id', projectId)
       .eq('source', 'code_audit')
       .is('parent_report_id', null)
       .in('status', [...CODE_AUDIT_OPEN_STATUSES])
-      .order('created_at', { ascending: true })
-      .limit(MAX_ROWS)
+      .order('created_at', { ascending: true }), { atMost: MAX_ROWS })
     if (error) return err(c, 'DB_ERROR', 'Could not read the open code-audit reports.', 503)
     return c.json({ ok: true, data: { reports: data ?? [] } })
   })

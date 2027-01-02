@@ -130,6 +130,7 @@ import { loadSdkSeen, movedSiteOrigin } from '../../_shared/site-address.ts'
 import { checkedWithEmptyAccount, EMPTY_ACCOUNT_LINE } from '../../_shared/ux-empty-account.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 import { NO_UPKEEP_FIXES } from '../../_shared/upkeep-link.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const slog = log.child('ux-scorecard')
 const READ_URL_TTL_SEC = 3600
@@ -954,12 +955,11 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const [pagesRes, histRes, reportsRes] = await Promise.all([
       db.from('ux_surfaces').select('path, label, score, scorecard, facts, status, note, thumbs, capture_hash').eq('run_id', run.id).order('path').limit(200),
       older.length
-        ? db
+        ? readRows('ux_surfaces', (count) => db
             .from('ux_surfaces')
-            .select('run_id, path, score, updated_at, version:scorecard->>promptVersion, scores:scorecard->scores, capped:scorecard->capped, issues:scorecard->issues, settleMs:facts->settleMs, axe:facts->axe, overflowX:facts->overflowX, controls:facts->controls, headings:facts->headings')
+            .select('run_id, path, score, updated_at, version:scorecard->>promptVersion, scores:scorecard->scores, capped:scorecard->capped, issues:scorecard->issues, settleMs:facts->settleMs, axe:facts->axe, overflowX:facts->overflowX, controls:facts->controls, headings:facts->headings', { count })
             .in('run_id', older)
-            .not('score', 'is', null)
-            .limit(2000)
+            .not('score', 'is', null))
         : Promise.resolve({ data: [], error: null }),
       db.from('reports').select('id, title, status, severity, pattern_key, created_at').eq('project_id', projectId).eq('source', 'ux_scorecard').order('created_at', { ascending: false }).limit(50),
     ])

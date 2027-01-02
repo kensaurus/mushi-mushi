@@ -22,6 +22,7 @@
 import { CLASSIFIER_REPORT_CATEGORIES } from './report-category.ts'
 import { REPORT_SEVERITIES } from './report-list-filters.ts'
 import { latestGradePerReport } from './judge-agreement.ts'
+import { readRows } from './paged-read.ts'
 
 export interface GraderPatch {
   category?: string
@@ -180,14 +181,13 @@ export async function readSubstantiveDisagreements(
   const reportIds = [...new Set(latest.map((r) => r.report_id).filter((id): id is string => !!id))]
   const newest = new Map<string, number>()
   for (let i = 0; i < reportIds.length; i += LATER_GRADE_CHUNK) {
-    const res = await (db
+    const res = await (readRows('classification_evaluations', (count) => db
       .from('classification_evaluations')
-      .select('report_id, created_at')
+      .select('report_id, created_at', { count })
       .in('project_id', projectIds)
       .in('report_id', reportIds.slice(i, i + LATER_GRADE_CHUNK))
       .gte('created_at', sinceIso)
-      .order('created_at', { ascending: false })
-      .limit(5000) as Read<{ report_id: string | null; created_at: string }>)
+      .order('created_at', { ascending: false })) as Read<{ report_id: string | null; created_at: string }>)
     if (res.error) return null
     for (const r of res.data ?? []) {
       const t = Date.parse(r.created_at)

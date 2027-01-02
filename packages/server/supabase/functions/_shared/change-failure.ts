@@ -22,6 +22,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { isBugFix } from './upkeep-link.ts'
+import { readRows } from './paged-read.ts'
 
 const CFR_WINDOW_DAYS = 30
 const CFR_WATCH_DAYS = 7
@@ -85,12 +86,11 @@ export function changeFailureRows(fixes: readonly ShippedFix[], regressions: Rea
 /** The app's rows, or null when a read failed (never a rate of 0 from an unread table). */
 export async function changeFailureFor(db: SupabaseClient, projectId: string, now: Date): Promise<{ windowDays: number; watchDays: number; rows: CfrRow[] } | null> {
   const since = new Date(now.getTime() - CFR_WINDOW_DAYS * DAY_MS).toISOString()
-  const { data: atts, error } = await db
+  const { data: atts, error } = await readRows('fix_attempts', (count) => db
     .from('fix_attempts')
-    .select('id, agent, llm_model, shipped_at, merged_at, shipped_as_is, report_id')
+    .select('id, agent, llm_model, shipped_at, merged_at, shipped_as_is, report_id', { count })
     .eq('project_id', projectId)
-    .gte('shipped_at', since)
-    .limit(2000)
+    .gte('shipped_at', since))
   if (error) return null
   const attempts = ((atts ?? []) as Array<{ id: string; agent?: string | null; llm_model: string | null; shipped_at: string; merged_at: string | null; shipped_as_is: boolean | null; report_id: string | null }>).filter(isBugFix)
   const reportIds = [...new Set(attempts.map((a) => a.report_id).filter((id): id is string => Boolean(id)))]
@@ -100,7 +100,7 @@ export async function changeFailureFor(db: SupabaseClient, projectId: string, no
     if (repErr) return null
     for (const r of (data ?? []) as Array<{ id: string; source: string | null }>) sources.set(r.id, r.source)
   }
-  const { data: regs, error: regErr } = await db.from('fix_regressions').select('fix_attempt_id, created_at').eq('project_id', projectId).gte('created_at', since).limit(2000)
+  const { data: regs, error: regErr } = await readRows('fix_regressions', (count) => db.from('fix_regressions').select('fix_attempt_id, created_at', { count }).eq('project_id', projectId).gte('created_at', since))
   if (regErr) return null
   const fixes: ShippedFix[] = attempts.map((a) => ({
     id: a.id,

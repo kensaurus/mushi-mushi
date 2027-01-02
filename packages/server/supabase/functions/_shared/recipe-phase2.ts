@@ -37,6 +37,7 @@ import {
 } from './portfolio-rules.ts'
 import type { DeclaredAuthSettings } from './supabase-config-toml.ts'
 import { accountRegisterRules, REGISTER_COLUMNS, registerFromRows, type RegisterRow } from './accounts-register.ts'
+import { readRows } from './paged-read.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -362,7 +363,7 @@ export async function collectOrgPortfolio(db: Db, organizationId: string, deps: 
     const [snapsRes, settingsRes, ciRes, ghRes] = await Promise.all([
       db.from('app_recipe_snapshots').select('project_id, manifest').in('project_id', ids).eq('is_current', true),
       db.from('project_settings').select('project_id, slack_channel_id, sentry_dsn, sentry_org_slug').in('project_id', ids),
-      db.from('ci_workflow_runs').select('project_id, repo, est_billable_minutes, started_at').in('project_id', ids).gte('started_at', new Date(now.getTime() - 30 * 86400_000).toISOString()).limit(20000),
+      readRows('ci_workflow_runs', (count) => db.from('ci_workflow_runs').select('project_id, repo, est_billable_minutes, started_at', { count }).in('project_id', ids).gte('started_at', new Date(now.getTime() - 30 * 86400_000).toISOString())),
       db.from('connector_snapshots').select('project_id, snapshot').in('project_id', ids).eq('kind', 'github').eq('is_current', true).eq('ok', true),
     ])
     // A failed read must not look like "nothing is wrong": stop before the sweep.
@@ -468,7 +469,7 @@ export async function collectOrgPortfolio(db: Db, organizationId: string, deps: 
   const rowsOfRegister = (registerRows ?? []) as unknown as RegisterRow[]
   const domainIds = rowsOfRegister.filter((r) => r.kind === 'domain').map((r) => r.id)
   const { data: domainUses, error: usesError } = domainIds.length
-    ? await db.from('portfolio_resource_uses').select('resource_id, project_id').in('resource_id', domainIds).limit(5000)
+    ? await readRows('portfolio_resource_uses', (count) => db.from('portfolio_resource_uses').select('resource_id, project_id', { count }).in('resource_id', domainIds))
     : { data: [], error: null }
   if (usesError) throw new Error(`collectOrgPortfolio: could not read domain uses, findings left as they were: ${usesError.message}`)
   // A domain finding names the projects that use the domain, so the read filters

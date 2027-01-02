@@ -80,7 +80,7 @@ import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-sc
 import { resolveBranchForConnect } from '../../_shared/github-branch.ts';
 import { canMergeReportGroups, mergeReportGroups } from '../../_shared/report-groups.ts';
 import { groupsView, type GroupReportRow, type GroupRow } from '../../_shared/report-group-view.ts';
-import { readAllPages, type PagedRead } from '../../_shared/paged-read.ts';
+import { readAllPages, type PagedRead, readRows } from '../../_shared/paged-read.ts';
 import { noPrCategoryFromError, noPrErrorText, parseDeclaredVerdict } from '../../_shared/cloud-agent-no-pr.ts';
 import type { NoPrCategory } from '../../_shared/agent-verdict.ts';
 import { viewerOnly } from '../viewer-gate.ts';
@@ -1824,13 +1824,12 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const storedByFix = new Map<string, StoredEvent[]>();
     const fixIds = (fixes ?? []).map((f) => f.id as string);
     if (fixIds.length > 0) {
-      const storedResult = await db
+      const storedResult = await readRows('fix_events', (count) => db
         .from('fix_events')
-        .select('fix_attempt_id, kind, status, label, detail, at')
+        .select('fix_attempt_id, kind, status, label, detail, at', { count })
         .eq('project_id', projectId)
         .in('fix_attempt_id', fixIds)
-        .order('at', { ascending: false })
-        .limit(2000);
+        .order('at', { ascending: false }));
       // A gateway 525 with an empty body is `{ message: '' }` plus the HTTP status on the result:
       // pass the result so dbError answers 503, not a reported 500 DbError.
       if (storedResult.error) return dbError(c, storedResult.error, storedResult);

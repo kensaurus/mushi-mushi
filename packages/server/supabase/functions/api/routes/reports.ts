@@ -94,6 +94,7 @@ import { breakdownsShown } from '../../_shared/breakdowns-shown.ts';
 import { loadSecurityFindings, parseAuditFiledFilter, parseFixStateFilter, UNSORTED_FILING_FILTER, unsortedFilers, parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER, securityFixStates } from '../../_shared/security-findings.ts';
 import { withSentryQuiet, type SentryLinkState } from '../../_shared/fix-queue.ts';
 import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readFirstVisit, readSentryLinks, SENTRY_LINKS_MAX } from '../../_shared/live-proof.ts';
+import { readRows } from '../../_shared/paged-read.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
@@ -510,14 +511,15 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       });
     }
 
-    const { data: rows } = await db
+    const { data: rows, error: rowsError } = await readRows('reports', (count) => db
       .from('reports')
-      .select('severity, status, created_at')
+      .select('severity, status, created_at', { count })
       .in('project_id', projectIds)
       .eq('lane', 'bug')
       .or(SAMPLE_REPORT_OR_FILTER)
       .gte('created_at', sinceIso)
-      .neq('status', 'dismissed');
+      .neq('status', 'dismissed'));
+    if (rowsError) return dbError(c, rowsError);
 
     const bySeverity = { critical: 0, high: 0, medium: 0, low: 0 } as Record<string, number>;
     // Still open (not fixed, resolved or verified): "10 critical" read as 10
@@ -547,40 +549,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           bucket[r.severity as 'critical' | 'high' | 'medium' | 'low'] += 1;
       }
     }
-    // PostgREST caps the row read at 1000. One app stays on that scan. All
-    // apps (more than one id, because a pin narrows this list to one) replaces
-    // the headline counts with exact counts so a busy team is not undercounted.
-    // The sparkline is that same scan. When it is shorter than the exact total,
-    // byDayCapped tells the console to hide it — another per-day count fan-out
-    // on top of these queries would not be worth the round trips.
-    let total = (rows ?? []).length;
-    const scanned = total;
-    if (projectIds.length > 1) {
-      const severities = ['critical', 'high', 'medium', 'low'] as const;
-      const windowQuery = () =>
-        db
-          .from('reports')
-          .select('id', { count: 'exact', head: true })
-          .in('project_id', projectIds)
-          .eq('lane', 'bug')
-          .or(SAMPLE_REPORT_OR_FILTER)
-          .gte('created_at', sinceIso)
-          .neq('status', 'dismissed');
-      const [exactTotal, ...parts] = await Promise.all([
-        mustCount(windowQuery()),
-        ...severities.flatMap((sev) => [
-          mustCount(windowQuery().eq('severity', sev)),
-          mustCount(windowQuery().eq('severity', sev).not('status', 'in', '(fixed,resolved,verified,dismissed)')),
-        ]),
-      ]);
-      total = exactTotal;
-      severities.forEach((sev, i) => {
-        bySeverity[sev] = parts[i * 2] ?? 0;
-        openBySeverity[sev] = parts[i * 2 + 1] ?? 0;
-      });
-    }
+    // Every row was read, page by page, so the tiles, the days and the total are one count.
+    const total = (rows ?? []).length;
     const byDay = Array.from(dayBuckets.entries()).map(([day, counts]) => ({ day, ...counts }));
-    const byDayCapped = projectIds.length > 1 && total > scanned;
     return c.json({
       ok: true,
       data: {
@@ -588,7 +559,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         bySeverity,
         openBySeverity,
         byDay,
-        byDayCapped,
+        // Read by consoles from before 2027-01-02, which hid the days of a capped read.
+        byDayCapped: false,
         total,
       },
     });

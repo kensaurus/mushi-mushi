@@ -19,7 +19,7 @@ import {
 } from './fix-report-truth.ts'
 import { isBugFix } from './upkeep-link.ts'
 import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
-import { readAllPages, type PageCount, type PageResult } from './paged-read.ts'
+import { readAllPages, type PageCount, type PageResult, readRows } from './paged-read.ts'
 import { reportTitle } from './report-display-title.ts'
 import type { AskStatus } from './person-changes-status.ts'
 import { loadAskStatuses } from './person-changes-db.ts'
@@ -283,7 +283,7 @@ export async function loadReportFixTruths(
     chunk(ids, ID_CHUNK).map(async (part) => {
       const [repRes, attRes] = await Promise.all([
         db.from('reports').select('id, project_id, status, reopened_at, title, summary, sentry_issue_url, component').in('id', part),
-        db.from('fix_attempts').select(TRUTH_ATTEMPT_COLUMNS).in('report_id', part).limit(2000),
+        readRows('fix_attempts', (count) => db.from('fix_attempts').select(TRUTH_ATTEMPT_COLUMNS, { count }).in('report_id', part)),
       ])
       for (const r of (repRes.data ?? []) as ReportTitleRow[]) reports.set(r.id, r)
       for (const a of (attRes.data ?? []) as Array<TruthAttempt & { project_id?: string }>) attempts.push(a)

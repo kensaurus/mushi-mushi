@@ -27,6 +27,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { RADAR_VULN_GATE } from '../_shared/radar/gates.ts'
 import { runVulnWatch, vulnTablesMissing } from '../_shared/vuln-watch-db.ts'
 import { defaultVulnWatchDeps } from '../_shared/vuln-watch-deps.ts'
+import { readRows } from '../_shared/paged-read.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -71,13 +72,12 @@ async function handler(req: Request): Promise<Response> {
   }
   const ids = [...new Set((repos ?? []).map((r: { project_id: string }) => r.project_id))]
 
-  const { data: lastRuns } = await db
+  const { data: lastRuns } = await readRows('gate_runs', (count) => db
     .from('gate_runs')
-    .select('project_id, started_at')
+    .select('project_id, started_at', { count })
     .eq('gate', RADAR_VULN_GATE)
     .in('project_id', ids.length ? ids : [NO_ID])
-    .order('started_at', { ascending: false })
-    .limit(2000)
+    .order('started_at', { ascending: false }))
   const last = new Map<string, number>()
   for (const r of (lastRuns ?? []) as Array<{ project_id: string; started_at: string }>) {
     if (!last.has(r.project_id)) last.set(r.project_id, Date.parse(r.started_at))

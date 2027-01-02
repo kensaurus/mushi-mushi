@@ -30,6 +30,7 @@ import { recentReportCounts } from '../../_shared/sample-report.ts'
 import { MCP_TOOL_COUNTS } from '../../_shared/mcp-tool-counts.ts'
 import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
 import { editorAgentsConnection, editorLastCallIsConnected, summarizeEditorKeys } from '../../_shared/editor-connection.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -327,11 +328,11 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
 
     // Fetch recent report counts (last 30 days) — best-effort; silently skip on error.
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-    const { data: reportRows } = await db
+    const { data: reportRows } = await readRows('reports', (count) => db
       .from('reports')
-      .select('project_id, metadata_source:custom_metadata->>source')
+      .select('project_id, metadata_source:custom_metadata->>source', { count })
       .in('project_id', accessibleIds)
-      .gte('created_at', thirtyDaysAgo)
+      .gte('created_at', thirtyDaysAgo))
     // The labelled sample bug a new project starts with is not a report: it is
     // counted apart and named as hidden.
     const { recent: recentCountByProject, sample: sampleCountByProject } = recentReportCounts(reportRows ?? [])

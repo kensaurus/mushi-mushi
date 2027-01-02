@@ -43,6 +43,7 @@ import type { DeciderKind } from './fix-decisions.ts'
 import { countsAsPerson, isUnverifiedConsole } from './person-proof.ts'
 import { OUTSIDE_FIX_AGENT } from './auto-decide.ts'
 import { isBugFix } from './upkeep-link.ts'
+import { readRows } from './paged-read.ts'
 
 const SUPERVISION_DAYS = 30
 const DAY_MS = 86_400_000
@@ -212,10 +213,10 @@ export async function loadFixSupervision(db: SupabaseClient, projectId: string, 
   // Attention from before the window can still be the read that preceded a decision in it.
   const attentionSince = new Date(now.getTime() - 2 * SUPERVISION_DAYS * DAY_MS).toISOString()
   const [decisions, attention, regressed, ships] = await Promise.all([
-    db.from('fix_decisions').select('fix_attempt_id, decision, decided_by_kind, actor_evidence, decided_at').eq('project_id', projectId).gte('decided_at', since).limit(2000),
-    db.from('fix_attention_events').select('fix_attempt_id, source, actor_kind, dwell_bucket, state, at').eq('project_id', projectId).eq('actor_kind', 'person').gte('at', attentionSince).limit(5000),
-    db.from('fix_attempts').select('id').eq('project_id', projectId).not('regressed_at', 'is', null).gte('regressed_at', since).limit(2000),
-    db.from('fix_attempts').select('id, shipped_at').eq('project_id', projectId).gte('shipped_at', since).limit(2000),
+    readRows('fix_decisions', (count) => db.from('fix_decisions').select('fix_attempt_id, decision, decided_by_kind, actor_evidence, decided_at', { count }).eq('project_id', projectId).gte('decided_at', since)),
+    readRows('fix_attention_events', (count) => db.from('fix_attention_events').select('fix_attempt_id, source, actor_kind, dwell_bucket, state, at', { count }).eq('project_id', projectId).eq('actor_kind', 'person').gte('at', attentionSince)),
+    readRows('fix_attempts', (count) => db.from('fix_attempts').select('id', { count }).eq('project_id', projectId).not('regressed_at', 'is', null).gte('regressed_at', since)),
+    readRows('fix_attempts', (count) => db.from('fix_attempts').select('id, shipped_at', { count }).eq('project_id', projectId).gte('shipped_at', since)),
   ])
   if (decisions.error) return null
   const allDecisions = (decisions.data ?? []) as DecisionRow[]
@@ -247,7 +248,7 @@ export async function loadFixSupervision(db: SupabaseClient, projectId: string, 
  */
 export async function loadVerifiedIds(db: SupabaseClient, projectId: string, decisions: readonly DecisionRow[]): Promise<Set<string> | null> {
   const ids = new Set(decisions.filter((d) => d.actor_evidence === 'person_verified').map((d) => d.fix_attempt_id))
-  const { data, error } = await db.from('fix_hold_decisions').select('fix_attempt_id').eq('project_id', projectId).eq('evidence', 'person_verified').in('outcome', ['fine', 'needs_fix']).limit(5000)
+  const { data, error } = await readRows('fix_hold_decisions', (count) => db.from('fix_hold_decisions').select('fix_attempt_id', { count }).eq('project_id', projectId).eq('evidence', 'person_verified').in('outcome', ['fine', 'needs_fix']), { by: 'fix_attempt_id' })
   if (error) return error.code === '42P01' || error.code === 'PGRST205' ? ids : null
   for (const r of (data ?? []) as Array<{ fix_attempt_id: string }>) ids.add(r.fix_attempt_id)
   return ids

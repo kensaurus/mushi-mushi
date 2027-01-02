@@ -33,6 +33,7 @@ import { severityRank, type VulnSeverity } from '../../_shared/vuln-watch.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const VULN_SCANS_PER_HOUR = 6
@@ -173,11 +174,10 @@ async function getVulns(c: Context, deps: VulnRouteDeps): Promise<Response> {
   if (access instanceof Response) return access
   if (await vulnTablesMissing(db)) return c.json({ ok: true, data: { available: false, lastRun: null, dailyLimit: DEFAULT_DAILY_LIMIT, filedToday: 0, counts: null, groups: [] } })
   const [rowsRes, runRes, settingsRes, filedRes] = await Promise.all([
-    db.from('dependency_vulns')
-      .select('id, kind, ecosystem, package_name, installed_version, dev, direct, source_path, source_line, advisory_id, cve_ids, title, advisory_url, severity, fixed_version, kev, epss, imported, group_key, status, dismissed_reason, report_id, first_seen_at')
+    readRows('dependency_vulns', (count) => db.from('dependency_vulns')
+      .select('id, kind, ecosystem, package_name, installed_version, dev, direct, source_path, source_line, advisory_id, cve_ids, title, advisory_url, severity, fixed_version, kev, epss, imported, group_key, status, dismissed_reason, report_id, first_seen_at', { count })
       .eq('project_id', access.projectId)
-      .in('status', ['open', 'dismissed'])
-      .limit(2000),
+      .in('status', ['open', 'dismissed'])),
     db.from('gate_runs').select('id, status, summary, commit_sha, completed_at, started_at').eq('project_id', access.projectId).eq('gate', RADAR_VULN_GATE).order('started_at', { ascending: false }).limit(1).maybeSingle(),
     db.from('project_settings').select('vuln_reports_daily_limit').eq('project_id', access.projectId).maybeSingle(),
     db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', access.projectId).eq('source', 'security_advisory').gte('created_at', startOfUtcDay(deps.now())),

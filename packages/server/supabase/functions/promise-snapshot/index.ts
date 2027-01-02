@@ -21,6 +21,7 @@ import { startCronRun } from '../_shared/telemetry.ts'
 import { buildPromiseHealth } from '../_shared/promise-health.ts'
 import { loadPromiseHealthInputs } from '../_shared/promise-health-db.ts'
 import { promiseSeriesRows, writePromiseSeries } from '../_shared/promise-series.ts'
+import { readRows } from '../_shared/paged-read.ts'
 
 const log = rootLog.child('promise-snapshot')
 /** Apps computed at once: each computation is a few dozen reads. */
@@ -37,7 +38,7 @@ app.post('/promise-snapshot', async (c) => {
   const db = getServiceClient()
   const cron = await startCronRun(db, 'promise-snapshot', 'cron')
   try {
-    const { data: projects, error } = await db.from('projects').select('id').order('id').limit(MAX_PROJECTS)
+    const { data: projects, error } = await readRows('projects', (count) => db.from('projects').select('id', { count }), { atMost: MAX_PROJECTS })
     if (error) throw new Error(`projects: ${error.message}`)
     const ids = ((projects ?? []) as Array<{ id: string }>).map((p) => p.id)
     const now = new Date()

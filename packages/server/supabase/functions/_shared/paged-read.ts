@@ -68,3 +68,49 @@ export async function readAllPages<T>(
   const truncated = total !== null ? total > rows.length : rows.length >= opts.maxRows
   return { rows, truncated, total }
 }
+
+/** A query before its page is asked for (a supabase-js builder). */
+interface Pageable {
+  order(column: string, opts: { ascending: boolean }): { range(from: number, to: number): PromiseLike<PageResult<unknown> & { status?: number }> }
+}
+
+/** The rows a builder answers with; an untyped one (`any`) gives `any[]`. */
+// deno-lint-ignore no-explicit-any
+type RowsOf<Q> = 0 extends 1 & Q ? any[] : Awaited<Q> extends infer A ? (A extends { data: infer D } ? NonNullable<D> : never) : never
+
+/** Above this a sum is no page view any more: the read says so instead of giving a part as the whole. */
+const SUM_MAX_ROWS = 50_000
+
+/**
+ * Every row of one query, in the `{ data, error }` shape of a single request, so a caller that adds
+ * up, counts or decides keeps its own error handling:
+ *
+ *   await readRows('fixes of the week', (count) => db.from('fix_attempts').select('id', { count }).eq(…))
+ *
+ * The query keeps its own order; `by` (a unique column, or several) is added so pages never overlap.
+ * More than SUM_MAX_ROWS is an error. With `atMost` the caller wants a list: it gets that many rows.
+ */
+export async function readRows<Q>(
+  what: string,
+  query: (count: PageCount) => Q,
+  opts: { by?: string | readonly string[]; atMost?: number } = {},
+): Promise<{ data: RowsOf<Q> | null; error: { message: string; code?: string } | null; status?: number }> {
+  const max = opts.atMost ?? SUM_MAX_ROWS
+  const rows: unknown[] = []
+  const all = () => rows as RowsOf<Q>
+  let total: number | null = null
+  while (rows.length < max) {
+    const from = rows.length
+    const want = Math.min(DEFAULT_PAGE_ROWS, max - from)
+    let q = query(from === 0 ? 'exact' : undefined) as unknown as Pageable
+    for (const column of [opts.by ?? 'id'].flat()) q = q.order(column, { ascending: true }) as unknown as Pageable
+    const { data, error, count, status } = await (q as unknown as ReturnType<Pageable['order']>).range(from, from + want - 1)
+    if (error) return { data: null, error, status }
+    if (typeof count === 'number') total = count
+    const page = data ?? []
+    rows.push(...page)
+    if (page.length === 0 || (total === null ? page.length < want : rows.length >= total)) return { data: all(), error: null }
+  }
+  if (opts.atMost === undefined && (total === null || total > rows.length)) return { data: null, error: { message: `${what}: more than ${max} rows` } }
+  return { data: all(), error: null }
+}

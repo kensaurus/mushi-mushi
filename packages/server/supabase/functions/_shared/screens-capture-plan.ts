@@ -20,6 +20,7 @@ import { UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
 import { captureBudgetPages, capturePagePlan, captureScreensKnown, exploreVisitorRoutes, newWebCaptureProgress, newWorkerCaptureProgress, webCaptureUrl, type ExploreBudget, type WorkerCaptureProgress } from './screens-capture-queue.ts'
 import { expireQueuedCaptures, openWorkerCapture, type CaptureRunRow } from './screens-capture-io.ts'
 import { canonicalRoute } from './app-sessions.ts'
+import { readRows } from './paged-read.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -29,13 +30,12 @@ const VISITS_READ = 2000
 
 /** The app's own page visits in the last 7 days, per route. Best effort: none on an error. */
 export async function pageVisits(db: Db, projectId: string, now: Date): Promise<Array<{ route: string; visits: number }>> {
-  const { data, error } = await db
+  const { data, error } = await readRows('session_page_views', (count) => db
     .from('session_page_views')
-    .select('route')
+    .select('route', { count })
     .eq('project_id', projectId)
     .gte('ts', new Date(now.getTime() - VISITS_WINDOW_MS).toISOString())
-    .order('ts', { ascending: false })
-    .limit(VISITS_READ)
+    .order('ts', { ascending: false }), { atMost: VISITS_READ })
   if (error) {
     clog.warn('page visits unreadable; the capture takes the launch screen only', { projectId, err: errorForLog(error) })
     return []

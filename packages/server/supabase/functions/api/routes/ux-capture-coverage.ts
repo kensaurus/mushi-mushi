@@ -39,6 +39,7 @@ import { log } from '../../_shared/logger.ts'
 import { errorForLog } from '../../_shared/log-error.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 import { canonicalRoute } from '../../_shared/app-sessions.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -53,13 +54,12 @@ type Db = ReturnType<typeof getServiceClient>
 
 /** Routes the app's visitors opened in the last 7 days, each once. Best effort: none on an error. */
 async function visitorRoutes(db: Db, projectId: string, now: Date): Promise<string[]> {
-  const { data, error } = await db
+  const { data, error } = await readRows('session_page_views', (count) => db
     .from('session_page_views')
-    .select('route')
+    .select('route', { count })
     .eq('project_id', projectId)
     .gte('ts', new Date(now.getTime() - VISITS_WINDOW_MS).toISOString())
-    .order('ts', { ascending: false })
-    .limit(VISITS_READ)
+    .order('ts', { ascending: false }), { atMost: VISITS_READ })
   if (error) return []
   // One page, one path: the console's old base path folds into its page (review r8 #30).
   return [...new Set(((data ?? []) as Array<{ route: string | null }>).map((r) => r.route).filter((r): r is string => typeof r === 'string' && r.startsWith('/')).map(canonicalRoute))]

@@ -19,6 +19,7 @@ import { diagnosesStopped } from '../../_shared/quota.ts';
 import { projectHasOwnLlmKey } from '../../_shared/byok.ts';
 import { historyLoss, type HistoryLoss } from '../../_shared/retention-policy.ts';
 import { assertTargetProjectAccess, callerProjectIds, callerReachableProjectIds, dbError, isOneAppKey, memberTeams, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
+import { readRows } from '../../_shared/paged-read.ts';
 
 /** Stripe price IDs of the annual (flat-rate, no overage) base prices. */
 function annualBasePriceIds(): Set<string> {
@@ -363,11 +364,11 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
         .select('project_id, organization_id, stripe_customer_id, default_payment_ok, email, updated_at')
         .in('organization_id', orgIds)
         .order('updated_at', { ascending: false }),
-      db
+      readRows('usage_events', (count) => db
         .from('usage_events')
-        .select('project_id, event_name, quantity, occurred_at')
+        .select('project_id, event_name, quantity, occurred_at', { count })
         .in('project_id', projectIds)
-        .gte('occurred_at', periodStart.toISOString()),
+        .gte('occurred_at', periodStart.toISOString())),
       // 30-day daily rollup of `reports_ingested` per project — drives the
       // sparkline on each /billing card. Pre-aggregated server-side via the
       // `billing_reports_ingested_daily_rollup` RPC (migration
