@@ -152,6 +152,25 @@ describe('runCiCollector', () => {
     expect(db.table('ci_collector_state')[0].permissions['kensaurus/yen-yen']).toMatchObject({ visibility: 'private', visibilityCheckedAt: nextDay.toISOString() })
   })
 
+  it('reads what decides about the main branch before newer pull request runs take the tick', async () => {
+    const db = makeFakeDb({ project_repos: [{ project_id: P1, repo_url: 'https://github.com/kensaurus/glot.it', github_app_installation_id: null, default_branch: 'trunk' }] })
+    const on = (id: number, name: string, over: Record<string, unknown>) => ({ ...run(id, 'completed', 60 - id), name, head_branch: 'trunk', ...over })
+    // GitHub's order, newest first: three pull request runs, then the newest and an older run of the label check.
+    const gh = github({
+      runs: [
+        on(9, 'CI', { event: 'pull_request', head_branch: 'feat/a' }),
+        on(8, 'Scan', { event: 'pull_request', head_branch: 'feat/a' }),
+        on(7, 'CI', { event: 'dynamic' }),
+        on(5, 'Sync labels', {}),
+        on(3, 'Sync labels', { conclusion: 'failure' }),
+      ],
+    })
+    // Four calls: the run list, the runner list, the visibility, and the jobs of one run.
+    await runCiCollector(db as never, deps(gh.fetchImpl), { calls: 4 })
+    expect(gh.calls.filter((u) => u.includes('/jobs')).map((u) => Number(/runs\/(\d+)/.exec(u)![1]))).toEqual([5])
+    expect(db.table('ci_jobs').map((j) => j.run_id)).toEqual([5])
+  })
+
   it('shares the tick budget, least recently collected project first', async () => {
     const repos = Array.from({ length: 12 }, (_, i) => ({ project_id: i === 0 ? P1 : `2000000${i.toString(16)}-0000-4000-8000-000000000000`, repo_url: `https://github.com/acme/app${i}`, github_app_installation_id: null }))
     const db = makeFakeDb({

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DevianceFinding, DevianceRun, RecipeIssue } from '../../lib/recipeTypes'
-import { allFilesFixPrompt, designLead, fileFixPrompt, formatNoteGroups, formatNotesPrompt, groupFindingsByFile, totalFindings } from './designFindings'
+import { allFilesFixPrompt, designLead, fileFixPrompt, formatNoteGroups, formatNotesPrompt, groupFindingsByFile } from './designFindings'
+import { totalFindings } from './designStates'
 import { issueCodeLabel } from '../recipe/recipeIssueLabels'
 
 // mushi-mushi-allowlist: the hex values here are design-drift finding text under test, never a UI colour.

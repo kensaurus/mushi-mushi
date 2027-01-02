@@ -355,7 +355,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
           strip="hub"
           description="Every app at once: what is broken, out of date or behind, and what to fix for all of them."
           helpTitle="About apps"
-          helpWhatIsIt="The apps that need you lead, worst first, each with one thing to do. Below, one row per app: open bugs, risks, SDK, release age, CI failures today and the SDK's last check-in, darker where it is worse. Cards shows the same apps as cards. Under them, Fix once is a problems × apps grid: a dot where a problem is open, one button that copies the fix for all of them. Releases, Payments, Spend and Digest are tabs. Accounts and resilience (on Spend) lists every account your apps depend on, who owns it, and who else can get in if that person cannot. It holds only what you declare: Mushi Mushi cannot see a provider's own settings."
+          helpWhatIsIt="The apps that need you lead, worst first, each with one thing to do. Below, one row per app: open bugs, risks, SDK, release age, code checks failing and the SDK's last check-in, darker where it is worse. Cards shows the same apps as cards. Under them, Fix once is a problems × apps grid: a dot where a problem is open, one button that copies the fix for all of them. Releases, Payments, Spend and Digest are tabs. Accounts and resilience (on Spend) lists every account your apps depend on, who owns it, and who else can get in if that person cannot. It holds only what you declare: Mushi Mushi cannot see a provider's own settings."
           helpHowToUse="Start with the filled button. Point at an app to light it everywhere; click a row to pin it (Esc clears). A hatched cell means no data, never a pass. Copy a fix-once prompt into your editor to fix the same problem in every repo."
           helpFlowPath="/portfolio"
         >
@@ -414,8 +414,8 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                     <ul className="divide-y divide-edge-subtle text-xs" aria-busy="true" data-testid="portfolio-loading-apps">
                       {teamApps.map((app) => (
                         <li key={app.projectId} className="flex items-center justify-between gap-3 py-2">
-                          <span className="min-w-0 truncate font-medium text-fg">{app.name}</span>
-                          <span className="flex shrink-0 gap-1.5" aria-hidden="true">
+                          <span className="max-w-3/5 shrink-0 truncate font-medium text-fg">{app.name}</span>
+                          <span className="flex min-w-0 gap-1.5" aria-hidden="true">
                             {[0, 1, 2, 3, 4, 5].map((i) => (
                               <span key={i} className="h-3 w-10 rounded-sm bg-surface-overlay motion-safe:animate-pulse" />
                             ))}

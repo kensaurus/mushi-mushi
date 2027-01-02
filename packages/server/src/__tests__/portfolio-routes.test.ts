@@ -12,6 +12,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { countReads } from './__stubs__/counting-db.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { refuseCombinedRuns } from './__stubs__/refuse-combined-runs.ts'
+import { ciSignal } from '../../supabase/functions/_shared/project-home.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
   getServiceClient: () => {
@@ -312,7 +313,7 @@ describe('GET /v1/admin/orgs/:orgId/portfolio', () => {
     // The cards composed only after every batch read and the findings (about 0.9 s live, 2026-12-03).
     const log: string[] = []
     const real = compose.composeRecipe
-    const { app } = harness(seed({}, { readDelayMs: (table) => (log.push(`db:${table}`), 0) }), {
+    const { app } = harness(seed({ project_repos: [{ id: 'r1', project_id: pid(1), repo_url: 'https://github.com/acme/web' }] }, { readDelayMs: (table) => (log.push(`db:${table}`), 0) }), {
       composeRecipe: (async (db: never, deps: never, id: string) => {
         log.push('compose')
         return real(db, deps, id)
@@ -321,7 +322,7 @@ describe('GET /v1/admin/orgs/:orgId/portfolio', () => {
     const res = await app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)
     expect(res.status).toBe(200)
     expect(res.body.data.cards.filter((c: { error: string | null }) => c.error === null)).toHaveLength(7)
-    // ci_jobs is one of the batch reads (today's CI failures).
+    // ci_jobs is one of the batch reads (the failing code checks).
     expect(log).toContain('db:ci_jobs')
     expect(log.indexOf('compose')).toBeGreaterThan(-1)
     expect(log.indexOf('compose')).toBeLessThan(log.indexOf('db:ci_jobs'))
@@ -347,63 +348,52 @@ describe('GET /v1/admin/orgs/:orgId/portfolio', () => {
   })
 })
 
-describe('portfolio CI failures today (Apps heat grid, 2026-11-18)', () => {
-  const job = (n: number, over: Record<string, unknown>) => ({ id: `job-${n}`, project_id: pid(1), repo: 'acme/web', workflow_name: 'CI', job_name: `check ${n}`, head_branch: 'main', ci_kind: 'code_failure', infra: false, completed_at: '2026-10-02T09:00:00Z', ...over })
-
-  it('counts code failures since UTC midnight per app with a repo; no repo reads null, not 0', async () => {
-    const db = seed({
-      project_repos: [{ id: 'r1', project_id: pid(1) }, { id: 'r3', project_id: pid(3) }],
-      ci_jobs: [
-        job(1, {}),
-        job(2, { completed_at: '2026-10-02T00:30:00Z' }),
-        // Yesterday (UTC), a lost runner, and a pass do not count.
-        job(3, { completed_at: '2026-10-01T23:59:00Z' }),
-        job(4, { ci_kind: 'runner_lost', infra: true }),
-        job(5, { ci_kind: 'passed' }),
-      ],
-    })
+describe("portfolio failing code checks: Home's own number (Apps heat grid)", () => {
+  const repo = (n: number, over: Record<string, unknown> = {}) => ({ id: `r${n}`, project_id: pid(n), repo_url: 'https://github.com/acme/web', is_primary: true, created_at: '2026-01-01T00:00:00Z', default_branch: 'main', ...over })
+  const job = (n: number, over: Record<string, unknown> = {}) => ({ id: `job-${n}`, project_id: pid(1), repo: 'acme/web', run_id: n, run_attempt: 1, workflow_name: 'CI', event: 'push', job_name: 'test', head_branch: 'main', status: 'completed', conclusion: 'failure', infra: false, gh_created_at: new Date(Date.parse('2026-09-28T00:00:00Z') + n * 3_600_000).toISOString(), completed_at: null, ...over })
+  const read = async (ci_jobs: unknown[], project_repos: unknown[] = [repo(1)]) => {
+    const db = seed({ project_repos, ci_jobs })
     const res = await harness(db).app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)
-    const by = (id: string) => res.body.data.cards.find((c: { projectId: string }) => c.projectId === id)
-    expect(by(pid(1)).ciFailsToday).toBe(2)
-    expect(by(pid(3)).ciFailsToday).toBe(0)
-    expect(by(pid(2)).ciFailsToday).toBeNull()
-    expect(res.body.data.readErrors).toEqual([])
+    return { body: res.body.data, of: (n: number) => res.body.data.cards.find((c: { projectId: string }) => c.projectId === pid(n)) }
+  }
+  const home = (jobs: unknown[]) => ciSignal({ repo: 'acme/web', branch: 'main', jobs: jobs as never, now: NOW }).failing ?? 0
+
+  it('counts what failed days ago and still fails, as Home does; no repo reads null, not 0', async () => {
+    const jobs = [job(1, { workflow_name: 'Nightly scan' }), job(2, { job_name: 'lint' }), job(2, { id: 'job-2b' }), job(3, { workflow_name: 'Docs', conclusion: 'success' })]
+    const { of, body } = await read(jobs, [repo(1), repo(3)])
+    expect(of(1).ciFailsToday).toBe(3)
+    expect(of(1).ciFailsToday).toBe(home(jobs))
+    expect(of(3).ciFailsToday).toBe(0)
+    expect(of(2).ciFailsToday).toBeNull()
+    expect(body.readErrors).toEqual([])
   })
 
-  it('a check that passed on a later run, or failed twice, is not counted again; another branch is its own check', async () => {
-    const db = seed({
-      project_repos: [{ id: 'r1', project_id: pid(1) }],
-      ci_jobs: [
-        job(1, { job_name: 'lint', completed_at: '2026-10-02T08:00:00Z' }),
-        job(2, { job_name: 'lint', completed_at: '2026-10-02T09:00:00Z', ci_kind: 'passed' }),
-        job(3, { job_name: 'test', completed_at: '2026-10-02T08:00:00Z' }),
-        job(4, { job_name: 'test', completed_at: '2026-10-02T09:00:00Z' }),
-        job(5, { job_name: 'lint', head_branch: 'feat/a', completed_at: '2026-10-02T07:00:00Z' }),
-      ],
-    })
-    const res = await harness(db).app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)
-    const card = res.body.data.cards.find((c: { projectId: string }) => c.projectId === pid(1))
-    expect(card.ciFailsToday).toBe(2)
+  it.each([['success'], ['skipped'], [null]])('a newer run of the same workflow settles an old failure (%s)', async (conclusion) => {
+    const jobs = [job(1), job(5, { conclusion, status: conclusion ? 'completed' : 'in_progress' })]
+    expect((await read(jobs)).of(1).ciFailsToday).toBe(0)
+    expect(home(jobs)).toBe(0)
   })
 
-  it('counts the code people have: not a pull request, not the update bot, not a side branch of a known repo', async () => {
-    const db = seed({
-      project_repos: [{ id: 'r1', project_id: pid(1), default_branch: 'main' }],
-      ci_jobs: [
-        job(1, { event: 'push' }),
-        job(2, { event: 'schedule' }),
-        job(3, { event: 'pull_request', head_branch: 'feat/a' }),
-        job(4, { event: 'dynamic', job_name: 'Dependabot' }),
-        job(5, { event: 'push', head_branch: 'feat/b' }),
-      ],
-    })
-    const res = await harness(db).app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)
-    const card = res.body.data.cards.find((c: { projectId: string }) => c.projectId === pid(1))
-    expect(card.ciFailsToday).toBe(2)
+  it('a second attempt that passed settles the first', async () => {
+    const jobs = [job(4), job(4, { id: 'again', run_attempt: 2, conclusion: 'success' })]
+    expect((await read(jobs)).of(1).ciFailsToday).toBe(0)
+    expect(home(jobs)).toBe(0)
+  })
+
+  it('counts the code people have: not a pull request, the update bot, a side branch, a stopped machine, or a second repo', async () => {
+    const jobs = [
+      job(1),
+      job(2, { workflow_name: 'A', event: 'pull_request' }),
+      job(3, { workflow_name: 'B', event: 'dynamic' }),
+      job(4, { workflow_name: 'C', head_branch: 'feat/b' }),
+      job(5, { workflow_name: 'D', infra: true }),
+      job(6, { workflow_name: 'E', repo: 'acme/tools' }),
+    ]
+    expect((await read(jobs, [repo(9, { id: 'r9', project_id: pid(1), repo_url: 'https://github.com/acme/tools', is_primary: false }), repo(1)])).of(1).ciFailsToday).toBe(1)
   })
 
   it('a failed CI read is unknown on every card and named, never 0', async () => {
-    const db = seed({ project_repos: [{ id: 'r1', project_id: pid(1) }] }, { failRead: (t: string) => (t === 'ci_jobs' ? 'relation "ci_jobs" is unavailable' : null) })
+    const db = seed({ project_repos: [repo(1)] }, { failRead: (t: string) => (t === 'ci_jobs' ? 'relation "ci_jobs" is unavailable' : null) })
     const res = await harness(db).app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)
     expect(res.status).toBe(200)
     for (const card of res.body.data.cards) {

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   resolve: null as ((value: unknown) => void) | null,
   saved: [] as unknown[],
   rolledBack: [] as string[],
+  refuseRollback: false,
   rollbackArgs: [] as unknown[][],
   removed: [] as string[],
   restored: [] as unknown[],
@@ -32,6 +33,7 @@ vi.mock('../../lib/qualityGate', async (importOriginal) => {
     rollbackRelease: async (id: string, ...rest: unknown[]) => {
       mocks.rolledBack.push(id)
       mocks.rollbackArgs.push(rest)
+      if (mocks.refuseRollback) return { ok: false, error: { code: 'X', message: 'Not now.' } }
       return {
         ok: true,
         data: {
@@ -444,5 +446,25 @@ describe('MergeQueuePanel as a picture (2026-11-18)', () => {
     expect([...result.querySelectorAll('[data-testid="release-t1-result-step"]')].map((li) => li.getAttribute('data-status'))).toEqual(['done', 'skipped'])
     // Done once: the button does not offer a second rollback.
     expect(host.querySelector('[data-testid="release-t1-rollback"]')).toBeNull()
+  })
+
+  it('a refused rollback keeps the typed reason for the next try (2027-01-02)', async () => {
+    mocks.refuseRollback = true
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15 }], [
+      { id: 't1', project_id: 'p1', repo: 'acme/app', pr_number: 50, state: 'merged', members: [11], attempt: 1, detail: null, created_at: '2026-12-04T00:00:00Z', updated_at: '2026-12-04T01:00:00Z', merged_at: '2026-12-04T01:00:00Z', merge_sha: 'fedcba9876543210' },
+    ])
+    const press = (id: string) => act(async () => (host.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click())
+    const reason = () => host.querySelector('[data-testid="release-t1-reason"]') as HTMLInputElement
+    await press('release-t1-rollback')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(reason(), 'Checkout broke after it')
+      reason().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await press('release-t1-rollback-go')
+    mocks.refuseRollback = false
+    expect(host.querySelector('[data-testid="release-t1-result-headline"]')!.textContent).toContain('Not now.')
+    await press('release-t1-rollback')
+    expect(reason().value).toBe('Checkout broke after it')
   })
 })

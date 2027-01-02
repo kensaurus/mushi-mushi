@@ -223,8 +223,6 @@ function CountdownRow({ card }: { card: CreditCountdown }) {
       </div>
     )
   }
-  // Under two days it counts hours, as the worker flag above it does.
-  const hours = card.hoursLeft != null && card.hoursLeft < 48 && card.daysLeft > 0
   return (
     <div className={ROW}>
       {/* Wraps instead of cutting the key hint (an account name and the first characters of its key). */}
@@ -232,11 +230,11 @@ function CountdownRow({ card }: { card: CreditCountdown }) {
         <BrandName brand={card.provider}>{card.name}</BrandName>
       </p>
       <p className="shrink-0 text-right leading-none sm:order-last">
-        <span className={`text-lg font-semibold tabular-nums ${DAYS_TONE[tone]}`} data-tone={tone}>{hours ? card.hoursLeft : card.daysLeft}</span>
-        <span className="ml-1 text-2xs text-fg-muted">{hours ? 'h' : card.daysLeft === 1 ? 'day' : 'days'}</span>
+        <span className={`text-lg font-semibold tabular-nums ${DAYS_TONE[tone]}`} data-tone={tone}>{card.left.n || '<1'}</span>
+        <span className="ml-1 text-2xs text-fg-muted">{card.left.unit}</span>
       </p>
       <p className="text-xs text-fg-muted max-sm:col-span-2">
-        {card.daysLeft === 0 ? (card.verb === 'expires' ? 'Credits ended' : 'Resets today') : `${card.verb === 'expires' ? 'Expires' : 'Resets'} ${card.date}`}
+        {card.daysLeft === 0 ? (card.verb === 'expires' ? 'Credits ended' : 'Resets today') : `${card.verb === 'expires' ? 'Until' : 'Resets'} ${card.date}`}
       </p>
       <div className="min-w-0 max-sm:col-span-2">
         <div

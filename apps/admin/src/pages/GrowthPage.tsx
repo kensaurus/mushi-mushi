@@ -511,6 +511,13 @@ function shortWeek(week: string): string {
   return consoleDate(d, { timeZone: 'UTC' })
 }
 
+/** "7.5 min" under 2 hours, "27 hours" under 2 days, else "19 days": it read "28.0k min" (2027-01-02). */
+function timeWords(minutes: number): string {
+  if (minutes < 120) return `${fmt(minutes)} min`
+  const hours = Math.round(minutes / 60)
+  return hours < 48 ? `${hours} hours` : `${fmt(Math.round(minutes / 1440))} days`
+}
+
 /** ADR 0075 §10's headline measure, target under 10 minutes. */
 function SignupToA1Line({ a }: { a: FunnelActivation }) {
   const byGoal = a.by_goal ?? []
@@ -521,7 +528,7 @@ function SignupToA1Line({ a }: { a: FunnelActivation }) {
         {a.median_minutes_to_a1 === null ? (
           <span className="text-fg-muted">no new account has reached it yet</span>
         ) : (
-          <span className="text-fg">median {fmt(a.median_minutes_to_a1)} min</span>
+          <span className="text-fg">median {timeWords(a.median_minutes_to_a1)}</span>
         )}
         <span className="text-fg-muted">
           {' '}
@@ -532,7 +539,7 @@ function SignupToA1Line({ a }: { a: FunnelActivation }) {
         <p className="text-xs text-fg-muted" data-testid="growth-signup-to-a1-by-goal">
           By starting point:{' '}
           {byGoal
-            .map((g) => `${GOAL_LABEL[g.goal] ?? g.goal} ${g.median_minutes_to_a1 === null ? '–' : `${fmt(g.median_minutes_to_a1)} min`} (${fmt(g.reached_a1)} of ${fmt(g.accounts)})`)
+            .map((g) => `${GOAL_LABEL[g.goal] ?? g.goal} ${g.median_minutes_to_a1 === null ? '–' : timeWords(g.median_minutes_to_a1)} (${fmt(g.reached_a1)} of ${fmt(g.accounts)})`)
             .join(' · ')}
         </p>
       )}

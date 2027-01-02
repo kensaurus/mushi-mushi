@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest'
-import { creditCountdowns, cursorCreditsEndedNote, expiryLabel, firecrawlPace, paceLine, shortKeyHint, type CountdownCursorKey } from './creditPlan'
+import { creditCountdowns, cursorCreditsEndedNote, expiryLabel, firecrawlPace, paceLine, shortKeyHint, timeLeftWords, type CountdownCursorKey } from './creditPlan'
 
 // The console's date format adds the year only when it is not this one (N7): pin "this year".
 beforeAll(() => {
@@ -13,14 +13,14 @@ afterAll(() => {
 const NOW = new Date('2026-10-23T02:00:00Z')
 
 describe('expiryLabel', () => {
-  it('rounds days up, says expired once past, and is null without a usable date', () => {
-    expect(expiryLabel('2026-10-28T23:59:59Z', NOW)).toBe('expires 28 Oct (6 days)')
-    expect(expiryLabel('2026-10-23T05:00:00Z', NOW)).toBe('expires 23 Oct (1 day)')
+  it('counts the time that is left, says expired once past, and is null without a usable date', () => {
+    expect(expiryLabel('2026-10-28T23:59:59Z', NOW)).toBe('expires 28 Oct (5 days)')
+    expect(expiryLabel('2026-10-23T05:00:00Z', NOW)).toBe('expires 23 Oct (3 hours)')
     expect(expiryLabel('not a date', NOW)).toBeNull()
   })
   it('reads as a short phrase', () => {
-    expect(expiryLabel('2026-10-28T23:59:59Z', NOW)).toBe('expires 28 Oct (6 days)')
-    expect(expiryLabel('2026-11-03T00:25:32Z', NOW, 'resets')).toBe('resets 3 Nov (11 days)')
+    expect(expiryLabel('2026-10-28T23:59:59Z', NOW)).toBe('expires 28 Oct (5 days)')
+    expect(expiryLabel('2026-11-03T00:25:32Z', NOW, 'resets')).toBe('resets 3 Nov (10 days)')
     expect(expiryLabel('2026-10-01T00:00:00Z', NOW)).toBe('expired')
     expect(expiryLabel(null, NOW)).toBeNull()
   })
@@ -134,6 +134,14 @@ describe('a Firecrawl balance that runs out before its reset', () => {
 })
 
 describe('one value source on /credits (2026-11-19)', () => {
+  // The owner's key: typed 4 January, and Cursor's meter knows 07:38 UTC. At 16:55 in Japan on the 2nd it said "3 days".
+  it('counts real time: never more than is left', () => {
+    const at = (creditsEndAt: string) => creditCountdowns({ cursorKeys: [{ id: 'k', label: null, keyHint: null, enabled: true, creditsExpireAt: '2027-01-04T23:59:59+00:00', creditsEndAt, dailyLimit: 100, dispatchedToday: 0, state: 'active', scoreboard: null }], firecrawl: null, now: new Date('2027-01-02T07:55:00Z') })[0]!
+    expect(at('2027-01-04T07:38:22.000Z')).toMatchObject({ left: { n: 47, unit: 'hours' }, date: expect.stringMatching(/^\d Jan 2027 \d\d:38$/) })
+    expect(at('2027-01-04T23:59:59+00:00')).toMatchObject({ left: { n: 2, unit: 'days' }, date: 'the end of 4 Jan 2027' })
+    expect(timeLeftWords({ n: 0, unit: 'hours' })).toBe('under 1 hour')
+  })
+
   it('shortens a key hint to its prefix and last characters', () => {
     expect(shortKeyHint('crsr_8821bf7...2487')).toBe('crsr_…2487')
     expect(shortKeyHint('crsr_e76…c203')).toBe('crsr_…c203')
@@ -148,7 +156,7 @@ describe('one value source on /credits (2026-11-19)', () => {
       firecrawl: null,
       now,
     })
-    expect(card.hoursLeft).toBe(32)
+    expect(card.left).toEqual({ n: 32, unit: 'hours' })
     expect(card.daysLeft).toBe(2)
   })
 })

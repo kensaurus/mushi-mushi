@@ -14,6 +14,8 @@ import { Anchor, Search } from 'nextra/components'
 import { GitHubIcon } from 'nextra/icons'
 import { describe, expect, it, vi } from 'vitest'
 
+import { DocsTable } from '../components/DocsTable'
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => {} }),
   usePathname: () => '/',
@@ -83,5 +85,26 @@ describe('docs layout accessible names', () => {
     expect(input).toContain('type="search"')
     expect(input).toContain('aria-label="Search docs"')
     expect(input).toContain('placeholder="Search documentation…"')
+  })
+
+  it('has a style for every card class the price and feature pages use (2027-01-02)', () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const css = readFileSync(join(here, '../app/globals.css'), 'utf8')
+    for (const file of ['PricingTiersTable.tsx', 'FeatureTour.tsx']) {
+      const src = readFileSync(join(here, '../components', file), 'utf8')
+      const used = [...new Set([...src.matchAll(/className="(landing-[\w-]+)"/g)].map((m) => m[1]))]
+      expect(used, file).toContain('landing-diagnosis-card')
+      // The bare class is styled, not only its dark or nested form.
+      for (const name of used) expect(css, `${file}: ${name}`).toMatch(new RegExp(`\\n(\\.landing-diagnosis-card )?\\.${name} \\{`))
+    }
+  })
+
+  it('keeps a wide table in its own frame, off "On this page" (2027-01-02)', () => {
+    const read = (f: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', f), 'utf8')
+    const html = renderToStaticMarkup(createElement(DocsTable, { className: 'x' }, createElement('tbody')))
+    expect(html).toBe('<div class="docs-table"><table class="x"><tbody></tbody></table></div>')
+    expect(read('app/globals.css')).toMatch(/\.docs-table \{[^}]*overflow-x: auto;/)
+    expect(read('mdx-components.tsx')).toMatch(/table: \(props[^\n]*<DocsTable/)
+    expect(read('components/PricingTiersTable.tsx')).not.toContain('<table')
   })
 })

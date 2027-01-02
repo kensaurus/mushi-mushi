@@ -635,7 +635,7 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
         />
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex items-center gap-2">
           <label className="text-xs font-medium text-fg-secondary whitespace-nowrap">
             Token budget:

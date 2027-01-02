@@ -12,16 +12,16 @@ const run = (o: Partial<DevianceRun>): DevianceRun => ({ runId: 'r', status: 'pa
 
 describe('driftState', () => {
   it('is OK only for a fresh, finished, complete scan that passed', () => {
-    expect(driftState(run({}), false, NOW)).toEqual({ state: 'ok', words: 'Score 0 of 100' })
+    expect(driftState(run({}), false, NOW)).toEqual({ state: 'ok', words: 'Nothing found' })
     expect(driftState(null, false, NOW).state).toBe('not_checked')
     expect(driftState(run({ status: 'error', score: null }), false, NOW).state).toBe('not_checked')
     expect(driftState(run({ score: null }), false, NOW)).toEqual({ state: 'not_checked', words: 'Not scored' })
-    expect(driftState(run({ truncated: true }), false, NOW)).toEqual({ state: 'not_checked', words: 'Score 0 of 100, from part of the code' })
+    expect(driftState(run({ truncated: true }), false, NOW)).toEqual({ state: 'not_checked', words: 'Nothing found in the part that was read' })
     expect(driftState(run({ completedAt: '2026-12-08T10:00:00Z' }), false, NOW)).toEqual({ state: 'not_checked', words: 'The last check was 12 days ago' })
   })
 
   it('needs the person when the scan warned or failed, and says a scan is running', () => {
-    expect(driftState(run({ status: 'warn', score: 24.4 }), false, NOW)).toEqual({ state: 'needs_you', words: 'Score 24 of 100' })
+    expect(driftState(run({ status: 'warn', score: 0, counts: { off_token_color: 1 }, storedFindings: 1 }), false, NOW)).toEqual({ state: 'needs_you', words: '1 place off your design' })
     expect(driftState(run({ status: 'fail', score: 80, truncated: true }), false, NOW).state).toBe('blocks')
     expect(driftState(run({ status: 'fail', score: 80 }), true, NOW).state).toBe('running')
   })

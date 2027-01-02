@@ -64,8 +64,8 @@ export interface PortfolioCard {
   /** Columns of this card whose read failed or was cut short: unknown, not empty. */
   unreadable: PortfolioReadPart[]
   /**
-   * CI job failures today (UTC day, code failures only). null: no repo, or
-   * the read failed (`unreadable` lists `ci`). Absent on an older server.
+   * Code checks that fail now on the main branch, Home's number (the name is older than that rule).
+   * null: no repo, or the read failed (`unreadable` lists `ci`). Absent on an older server.
    */
   ciFailsToday?: number | null
 }

@@ -98,6 +98,6 @@ export async function verifyCode(factorId: string | readonly string[], code: str
 
 export async function removeFactor(factorId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const { error } = await supabase.auth.mfa.unenroll({ factorId })
-  if (error) return { ok: false, error: error.message }
+  if (error) return { ok: false, error: notAnswered(error) ?? error.message }
   return { ok: true }
 }

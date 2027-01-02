@@ -20,7 +20,7 @@
  *                     job still stored as queued or running that no read has
  *                     refreshed in 10 min. A run's later attempts list only
  *                     their own jobs (`filter=latest`), and a busy repo pushes
- *                     a run out of the newest 30 before it finishes, so
+ *                     a run out of the newest 50 before it finishes, so
  *                     without this a finished job read "Running 9 h".
  *   liveSyncProjects — the overview's `refresh=1`: queued and running runs,
  *                     plus runs that finished in the last 15 min, at most
@@ -60,6 +60,7 @@ import {
   type CiGithub,
   type GhRun,
 } from './ci-jobs.ts'
+import { testsLiveCode } from './ci-live-code.ts'
 import { evaluateWatch, type WatchJob } from './ci-placement.ts'
 import { markDefaultBranch } from './release-branch.ts'
 import type { TimeboxSummary } from './ci-placement-timebox.ts'
@@ -189,9 +190,14 @@ async function readStates(db: Db, projectIds: string[]): Promise<Map<string, Sta
  * after the run completed writes. Every stored job being done is not enough: a run read while it ran
  * lists only the jobs started by then, and settleStaleLiveJobs then finishes those one by one, so the
  * later jobs were never stored (2026-12-17: a deploy kept 2 of its 4 jobs and read live 11 minutes
- * early). Finished runs go first: one read settles each for good. @internal Exported for unit tests.
+ * early). Finished runs go first: one read settles each for good.
+ *
+ * Before all others goes the newest finished run of each workflow on the default branch: it decides whether Home
+ * says that a check fails. A tick reads three or four runs of an app, and newer pull request runs took them
+ * all: on 2027-01-02 a check that was green again was never read, so Home would have called it red for a week.
+ * @internal Exported for unit tests.
  */
-export async function runsToRead(db: Db, projectId: string, repo: string, runs: GhRun[]): Promise<GhRun[]> {
+export async function runsToRead(db: Db, projectId: string, repo: string, runs: GhRun[], branch = 'main'): Promise<GhRun[]> {
   if (runs.length === 0) return []
   const { data } = await db
     .from('ci_jobs')
@@ -212,8 +218,16 @@ export async function runsToRead(db: Db, projectId: string, repo: string, runs: 
     const end = Date.parse(r.updated_at ?? '')
     return !(Number.isFinite(end) && readAfterEnd.get(r.id)?.has(end))
   })
-  // Stable: finished runs first, each group in GitHub's order.
-  return [...due.filter((r) => r.status === 'completed'), ...due.filter((r) => r.status !== 'completed')]
+  const newest = new Map<string, GhRun>()
+  for (const r of runs) {
+    if (r.status !== 'completed' || r.head_branch !== branch || !testsLiveCode(r)) continue
+    const prev = newest.get(r.name ?? '')
+    if (!prev || r.id > prev.id) newest.set(r.name ?? '', r)
+  }
+  const decides = new Set(newest.values())
+  // Stable: each group in GitHub's order.
+  const rank = (r: GhRun) => (decides.has(r) ? 0 : r.status === 'completed' ? 1 : 2)
+  return due.sort((a, b) => rank(a) - rank(b))
 }
 
 /**
@@ -231,7 +245,7 @@ async function collectRepo(
   let runs: GhRun[] = []
   let jobsState: PermissionState | undefined
   if (opts.mode === 'collect') {
-    const res = await listRunsUpdatedSince(gh, binding.repo, new Date(now.getTime() - COLLECTOR_WINDOW_MS).toISOString(), 30)
+    const res = await listRunsUpdatedSince(gh, binding.repo, new Date(now.getTime() - COLLECTOR_WINDOW_MS).toISOString(), 50)
     if (res.status === 0) return { stored: 0, error: null }
     if (res.status === 403) return { jobs: 'missing', stored: 0, error: null }
     if (res.status !== 200 || !res.body) return { jobs: 'unknown', stored: 0, error: `runs ${res.status}` }
@@ -286,7 +300,7 @@ async function collectRepo(
     if (v.status !== 0) visibility = { value: v.visibility, owner: v.owner, ownerType: v.ownerType }
   }
 
-  const due = await runsToRead(db, binding.projectId, binding.repo, runs)
+  const due = await runsToRead(db, binding.projectId, binding.repo, runs, binding.defaultBranch || 'main')
   await keepTrees(db, binding, due)
   const out = await collectRunJobs(db, gh, {
     projectId: binding.projectId,

@@ -53,7 +53,7 @@ export function EmptyWay({ kind }: { kind: EmptyKind }) {
       <div className="absolute -translate-x-1/2" style={{ left: stands, top: LEVEL - 90 }}>
         <Mascot pose={pose} size="md" surface="line" />
       </div>
-      <svg width={WIDTH} height={height} viewBox={`0 0 ${WIDTH} ${height}`} fill="none" strokeLinecap="round" strokeWidth={WAY_WEIGHT} className="absolute inset-0">
+      <svg width={WIDTH} height={height} viewBox={`0 0 ${WIDTH} ${height}`} fill="none" strokeLinecap="round" strokeWidth={WAY_WEIGHT} preserveAspectRatio="xMinYMin slice" className="absolute inset-0 max-w-full">
         {ahead ? <path d={ahead.d} transform={ahead.from ? `translate(${ahead.from} 0)` : undefined} className="stroke-edge" strokeDasharray="1 7" /> : null}
         <path d={ink} className="stroke-fg" />
       </svg>

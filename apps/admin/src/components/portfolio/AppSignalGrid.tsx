@@ -4,7 +4,7 @@
  *          the visual enhancement of ci runner — why arent all other pages
  *          enhanced like this?"). Ten cards that all said "Bugs to fix" become
  *          ten rows where the worst cell of each app is the darkest one:
- *          open bugs, risks, SDK behind, release age, CI failures today, last
+ *          open bugs, risks, SDK behind, release age, code checks failing, last
  *          SDK check-in. Every cell has its number or state in text and a
  *          title, unknown cells are hatched "no data" (never 0), and each row
  *          carries the app's highlight key, so its alert card and app card
@@ -40,7 +40,7 @@ const COLUMNS: HeatColumn[] = [
   { id: 'risks', label: 'Risks', scale: 'bad', hint: 'Open risks from the daily checks: serious plus to look at.' },
   { id: 'sdk', label: 'SDK version', scale: 'state', hint: 'The Mushi Mushi SDK in the app against its latest release.' },
   { id: 'release', label: 'Release age', scale: 'bad', max: RELEASE_AGE_TOP_DAYS, hint: `Days since the app last shipped: its newest production deploy, else its newest release. Darkest at ${RELEASE_AGE_TOP_DAYS} days.` },
-  { id: 'ci', label: 'Code checks failing', scale: 'bad', hint: 'Automatic checks on your live code (CI jobs) that failed since midnight UTC and have not passed since. Not counted: pull requests still in work, a lost machine, an expired queue.' },
+  { id: 'ci', label: 'Code checks failing', scale: 'bad', hint: 'Automatic checks (CI jobs) that fail now on the main branch: in the newest run of each, up to 7 days back. Not counted: pull requests still in work, a stopped machine.' },
   { id: 'checkin', label: 'Last check-in', scale: 'state', hint: 'When the SDK last called Mushi Mushi: under 1 hour live, up to 7 days quiet, then silent.' },
 ]
 
@@ -79,8 +79,8 @@ function signalCells(r: AppSignals, now: number): Record<string, HeatCellValue> 
             return { value: r.releaseAgeDays, display: age?.short ?? '?', title: `${shipName} shipped ${age?.words ?? `${r.releaseAgeDays} days ago`}` }
           })()
   const ci: HeatCellValue = r.ciFailsToday
-    ? { value: r.ciFailsToday.value, display: `${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? '+' : ''}`, title: `CI failures today: ${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? ' or more' : ''}` }
-    : { value: null, title: r.card.unreadable.includes('ci') ? "CI failures today: could not be read" : 'CI failures today: no repo connected, or not known yet' }
+    ? { value: r.ciFailsToday.value, display: `${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? '+' : ''}`, title: `Code checks failing: ${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? ' or more' : ''}` }
+    : { value: null, title: r.card.unreadable.includes('ci') ? 'Code checks failing: could not be read' : 'Code checks failing: no repo connected, or not known yet' }
   const tone = CHECKIN_TONE[r.checkIn.freshness]
   const checkin: HeatCellValue =
     tone == null

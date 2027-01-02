@@ -166,6 +166,16 @@ describe('GrowthPage', () => {
     expect(container.querySelector('[data-testid="growth-signup-to-a1"]')!.textContent).toContain('no new account has reached it yet')
   })
 
+  it.each([[119, '119 min'], [120, '2 hours'], [47 * 60, '47 hours'], [48 * 60, '2 days'], [27_950, '19 days']])('says %s minutes as "%s"', async (minutes, words) => {
+    data.byPath = {
+      '/v1/admin/growth/funnel': { data: { weeks: [], by_source: [], activation: { window_days: 30, accounts: 3, reached_a1: 1, median_minutes_to_a1: minutes, by_goal: [{ goal: 'none', accounts: 3, reached_a1: 1, median_minutes_to_a1: minutes }] }, generated_at: '2027-01-02T08:00:00Z' } },
+      '/v1/admin/growth/daily': { data: { days: [], by_src: [] } },
+    }
+    await render()
+    expect(container.querySelector('[data-testid="growth-signup-to-a1"]')!.textContent).toContain(`median ${words} ·`)
+    expect(container.querySelector('[data-testid="growth-signup-to-a1-by-goal"]')!.textContent).toBe(`By starting point: Not picked ${words} (1 of 3)`)
+  })
+
   // ADR 0128 decision 8: the same measure per starting point, under the headline line.
   it('breaks sign-up to first diagnosis down by starting point when the server sends it', async () => {
     data.byPath = {

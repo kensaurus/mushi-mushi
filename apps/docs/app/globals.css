@@ -197,7 +197,7 @@ main :is(p, li) > strong {
 main .nextra-cards,
 main :where([class*='nextra-cards']) {
   --nextra-cards-min: 16rem;
-  grid-template-columns: repeat(auto-fit, minmax(var(--nextra-cards-min), 1fr)) !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--nextra-cards-min)), 1fr)) !important;
   gap: 0.875rem !important;
 }
 
@@ -264,6 +264,16 @@ main table {
   margin: 1.75rem 0 !important;
   border: none !important;
   display: table !important;
+}
+
+/* A table wider than the text scrolls in its own frame: on /pricing it ran 250 px over "On this page". */
+.docs-table {
+  margin: 1.75rem 0;
+  overflow-x: auto;
+}
+
+.docs-table > table {
+  margin: 0 !important;
 }
 
 /* Below 768px a wide table scrolls inside its own box instead of widening
@@ -1282,7 +1292,7 @@ article .nextra-border[class*='float-end'] {
 
 /* On a phone the title goes under it: beside it, a title broke after every word. */
 @media (max-width: 40rem) {
-  main h1 {
+  main :is(h1, .docs-screenshot) {
     clear: both;
   }
 }
@@ -4505,6 +4515,14 @@ main .sample-dx__trail h3:first-child {
   line-height: 1.3 !important;
 }
 
+/* Large text on a phone: a file name with its line was wider than the page. */
+@media (max-width: 20rem) {
+  .landing-ba__file {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 [lang='ja'] .docs-editorial-hero__title,
 [lang='ja'] .landing-section-title,
 [lang='ja'] .landing-promise__quote blockquote p {
@@ -4591,6 +4609,94 @@ main .sample-dx__trail h3:first-child {
 .docs-pricing-tier-cta {
   white-space: nowrap;
   font-weight: 600;
+}
+
+/* Nine columns beside "On this page": tighter cells and links that wrap, so nobody scrolls for "Sign up". */
+@media (min-width: 768px) {
+  .docs-table > .docs-plans :is(th, td) {
+    padding-inline: 0.5rem !important;
+  }
+
+  .docs-plans th {
+    letter-spacing: 0.06em;
+  }
+
+  .docs-plans .docs-pricing-tier-cta {
+    white-space: normal;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px), (min-width: 1280px) and (max-width: 1399px) {
+  .docs-table > .docs-plans :is(th, td) {
+    padding-inline: 0.3rem !important;
+    font-size: 0.85rem;
+  }
+
+  .docs-table > .docs-plans th {
+    font-size: 0.62rem;
+  }
+}
+
+/* The plan cards (/pricing) and the feature cards (/what-it-does). The style went with the old landing
+   page on 2026-12-26 and "Builder$29 / moUp to 3 apps" ran on in one line. */
+.landing-diagnosis-card {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 0.45rem;
+  height: 100%;
+  padding: 1.15rem 1.2rem 1.25rem;
+  border: 1px solid var(--mushi-rule);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--mushi-paper) 92%, white);
+}
+
+.landing-diagnosis-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.375rem;
+  height: 2.375rem;
+  margin-bottom: 0.3rem;
+  border: 1px solid color-mix(in oklch, var(--mushi-vermillion) 18%, transparent);
+  border-radius: 0.65rem;
+  color: var(--mushi-vermillion);
+  background: color-mix(in oklch, var(--mushi-vermillion) 8%, transparent);
+}
+
+.landing-diagnosis-card .landing-diagnosis-name {
+  margin: 0;
+  font-family: var(--mushi-font-display);
+  font-size: 1.2rem;
+  line-height: 1.2;
+  color: var(--mushi-ink);
+}
+
+.landing-diagnosis-card .landing-diagnosis-role {
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--mushi-ink-muted);
+}
+
+.landing-diagnosis-card .docs-pricing-tier-cta {
+  white-space: normal;
+}
+
+.dark .landing-diagnosis-card {
+  background: color-mix(in oklab, var(--mushi-dark-paper) 88%, black);
+}
+
+.dark .landing-diagnosis-glyph {
+  border-color: color-mix(in oklch, var(--mushi-vermillion) 28%, transparent);
+  background: color-mix(in oklch, var(--mushi-vermillion) 15%, transparent);
+}
+
+.dark .landing-diagnosis-card .landing-diagnosis-name {
+  color: var(--mushi-dark-ink);
+}
+
+.dark .landing-diagnosis-card .landing-diagnosis-role {
+  color: var(--mushi-dark-ink-muted);
 }
 
 /* ---------------------------------------------------------------------------
@@ -4724,6 +4830,11 @@ main .sample-dx__trail h3:first-child {
 .docs-check__mark {
   color: var(--mushi-vermillion);
   font-weight: 700;
+}
+
+.docs-check__body {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .docs-check__body > :first-child {
@@ -5229,3 +5340,29 @@ main details > summary > h3 {
 .docs-paste { margin-top: 1.25rem; }
 .docs-paste pre code,
 .docs-paste pre code > span { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------------------
+ * Large text on a phone: at 150 % a 390 px screen is 260 px wide. The header
+ * pushed the logo off the left edge: first the GitHub mark goes (the footer keeps
+ * a link to the GitHub questions), then the space between.
+ * ------------------------------------------------------------------------- */
+@media (max-width: 22rem) {
+  .nextra-navbar nav > a[href*='github.com'] {
+    display: none;
+  }
+}
+
+@media (max-width: 18rem) {
+  .nextra-navbar nav {
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+
+  .nextra-breadcrumb {
+    flex-wrap: wrap;
+  }
+
+  .nextra-breadcrumb > * {
+    white-space: normal;
+  }
+}

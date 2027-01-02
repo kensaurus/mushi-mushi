@@ -15,7 +15,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({ data: null as unknown, reload: vi.fn() }))
-const mocks = vi.hoisted(() => ({ apiFetchMutate: vi.fn(async () => ({ ok: true })), toastSuccess: vi.fn() }))
+const mocks = vi.hoisted(() => ({ apiFetchMutate: vi.fn(async (): Promise<{ ok: boolean; error?: { code: string; message: string } }> => ({ ok: true })), toastSuccess: vi.fn() }))
 
 vi.mock('../lib/usePageData', () => ({
   usePageData: () => ({ data: state.data, loading: false, error: null, errorCode: null, reload: state.reload, lastFetchedAt: null, isValidating: false }),
@@ -122,6 +122,23 @@ describe('load freeze', () => {
     render()
     expect(container.querySelector('[data-testid="safety-switches-platform"]')).toBeNull()
     expect((container.textContent?.match(/Pause: /g) ?? []).length).toBe(4)
+  })
+})
+
+describe('a refused save', () => {
+  it('keeps the typed reason for the next try, and a saved one empties it (2027-01-02)', async () => {
+    state.data = view()
+    render()
+    const box = container.querySelector('[data-testid="safety-switches-project"]')!
+    const why = () => box.querySelector('input:not([type="checkbox"])') as HTMLInputElement
+    const save = () => [...box.querySelectorAll('button')].find((b) => b.textContent?.includes('Save switches')) as HTMLButtonElement
+    act(() => (box.querySelector('input[type="checkbox"]') as HTMLInputElement).click())
+    act(() => setInput(why(), 'pause while I read'))
+    mocks.apiFetchMutate.mockResolvedValueOnce({ ok: false, error: { code: 'X', message: 'Not now.' } })
+    await act(async () => save().click())
+    expect(why().value).toBe('pause while I read')
+    await act(async () => save().click())
+    expect(why().value).toBe('')
   })
 })
 

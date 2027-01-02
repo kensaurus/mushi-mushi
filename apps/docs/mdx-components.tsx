@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { useMDXComponents as getDocsComponents } from 'nextra-theme-docs'
 import { Steps } from 'nextra/components'
 import { LoopPipeline } from '@mushi-mushi/marketing-ui'
@@ -29,6 +30,7 @@ import { Walkthrough } from './components/Walkthrough'
 import { HowItWorksFlow } from './components/HowItWorksFlow'
 import { FrameworkPicker } from './components/FrameworkPicker'
 import { Mascot } from './components/Mascot'
+import { DocsTable } from './components/DocsTable'
 import { CheckOffer } from './lib/check-offer'
 import {
   CinematicEditorialHero,
@@ -58,6 +60,7 @@ export const useMDXComponents = (components?: Record<string, unknown>) => ({
   // A shared sentence (`{SOME_LEDE}`) alone on a line renders without a <p>,
   // so it has no space above it. `<Lede>{SOME_LEDE}</Lede>` is a normal paragraph.
   Lede: docsComponents.p,
+  table: (props: ComponentProps<'table'>) => <DocsTable {...props} as={docsComponents.table} />,
   Steps,
   LoopPipeline,
   Playground,

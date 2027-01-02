@@ -51,7 +51,7 @@ function Stage({ step, title, detail, accent, last }: StageProps) {
       </div>
 
       {/* Content */}
-      <div style={{ paddingBottom: last ? 0 : 18, paddingTop: 2, flex: 1 }}>
+      <div style={{ paddingBottom: last ? 0 : 18, paddingTop: 2, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
         <div
           style={{
             fontSize: 12.5,

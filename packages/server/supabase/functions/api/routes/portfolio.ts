@@ -46,8 +46,7 @@ import type {
   SdkSkewEntry,
 } from '../../_shared/portfolio-types.ts'
 import { readAllPages } from '../../_shared/paged-read.ts'
-import { repeatedFailureIds } from '../../_shared/ci-repeats.ts'
-import { defaultBranches, testsLiveCode } from '../../_shared/ci-live-code.ts'
+import { failingByApp } from '../../_shared/ci-failing-now.ts'
 import { llmCostByProjectSince } from '../../_shared/billing-usage-counts.ts'
 import { iconsDue, isStoreIconUrl, refreshAppIcons } from '../../_shared/app-icon.ts'
 import { runInBackground } from '../../_shared/background.ts'
@@ -413,36 +412,20 @@ async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): 
 }
 
 /**
- * Checks per project whose newest finished run since UTC midnight (the report
- * list's calendar day) failed: a red run that passed on the next try is settled
- * (2026-12-29: 54 "failed today", 15 of them still failing). Code failures
- * only, so a lost runner or an expired queue is not the app's fault (ADR 0033), and
- * no gate that only sums up a failed job (BL-430), and only on the code people have (ci-live-code.ts). null when the read failed. Kept compact: `api` sits
- * just under its upload budget (scripts/deploy-edge-function.test.mjs).
+ * Code checks that fail now on each app's main branch: Home's own number (`ciFailingNow`), read for all apps
+ * together. Until 2027-01-02 this counted only what failed since midnight, so All apps was calmer than Home.
+ * null when the read failed.
  */
-async function loadCiFailsToday(db: Db, ids: string[], now: Date, errs: ReadErrors): Promise<Map<string, number> | null> {
-  const out = new Map<string, number>(ids.map((id) => [id, 0]))
-  if (!ids.length) return out
-  const day = new Date(now)
-  day.setUTCHours(0, 0, 0, 0)
+async function loadCiFailing(db: Db, ids: string[], now: Date, errs: ReadErrors): Promise<Map<string, number> | null> {
+  if (!ids.length) return new Map()
   try {
-    const [repos, repeats, read] = await Promise.all([db.from('project_repos').select('project_id, default_branch').in('project_id', ids), repeatedFailureIds(db, ids, new Date(day.getTime() - 86_400_000).toISOString()), readAllPages<{ id: string; project_id: string; repo: string; workflow_name: string | null; job_name: string; head_branch: string | null; event: string | null; ci_kind: string }>(
-      (from, to, count) => db.from('ci_jobs').select('id, project_id, repo, workflow_name, job_name, head_branch, event, ci_kind', { count }).in('project_id', ids).in('ci_kind', ['code_failure', 'passed']).gte('completed_at', day.toISOString()).order('completed_at', { ascending: false }).order('id').range(from, to),
-      { what: 'ci_jobs', maxRows: 5000 },
-    )])
-    if (read.truncated) noteTruncated(errs, 'ci', 'Over 5,000 CI jobs today: the counts are a lower bound.')
-    const branches = defaultBranches(repos.data ?? [])
-    const seen = new Set<string>()
-    for (const r of read.rows) {
-      if (!testsLiveCode(r, branches.get(r.project_id))) continue
-      const check = JSON.stringify([r.project_id, r.repo, r.workflow_name, r.job_name, r.head_branch ?? `run:${r.id}`])
-      if (seen.has(check)) continue
-      seen.add(check)
-      if (r.ci_kind === 'code_failure' && !repeats.has(r.id)) out.set(r.project_id, (out.get(r.project_id) ?? 0) + 1)
-    }
-    return out
+    const repos = await db.from('project_repos').select('project_id, repo_url, default_branch').in('project_id', ids).order('is_primary', { ascending: false }).order('created_at', { ascending: true })
+    if (repos.error) throw new Error(repos.error.message)
+    const { failing, truncated } = await failingByApp(db, repos.data ?? [], now)
+    if (truncated) noteTruncated(errs, 'ci', 'Too many CI jobs this week to read them all: the counts are a lower bound.')
+    return failing
   } catch (err) {
-    noteFailed(errs, 'ci', "Today's CI failures could not be read.", String(err))
+    noteFailed(errs, 'ci', 'The failing code checks could not be read.', String(err))
     return null
   }
 }
@@ -598,7 +581,7 @@ export async function buildPortfolio(
     timed('presence', loadPresence(db, sorted, errs)),
     timed('kind', loadDeclaredKinds(db, pageIds, errs)),
     timed('releases', loadLatestReleases(db, pageIds, errs)),
-    timed('ci', loadCiFailsToday(db, pageIds, now, errs)),
+    timed('ci', loadCiFailing(db, pageIds, now, errs)),
     timed('deploys', loadLastDeploys(db, pageIds).catch(() => null)),
   ])
   const { rows: findings } = await findingsRead

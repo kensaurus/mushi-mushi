@@ -12,7 +12,7 @@
  * count still matches; inside a tier, the score. Score weights, highest
  * first (each reason's weight is its share of the score):
  *   - broken (a part failing, blueprint unreadable)         100
- *   - CI failures today        15 each, counted up to 4      ≤ 60
+ *   - code checks failing      15 each, counted up to 4      ≤ 60
  *   - serious risks            10 each, up to 5              ≤ 50
  *   - open bugs                8 × log2(1 + n)               1 → 8, 12 → 30, 40 → 43
  *     of them critical or high 6 each, up to 5              ≤ 30
@@ -36,8 +36,8 @@ import { checksFirst } from './homeFirst'
 import { appLink } from './openApp'
 import type { PageLead } from './pageContext'
 
-/** The CI page with every check still failing today, not of the last 2 hours: "3 code checks failing" must lead to those 3. */
-const CI_BROKE_TODAY_PATH = '/ci?broke=today#ci-broke'
+/** The CI page with every check that fails on the main branch, as Home's row opens it: "3 code checks failing" must lead to those 3. */
+const CI_BROKE_PATH = '/ci?broke=main#ci-broke'
 
 const DAY_MS = 86_400_000
 
@@ -47,7 +47,7 @@ interface AppReason {
   id: AppReasonId
   /** A few words with the number: "4 code checks failing". */
   short: string
-  /** The problem without its number ("CI failing today"), for a line beside the number. */
+  /** The problem without its number ("Code checks failing"), for a line beside the number. */
   title: string
   /** The page that fixes it (before appLink scopes it to the app). */
   to: string
@@ -145,7 +145,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
   const ciFailsToday = card.ciFailsToday == null ? null : { value: card.ciFailsToday, atLeast: ciUnread }
   if (ciFailsToday && ciFailsToday.value > 0) {
     const n = ciFailsToday.value
-    reasons.push({ id: 'ci', title: 'Code checks failing', short: `${n}${ciFailsToday.atLeast ? '+' : ''} code ${n === 1 ? 'check' : 'checks'} failing`, to: CI_BROKE_TODAY_PATH, weight: 15 * Math.min(n, 4) })
+    reasons.push({ id: 'ci', title: 'Code checks failing', short: `${n}${ciFailsToday.atLeast ? '+' : ''} code ${n === 1 ? 'check' : 'checks'} failing`, to: CI_BROKE_PATH, weight: 15 * Math.min(n, 4) })
   }
 
   const radarUnread = card.unreadable.includes('gate_runs') || card.unreadable.includes('findings')
@@ -257,7 +257,7 @@ export function clearSentence(ranked: readonly AppSignals[]): string {
   if (ranked.some((r) => r.card.unreadable.length > 0)) return 'No app needs you, in what could be read just now.'
   // Red CI is no small chore, also where nothing in the app itself waits for a person.
   const ciRed = ranked.filter((r) => r.reasons.some((x) => x.id === 'ci')).length
-  if (ciRed > 0) return `No app needs you right now. ${plural(ciRed, 'app')} had code checks fail today.`
+  if (ciRed > 0) return `No app needs you right now. ${plural(ciRed, 'app has', 'apps have')} failing code checks.`
   const chores = ranked.filter((r) => r.reasons.length > 0).length
   if (chores > 0) return `No app needs you right now. ${plural(chores, 'app has', 'apps have')} small chores, like an SDK update.`
   return ranked.length === 1 ? `${ranked[0].card.name} is clear.` : `All ${ranked.length} apps are clear.`

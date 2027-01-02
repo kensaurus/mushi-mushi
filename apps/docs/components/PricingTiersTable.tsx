@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { DocsTable } from './DocsTable'
 import { PRICING_TAX_NOTE, PRICING_TIERS, PRICING_TIER_CTAS } from '@/lib/public-copy'
 
 /** "Get started" cell — tracked CTA per tier (`cta_click.cta_id = pricing-tier-<id>`). */
@@ -35,7 +36,7 @@ export function PricingPlanCards() {
   )
   return (
     <>
-    <ul className="not-prose m-0 grid list-none gap-3 p-0 sm:grid-cols-3">
+    <ul className="not-prose mx-0 my-6 grid list-none gap-3 p-0 sm:grid-cols-3">
       {tiers.map((tier) => (
         <li key={tier.id} className="landing-diagnosis-card">
           <span className="landing-diagnosis-name">{tier.name}</span>
@@ -61,7 +62,7 @@ const rank = (id: string) => {
 export function PricingTiersTable() {
   return (
     <>
-    <table>
+    <DocsTable className="docs-plans">
       <thead>
         <tr>
           <th>Plan</th>
@@ -94,7 +95,7 @@ export function PricingTiersTable() {
           </tr>
         ))}
       </tbody>
-    </table>
+    </DocsTable>
     <p>{PRICING_TAX_NOTE}</p>
     </>
   )
@@ -104,7 +105,7 @@ export function PricingTiersTable() {
 export function CloudPlansTable() {
   return (
     <>
-    <table>
+    <DocsTable>
       <thead>
         <tr>
           <th>Plan</th>
@@ -127,7 +128,7 @@ export function CloudPlansTable() {
           </tr>
         ))}
       </tbody>
-    </table>
+    </DocsTable>
     <p>{PRICING_TAX_NOTE}</p>
     </>
   )
