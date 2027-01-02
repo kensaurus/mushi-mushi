@@ -298,7 +298,7 @@ const reporter: ReporterCopy = {
     emailInvalid: 'Das sieht nicht wie eine E-Mail-Adresse aus.',
     emailFailed: 'E-Mail-Neuigkeiten konnten nicht eingerichtet werden. Versuch es später noch einmal.',
     toastReplied: 'Das Entwicklerteam hat auf deine Meldung geantwortet',
-    toastFixed: 'Für deinen Fehler gibt es eine Korrektur',
+    toastFixed: 'Für deinen Fehler gibt es eine Korrektur. Klappt es jetzt bei dir?',
     view: 'Ansehen',
     seeFix: 'Korrektur ansehen',
   },
