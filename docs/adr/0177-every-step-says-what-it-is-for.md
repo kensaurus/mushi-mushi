@@ -23,7 +23,7 @@ yellow row that says what to do first: two lists for one job.
    a screen of 900 px.
 3. **The folded pages are named by two of them:** "Spam, Thank-you points and 3 more". The two shortest names, because two
    long ones take three lines. The page you are on is neither named nor counted there. A screen reader hears "More pages:"
-   first.
+   first. A press opens the line and never changes its words.
 4. **The first setup step says its place:** "First: Name your app (1 of 4)". It is the place of the step, not the number
    that is done: a test report can tick step 4 before step 3. "Set up 0/4" left the foot of the menu. Set up is under
    Settings, as before.

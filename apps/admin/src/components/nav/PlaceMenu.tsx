@@ -83,16 +83,17 @@ function namesAndMore(names: readonly string[]): string {
 function More({ groups, ...rows }: RowProps & { groups: PlaceGroup[] }) {
   const pages = groups.flatMap((g) => g.items)
   const [open, setOpen] = useState(false)
-  const here = open ? [] : pages.filter((p) => rows.isCurrent(p.path))
-  // The page you are on stands above the button, so the button neither names nor counts it.
-  const folded = pages.filter((p) => !here.includes(p))
+  const here = pages.filter((p) => rows.isCurrent(p.path))
+  // The page you are on stands above the button, so the button neither names nor counts it. Open, the page stands in
+  // the list, and the button keeps its words: a press must not rename it.
+  const others = pages.filter((p) => !here.includes(p))
   const listId = `nav-more-${groups[0]!.id}`
   return (
     <>
-      {here.length > 0 ? <Rows groups={[{ id: `${groups[0]!.id}-here`, title: null, items: here }]} inStep {...rows} /> : null}
-      {folded.length > 0 ? (
+      {!open && here.length > 0 ? <Rows groups={[{ id: `${groups[0]!.id}-here`, title: null, items: here }]} inStep {...rows} /> : null}
+      {others.length > 0 ? (
         <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)} className="nav-more tap" data-testid="nav-more">
-          <span className="min-w-0 flex-1"><span className="sr-only">More pages: </span>{namesAndMore(folded.map((p) => p.label))}</span>
+          <span className="min-w-0 flex-1"><span className="sr-only">More pages: </span>{namesAndMore(others.map((p) => p.label))}</span>
           <IconChevronRight className={`mt-1 size-3 shrink-0 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
         </button>
       ) : null}

@@ -79,10 +79,13 @@ describe('the pages of a step', () => {
     expect(box.querySelector('a[href="/signals"]')!.getAttribute('aria-current')).toBe('page')
     expect(more()!.getAttribute('aria-expanded')).toBe('false')
     // The line counted six pages over five, with the sixth above it (2027-01-02). It names two and counts the rest.
-    const said = Number(/\d+/.exec(words())![0])
+    const shut = words()
+    const said = Number(/\d+/.exec(shut)![0])
     act(() => more()!.click())
     expect(pages()).toHaveLength(said + 2 + 2)
     expect(pages().filter((p) => p === '/signals')).toHaveLength(1)
+    // A press opens the line, it does not rename it (on Report by voice it became "Spam, Report by voice and 4 more").
+    expect(words()).toBe(shut)
     // Opened by hand, it stays open while you go from page to page of the step.
     draw('catch', { at: '/notifications' })
     expect(more()!.getAttribute('aria-expanded')).toBe('true')
