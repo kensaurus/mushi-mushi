@@ -25,7 +25,7 @@ import { UpgradePill } from './billing/UpgradeNudge'
 import { ProjectSwitcher, useActiveProjectId } from './ProjectSwitcher'
 import { AppNotOpen } from './AppNotOpen'
 import { useUnopenableApp } from '../lib/unopenableApp'
-import { useActiveGoal, useGoalFirstStepDone, useStartingPointOn } from '../lib/startingPoint'
+import { useStartingPointOn } from '../lib/startingPoint'
 import { OrgSwitcher } from './OrgSwitcher'
 import { MenuApp } from './phone/MenuApp'
 import { useMediaQuery } from '../lib/useMediaQuery'
@@ -171,16 +171,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const whatsNew = useWhatsNew(user?.created_at)
   const activeProjectId = useActiveProjectId()
   const setupStatus = useSetupStatus(activeProjectId)
-  // A starting point that does not begin with the report button (ADR 0128 decision 5): "Set up"
-  // leaves the sidebar once the goal's own first step is done.
-  const activeGoal = useActiveGoal(activeProjectId)
   const startingPointOnHere = useStartingPointOn(activeProjectId)
-  const goalFirstDone = useGoalFirstStepDone(activeProjectId)
-  const setupOpen =
-    setupStatus.resolved && setupStatus.activeProject != null && !setupStatus.selectors.done &&
-    !((activeGoal === 'pr_check' || activeGoal === 'self_host') && goalFirstDone)
-      ? setupStatus.selectors
-      : null
   const snapshots = useProjectSnapshots()
   const sdkVersion = activeProjectId ? snapshots.byId.get(activeProjectId)?.sdk_version : null
   const { isSuperAdmin, isOperator, has } = useEntitlements()
@@ -703,15 +694,6 @@ export function Layout({ children }: { children: ReactNode }) {
           "account + app chrome" reads as a different class of thing from the
           PDCA navigation above it. */}
       <div className={compact ? 'on-pine flex flex-col gap-1 border-t border-rule px-1 py-2' : 'menu-foot'}>
-        {!compact && setupOpen && (
-          <Link
-            to="/onboarding"
-            className="on-pine nav-link w-full justify-start text-fg-secondary hover:text-fg"
-            title="Finish setting up this app"
-          >
-            <span>Set up · {setupOpen.required_complete}/{setupOpen.required_total}</span>
-          </Link>
-        )}
         {/* Activity, Ask and release notes where the menu is a drawer: its header has no room for them. */}
         {!desktop ? (
           <div className="on-pine flex justify-between gap-1 border-b border-rule-subtle pb-1.5" data-testid="menu-utilities">

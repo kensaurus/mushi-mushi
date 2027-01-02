@@ -4,7 +4,7 @@
 
 /**
  * FILE: apps/admin/src/components/nav/PlaceMenu.test.tsx
- * PURPOSE: The open step shows the pages of a normal day and folds the others under "More", and the dot walks one
+ * PURPOSE: The open step shows the pages of a normal day and folds the others behind a line that names two, and the dot walks one
  *          step, once, when a bug moved on since the last look (ADR 0176).
  */
 
@@ -45,6 +45,7 @@ function draw(here: NavParentId, { at = '/x', places = ALL, app = 'a', bugs = nu
   ))
 }
 const more = () => box.querySelector<HTMLButtonElement>('[data-testid="nav-more"]')
+const words = () => more()!.textContent!.replaceAll('\u00a0', ' ')
 const pages = () => [...box.querySelectorAll('[id^="nav-place-"] a')].map((a) => a.getAttribute('href'))
 const walker = () => box.querySelector('[data-testid="menu-walker"]')?.closest('li')?.getAttribute('data-menu-step') ?? null
 
@@ -59,7 +60,8 @@ describe('the pages of a step', () => {
   it('shows the day pages, and every other page of the step under "More", none lost', () => {
     draw('catch')
     expect(pages()).toEqual(['/reports'])
-    expect(more()!.textContent).toMatch(/^More: \d+ pages you open now and then$/)
+    // Two names say what is behind it; what it is stands in the name for a screen reader (ADR 0177).
+    expect(words()).toMatch(/^More pages: Spam, Thank-you points and \d more$/)
     expect(more()!.getAttribute('aria-expanded')).toBe('false')
     act(() => more()!.click())
     expect(more()!.getAttribute('aria-expanded')).toBe('true')
@@ -76,16 +78,24 @@ describe('the pages of a step', () => {
     expect(pages()).toEqual(['/reports', '/signals'])
     expect(box.querySelector('a[href="/signals"]')!.getAttribute('aria-current')).toBe('page')
     expect(more()!.getAttribute('aria-expanded')).toBe('false')
-    // "More: 6 pages" over five, with the sixth above it (2027-01-02).
-    const said = Number(/\d+/.exec(more()!.textContent!)![0])
+    // The line counted six pages over five, with the sixth above it (2027-01-02). It names two and counts the rest.
+    const said = Number(/\d+/.exec(words())![0])
     act(() => more()!.click())
-    expect(pages()).toHaveLength(said + 2)
+    expect(pages()).toHaveLength(said + 2 + 2)
     expect(pages().filter((p) => p === '/signals')).toHaveLength(1)
     // Opened by hand, it stays open while you go from page to page of the step.
     draw('catch', { at: '/notifications' })
     expect(more()!.getAttribute('aria-expanded')).toBe('true')
     draw('fix')
     expect(more()!.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('never names the page you are on, and counts no rest when two pages are all', () => {
+    draw('catch', { at: '/anti-gaming' })
+    expect(words()).not.toContain('Spam')
+    const three = ALL.map((p) => (p.id === 'catch' ? { ...p, groups: p.groups.map((g) => ({ ...g, items: g.items.filter((i) => ['/reports', '/anti-gaming', '/rewards'].includes(i.path)) })).filter((g) => g.items.length) } : p))
+    draw('catch', { places: three })
+    expect(words()).toBe('More pages: Thank-you points and Spam')
   })
 
   it('has no "More" where nothing or one page would be in it, and none in Settings', () => {
@@ -101,24 +111,17 @@ describe('the pages of a step', () => {
   })
 })
 
-describe('the names under a closed step', () => {
-  const names = (step: NavParentId) => box.querySelector(`[data-testid="nav-place-${step}-pages"]`)?.textContent?.replaceAll('\u00a0', ' ') ?? null
+describe('what a step is for', () => {
+  const says = () => JOURNEY_STEPS.map((step) => box.querySelector(`[data-place-row="${step}"]`)!.firstElementChild!.textContent!.includes(NAV_PARENTS[step].say!))
 
-  it('stand on Home, where no step is open, and say how many more there are', () => {
-    draw('home')
-    const inMore = ALL.find((p) => p.id === 'catch')!.groups.flatMap((g) => g.items).length - 1
-    expect(names('catch')).toBe(`Bugs · ${inMore} more`)
-    expect(names('ship')).toBe('What went live · Alarms')
-    expect(names('settings')).toBeNull()
-  })
-
-  it('leave when a step is open, and come back on a phone when it is shut by hand', () => {
-    draw('catch')
-    expect(JOURNEY_STEPS.map(names)).toEqual([null, null, null, null, null])
+  it('stands under every step, open or closed, on Home and in the phone\u2019s menu', () => {
+    for (const here of ['home', 'catch', 'settings'] as const) {
+      draw(here)
+      expect(says(), here).toEqual([true, true, true, true, true])
+    }
     draw('catch', { folds: true })
-    expect(names('ship')).toBeNull()
     act(() => box.querySelector<HTMLButtonElement>('[data-testid="nav-place-toggle-catch"]')!.click())
-    expect(names('ship')).toBe('What went live · Alarms')
+    expect(says()).toEqual([true, true, true, true, true])
   })
 })
 
