@@ -55,7 +55,7 @@ it('counts the page\'s name when "Explain this page" stands between it and the v
   function Bar({ note }: { note: boolean }) {
     const [slot, setSlot] = useState<HTMLElement | null>(null)
     mode = useHeadLines(slot).mode
-    return createElement('div', { ref: (e: HTMLElement | null) => sized(e, 1180) },
+    return createElement('div', { style: { padding: 0 }, ref: (e: HTMLElement | null) => sized(e, 1180) },
       createElement('nav', { ref: (e: HTMLElement | null) => sized(e, 260) }),
       note ? createElement('button', { key: 'note', ref: (e: HTMLElement | null) => sized(e, 130) }) : null,
       createElement('div', { key: 'slot', ref: setSlot },
@@ -63,11 +63,12 @@ it('counts the page\'s name when "Explain this page" stands between it and the v
           createElement('div', { 'data-head-views': '' }, createElement('ul', { role: 'tablist' }, createElement('li', { ref: (e: HTMLElement | null) => sized(e, 640) }))))),
       createElement('span', { key: 'frame', ref: (e: HTMLElement | null) => sized(e, 200) }))
   }
-  const root = createRoot(document.createElement('div'))
+  // In the document: out of it, a row has no padding to read.
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
   act(() => root.render(createElement(Bar, { note: false })))
   expect(mode).toBe('one')
   act(() => root.unmount())
-  const again = createRoot(document.createElement('div'))
+  const again = createRoot(document.body.appendChild(document.createElement('div')))
   // 260 + 130 + 640 + 200 and the gaps do not fit in 1180: the views take the next line, none is cut.
   act(() => again.render(createElement(Bar, { note: true })))
   expect(mode).toBe('two')

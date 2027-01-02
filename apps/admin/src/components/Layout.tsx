@@ -6,7 +6,7 @@
 
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import {
   IconMenu, IconClose,
@@ -75,6 +75,7 @@ import { CHIP_TONE } from '../lib/chipTone'
 import { MUSHI_CANONICAL_URLS } from '@mushi-mushi/brand'
 import brandMark from '../assets/brand/mushi-mark.webp'
 import { isMushiSelfEnabled, reportMushiBug } from '../lib/mushi-self'
+import { useKeptScroll } from '../lib/useKeptScroll'
 
 type NavItem = BuiltNavItem
 
@@ -147,8 +148,10 @@ function ScrollToHashAnchor() {
 
 export function Layout({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth()
-  const { pathname, search } = useLocation()
+  const { pathname, search, hash } = useLocation()
   const navigate = useNavigate()
+  const mainRef = useRef<HTMLElement | null>(null)
+  useKeptScroll(mainRef, pathname, hash)
   const [mobileOpen, setMobileOpen] = useState(false)
   // The phone and desktop headers both stay in the DOM (CSS picks one), but
   // the team and project switchers mount only in the visible one: mounted in
@@ -1018,6 +1021,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <PageHelpProvider>
           <PageHeadSlotProvider el={isDesktopHeader ? pageHeadEl : null}>
           <main
+            ref={mainRef}
             id="main-content"
             data-page-surface={pageSurface}
             data-page-frame={pageFrame}
