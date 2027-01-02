@@ -243,7 +243,7 @@ export function humanizeApiError(
       }
       return {
         title: 'Could not reach the Mushi Mushi API.',
-        hint: 'Check your network connection. If you are online, the API may be briefly down — retry in a moment.',
+        hint: 'Check your internet connection. If it works, our server may be down for a moment. Try again.',
         severity: 'soft',
         action: { label: 'Retry', target: { kind: 'retry' } },
         code,

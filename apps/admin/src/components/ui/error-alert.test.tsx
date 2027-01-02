@@ -31,7 +31,7 @@ describe('ErrorAlert', () => {
   })
 
   it('says a lost connection in our words, never the browser\'s with the name of a server', () => {
-    const plain = 'Check your network connection. If you are online, the API may be briefly down — retry in a moment.'
+    const plain = 'Check your internet connection. If it works, our server may be down for a moment. Try again.'
     expect(texts({ title: 'Mail', message: 'Failed to fetch (shop.test → API proxy) (NETWORK_ERROR)' })).toEqual([plain, 'code: NETWORK_ERROR'])
     expect(texts({ message: 'Load failed' })[0]).toBe(`Could not reach the Mushi Mushi API. ${plain}`)
     expect(texts({ message: 'Upload failed: too large' })).toEqual(['Upload failed: too large'])

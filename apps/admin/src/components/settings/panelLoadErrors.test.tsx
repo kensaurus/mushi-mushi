@@ -34,7 +34,7 @@ it.each(Object.entries({ AutofixModePanel, BrowserbasePanel, ByokPanel, Firecraw
   await act(async () => root.render(createElement(MemoryRouter, null, createElement(Panel as unknown as ComponentType<{ projectId: string }>, { projectId: 'p1' }))))
   const alert = host.querySelector('[role="alert"]')!
   alert.querySelector('details')?.remove()
-  expect(alert.textContent).toMatch(/^Couldn't load .*Check your network connection\..*Retry$/)
+  expect(alert.textContent).toMatch(/^Couldn't load .*Check your internet connection\..*Retry$/)
   act(() => root.unmount())
   host.remove()
 })

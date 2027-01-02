@@ -25,11 +25,13 @@ describe('diagnosedStuckParts', () => {
 // but the boxes read "8 stuck · 1 waiting" + "2 stuck" and Merged (count 0, a held revert) sat under
 // "Empty now", so the visible parts summed to 11.
 it('says over which days the fixes at the last stop went live, and at no other stop', () => {
-  const stop = (id: string, label: string, count: number) => ({ id, label, count, stuck: 0, oldestAt: null, groups: [] })
-  const html = renderToStaticMarkup(createElement(PipelineFunnel, { stages: [stop('merged', 'Merged', 2), stop('deployed', 'Deployed', 1)] as never, selected: null, onSelect: () => {}, now: 0 }))
+  const stop = (id: string, label: string, count: number) => ({ id, label, count, stuck: 0, oldestAt: '2026-12-01T00:00:00Z', groups: [] })
+  const html = renderToStaticMarkup(createElement(PipelineFunnel, { stages: [stop('merged', 'Merged', 2), stop('deployed', 'Deployed', 1)] as never, selected: null, onSelect: () => {}, now: Date.parse('2027-01-02T00:00:00Z') }))
   const [before, last] = html.split('data-testid="pipeline-stage-deployed"')
   expect(last).toContain('last 7 days')
   expect(before).not.toContain('last 7 days')
+  expect(before).toContain('oldest 32')
+  expect(last).not.toContain('oldest')
 })
 
 describe('the stops add up to the Stuck total (r8 #4)', () => {
