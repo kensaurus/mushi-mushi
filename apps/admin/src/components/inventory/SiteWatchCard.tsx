@@ -64,6 +64,9 @@ function watchState(watch: SiteWatch | null, loading: boolean, unread: boolean):
   if (!watch) return { status: 'idle', label: 'Off' }
   if (watch.status === 'error') return { status: 'failed', label: 'Needs attention' }
   if (watch.status === 'paused') return { status: 'paused', label: 'Paused' }
+  // Switched on is not "fine": a check that failed or never ran is no green mark.
+  if (watch.last_run?.state === 'failed') return { status: 'waiting', label: 'On, but the last check failed' }
+  if (watch.last_run?.state === 'did_not_run') return { status: 'idle', label: 'On, but the last check did not run' }
   return { status: 'passed', label: 'On, checks once a day' }
 }
 
