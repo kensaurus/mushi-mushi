@@ -103,6 +103,13 @@ function headParts(slot: HTMLElement) {
   }
 }
 
+/** All that stands before the place: the page's name and, with its note put away, "Explain this page". */
+function nameWidth(slot: HTMLElement): number {
+  let sum = 0
+  for (let el = slot.previousElementSibling; el; el = el.previousElementSibling) if (el.scrollWidth > 0) sum += el.scrollWidth + (sum > 0 ? GAP : 0)
+  return sum
+}
+
 const ONE: HeadLines = { mode: 'one', tight: false }
 /** A page whose head has not come by then has none this time (it failed, or the app is not open): its room is given back. */
 const HEAD_WAIT_MS = 8_000
@@ -172,7 +179,7 @@ export function useHeadLines(slot: HTMLElement | null, pathname = ''): HeadLines
       widest.current = { head: slot.firstElementChild, row: row.clientWidth, tools: Math.max(now.tools, same ? w.tools : 0) }
       const next = headLines({
         row: row.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight),
-        name: slot.previousElementSibling?.scrollWidth ?? 0,
+        name: nameWidth(slot),
         views: now.views + (hidden ? icons.current : 0),
         icons: icons.current,
         tools: widest.current.tools,
@@ -187,11 +194,13 @@ export function useHeadLines(slot: HTMLElement | null, pathname = ''): HeadLines
       if (!slot.firstElementChild) take(ONE)
     }, HEAD_WAIT_MS)
     const sized = new ResizeObserver(read)
-    for (const el of [row, slot, slot.previousElementSibling, slot.nextElementSibling]) if (el) sized.observe(el)
+    for (const el of [row, ...row.children]) sized.observe(el)
     // The next page draws another head into the same place. Its lines are set before the browser paints: one
     // turn later, the page stood under a bar of one line first and dropped when the second one came.
     const changed = new MutationObserver(() => flushSync(read))
     changed.observe(slot, { childList: true, subtree: true, characterData: true })
+    // "Explain this page" comes and goes beside the name.
+    changed.observe(row, { childList: true })
     return () => {
       window.clearTimeout(patience)
       sized.disconnect()
