@@ -157,3 +157,18 @@ describe('DELETE /v1/admin/mcp/account-keys/:keyId', () => {
     expect((state.db as FakeDb).table('project_api_keys').every((k) => k.is_active === true)).toBe(true)
   })
 })
+
+describe('GET /v1/admin/mcp/account-overview', () => {
+  const overview = async (down: boolean) => {
+    const db = seed()
+    db.options.failRead = (table) => (down && table === 'reports' ? 'down' : null)
+    state.db = db
+    const res = await app().call('GET', '/v1/admin/mcp/account-overview')
+    return (res.body.data as unknown as { projects: Array<Record<string, unknown>> }).projects
+  }
+
+  it('a count that could not be read is null, not 0, and the apps still come', async () => {
+    expect(await overview(false)).toMatchObject([{ id: P_MINE, recentReportCount: 0, hidden: { sample: 0 } }])
+    expect(await overview(true)).toMatchObject([{ id: P_MINE, recentReportCount: null, hidden: { sample: null } }])
+  })
+})

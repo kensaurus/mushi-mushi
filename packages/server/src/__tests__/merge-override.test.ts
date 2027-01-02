@@ -36,27 +36,27 @@ beforeEach(() => { access.roles = { [OWNER]: 'owner', [MEMBER]: 'member' } })
 describe('what a merge past a gate says', () => {
   it('names the hold, the rights it took and the reason, never a name or a mail address', async () => {
     expect(await loadMergeOverride(dbOf([row()]), fix, { rows: 'all' })).toEqual({
-      said: 'Merged over a hold by an account with owner rights', reason: 'Checked by hand on a phone', at: '2026-10-25T06:04:32.000Z',
+      said: 'Merged over a hold by an account with owner or admin rights', reason: 'Checked by hand on a phone', at: '2026-10-25T06:04:32.000Z',
     })
   })
 
   it('tells an account from a rule, old rows too', () => {
     const said = (over: Partial<MergeAuditRow>, meta: Record<string, unknown> = {}) => mergeOverrideOf(row(over, meta))?.said
     expect(said({ actor_type: 'system' }, { auth_method: 'service' })).toBe('Merged over a hold by a rule of Mushi Mushi')
-    expect(said({}, { auth_method: undefined })).toBe('Merged over a hold by an account with owner rights')
+    expect(said({}, { auth_method: undefined })).toBe('Merged over a hold by an account with owner or admin rights')
   })
 
   it('names what was passed: another verdict, no review yet, failed checks', () => {
     const said = (metadata: Record<string, unknown>) => mergeOverrideOf(row({ metadata: { auth_method: 'jwt', ...metadata } }))?.said ?? null
-    expect(said({ review_override: true, review_state: 'stale' })).toBe('Merged over an AI review of an older commit by an account with owner rights')
+    expect(said({ review_override: true, review_state: 'stale' })).toBe('Merged over an AI review of an older commit by an account with owner or admin rights')
     expect(said({ merged_before_review: true })).toBe('Merged before its AI review was done')
-    expect(said({ gate_overrides: ['CI_FAILED', 'PR_CHECK'] })).toBe('Merged over 2 failed checks by an account with owner rights')
+    expect(said({ gate_overrides: ['CI_FAILED', 'PR_CHECK'] })).toBe('Merged over 2 failed checks by an account with owner or admin rights')
     expect(said({ review_state: 'merge' })).toBeNull()
   })
 
   it('finds a fix that went out in a pull request merged from the Pull requests page, and no other app’s', async () => {
     const pr = row({ resource_id: 'acme/app#12' }, { fix_attempt_ids: ['f1', 'f2'] })
-    expect((await loadMergeOverride(dbOf([{ ...pr, action: 'pull_request.merged' }]), fix, { rows: 'all' }))?.said).toBe('Merged over a hold by an account with owner rights')
+    expect((await loadMergeOverride(dbOf([{ ...pr, action: 'pull_request.merged' }]), fix, { rows: 'all' }))?.said).toBe('Merged over a hold by an account with owner or admin rights')
     expect(await loadMergeOverride(dbOf([{ ...row(), project_id: 'p2' }]), fix, { rows: 'all' })).toBeNull()
     expect(await loadMergeOverride(dbOf([row({ resource_id: 'f9' })]), fix, { rows: 'all' })).toBeNull()
   })
@@ -86,17 +86,17 @@ describe('who reads it: the audit log’s own rule', () => {
 describe('the fix timeline', () => {
   const base = { status: 'completed', created_at: MERGED, started_at: MERGED, completed_at: MERGED, branch: 'b', commit_sha: 'abcdef123', pr_url: 'https://example.test/pull/1', pr_number: 1, pr_state: 'merged', merged_at: MERGED, files_changed: [], lines_changed: 1, llm_model: null, check_run_status: null, check_run_conclusion: null, check_run_updated_at: null, error: null }
   const events = synthesizeFixTimeline(null, base)
-  const override = { said: 'Merged over a hold by an account with owner rights', reason: 'Checked by hand', at: MERGED }
+  const override = { said: 'Merged over a hold by an account with owner or admin rights', reason: 'Checked by hand', at: MERGED }
 
   it('says it on the merge itself, once', () => {
     const out = withMergeOverride(events, override)
     expect(out).toHaveLength(events.length)
-    expect(out.filter((e) => e.kind === 'pr_state_changed')).toEqual([expect.objectContaining({ label: 'Merged over a hold by an account with owner rights', detail: 'Checked by hand', status: 'ok' })])
+    expect(out.filter((e) => e.kind === 'pr_state_changed')).toEqual([expect.objectContaining({ label: 'Merged over a hold by an account with owner or admin rights', detail: 'Checked by hand', status: 'ok' })])
   })
 
   it('leaves a merge that passed its gates as it was, and adds the merge when no row has it', () => {
     expect(withMergeOverride(events, null)).toBe(events)
     const without = events.filter((e) => e.kind !== 'pr_state_changed')
-    expect(withMergeOverride(without, { ...override, reason: null }).at(-1)).toMatchObject({ label: 'Merged over a hold by an account with owner rights', detail: 'No reason was stored.' })
+    expect(withMergeOverride(without, { ...override, reason: null }).at(-1)).toMatchObject({ label: 'Merged over a hold by an account with owner or admin rights', detail: 'No reason was stored.' })
   })
 })

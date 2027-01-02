@@ -17,7 +17,7 @@ const logger = vi.hoisted(() => {
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ adminOrApiKey: () => undefined }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => ({ log: logger }))
-vi.mock('../../supabase/functions/api/shared.ts', () => ({ resolveOwnedProject: async () => ({ project: { id: PROJECT, name: 'Shop' } }) }))
+vi.mock('../../supabase/functions/api/shared.ts', () => ({ resolveOwnedProject: async () => ({ project: { id: PROJECT, name: 'Shop' } }), dbError: () => 'DB_ERROR' }))
 
 type Handler = (c: unknown) => Promise<{ data: { latestSizeAt: string | null; trends: { web: unknown[] } } }>
 const handlers: Record<string, Handler> = {}
@@ -55,4 +55,14 @@ it('still names it when every size is older than the charts reach', async () => 
 
 it('does not take the weekly counts for a size', async () => {
   expect((await read([metric('code_health.unknown_knowns', daysAgo(2))])).latestSizeAt).toBeNull()
+})
+
+it('findings that could not be read are an error, not an app without findings', async () => {
+  const run = { id: 'run', project_id: PROJECT, gate: 'code_health', completed_at: daysAgo(1) }
+  const stats = (down: boolean) => {
+    state.db = makeFakeDb({ gate_runs: [run], gate_findings: [{ id: 'f', gate_run_id: 'run', severity: 'error', allowlisted: false }] }, { failRead: (t) => (down && t === 'gate_findings' ? 'down' : null) })
+    return handlers['/v1/admin/code-health/stats']!({ get: () => 'user', req: { query: () => PROJECT }, json: (body: unknown) => body })
+  }
+  expect((await stats(false)).data).toMatchObject({ hasRun: true, errorCount: 1 })
+  expect(await stats(true)).toBe('DB_ERROR')
 })

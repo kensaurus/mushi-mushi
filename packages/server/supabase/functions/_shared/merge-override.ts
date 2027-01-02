@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/merge-override.ts
- * PURPOSE: "Merged over a hold by an account with owner rights: <reason>". It names nobody and shows no mail
+ * PURPOSE: "Merged over a hold by an account with owner or admin rights: <reason>". It names nobody and shows no mail
  *          address; the audit trail does. The reason a person gave for merging past a gate is stored only in the audit log (gated-merge.ts writes it), so the bug and its fix timeline read it
  *          from there, for whoever may read that audit log and nobody else (ADR 0090: owners and admins
  *          every row, other members their own).
@@ -10,7 +10,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { NIL_UUID } from './user-display.ts'
 
 export interface MergeOverride {
-  /** "Merged over a hold by an account with owner rights". */
+  /** "Merged over a hold by an account with owner or admin rights". */
   said: string
   /** The reason as it was typed; null when none was stored. */
   reason: string | null
@@ -50,7 +50,7 @@ function wentPast(meta: Record<string, unknown>): string | null {
 function byWhom(row: MergeAuditRow): string {
   const meta = row.metadata ?? {}
   if (meta.auth_method === 'service' || row.actor_type === 'system' || row.actor_id === NIL_UUID) return ' by a rule of Mushi Mushi'
-  return meta.review_override === true || Array.isArray(meta.gate_overrides) ? ' by an account with owner rights' : ''
+  return meta.review_override === true || Array.isArray(meta.gate_overrides) ? ' by an account with owner or admin rights' : ''
 }
 
 export function mergeOverrideOf(row: MergeAuditRow): MergeOverride | null {

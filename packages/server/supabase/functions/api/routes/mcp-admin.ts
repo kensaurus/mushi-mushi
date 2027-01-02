@@ -326,9 +326,9 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       .order('name', { ascending: true })
     if (projectsErr) return dbError(c, projectsErr)
 
-    // Fetch recent report counts (last 30 days) — best-effort; silently skip on error.
+    // Fetch recent report counts (last 30 days) — when they cannot be read, the count is null, not 0.
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-    const { data: reportRows } = await readRows('reports', (count) => db
+    const { data: reportRows, error: reportErr } = await readRows('reports', (count) => db
       .from('reports')
       .select('project_id, metadata_source:custom_metadata->>source', { count })
       .in('project_id', accessibleIds)
@@ -371,8 +371,8 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         id: pid,
         name: (p.name as string | null) ?? null,
         created_at: p.created_at as string,
-        recentReportCount: recentCountByProject[pid] ?? 0,
-        hidden: { sample: sampleCountByProject[pid] ?? 0 },
+        recentReportCount: reportErr ? null : recentCountByProject[pid] ?? 0,
+        hidden: { sample: reportErr ? null : sampleCountByProject[pid] ?? 0 },
         mcpConnectedKeyCount: stats.connectedKeyCount,
         lastSeenAt: stats.lastSeenAt,
         repoUrls: repoUrlsByProject[pid] ?? [],

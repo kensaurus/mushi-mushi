@@ -107,13 +107,15 @@ export async function gatherTrainingSamples(
 
   if (job.labelled_judge_only) {
     // Matched here, not with `.in(ids)`: thousands of ids are refused for the length of the address.
-    const { data: agreed, error: judgeErr } = await readRows('judge_results', (count) => db
-      .from('judge_results')
-      .select('report_id', { count })
-      .eq('verdict', 'agree'))
+    // Every verdict is read, not only the agreeing ones: a report judged again counts by its newest.
+    const { data: verdicts, error: judgeErr } = await readRows('classification_evaluations', (count) => db
+      .from('classification_evaluations')
+      .select('report_id, classification_agreed', { count })
+      .eq('project_id', job.project_id)
+      .order('created_at', { ascending: true }))
     if (judgeErr) throw new Error(`gather samples (judge filter) failed: ${judgeErr.message}`)
-    const ids = new Set((agreed ?? []).map((r) => r.report_id as string))
-    samples = samples.filter((s) => ids.has(s.id))
+    const agreed = new Map((verdicts ?? []).map((v) => [v.report_id as string, v.classification_agreed === true]))
+    samples = samples.filter((s) => agreed.get(s.id))
   }
 
   // Scrubbed like every prompt: these rows leave for the training vendor.
