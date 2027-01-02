@@ -10,6 +10,7 @@
  *          time, so the test counts round trips on the critical path, not milliseconds.
  */
 import { describe, expect, it } from 'vitest'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
 ;(globalThis as typeof globalThis & { Deno?: { env: { get: (k: string) => string | undefined } } }).Deno ??= {
   env: { get: (key: string) => process.env[key] },
@@ -98,8 +99,9 @@ function roundDb(tables: Record<string, Row[]>) {
       or: () => b,
       order: () => b,
       limit: () => b,
+      range: () => b,
       then: (ok: (v: unknown) => unknown, fail?: (e: unknown) => unknown) =>
-        new Promise((resolve) => waiting.push(() => resolve({ data: rows, error: null }))).then(ok, fail),
+        new Promise((resolve) => waiting.push(() => resolve({ data: rows, error: null, count: rows.length }))).then(ok, fail),
     }
     return b
   }
@@ -172,5 +174,17 @@ describe('loadRecentFixTruths round trips', () => {
     const { result: direct } = await roundTrips((db) => loadReportFixTruths(db, [R1]), tables())
     expect(recent.truths.has(R1)).toBe(true)
     expect(recent.truths.get(R1)).toEqual(direct.truths.get(R1))
+  })
+})
+
+describe('loadRecentFixTruths on a page of many apps', () => {
+  it('counts an app whose attempts lie behind the first 1,000 of a busier one', async () => {
+    const tables = seed()
+    const [quiet] = tables.fix_attempts!
+    // The server sends 1,000 rows at most, whatever the limit asks for.
+    const busy = Array.from({ length: 1200 }, (_, i) => ({ ...quiet, id: `1${String(i).padStart(7, '0')}-0000-4000-8000-000000000000`, report_id: `4${String(i % 300).padStart(7, '0')}-0000-4000-8000-000000000000`, project_id: P2, created_at: '2026-12-05T01:00:00.000Z' }))
+    const db = makeFakeDb({ ...tables, fix_attempts: [...busy, quiet!] }, { maxRows: 1000 })
+    const { truths } = await loadRecentFixTruths(db as never, [P1, P2], NOW)
+    expect(truths.get(R1)?.state).toBe('failed')
   })
 })
