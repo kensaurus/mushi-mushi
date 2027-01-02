@@ -42,6 +42,7 @@ import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { PRAISE_REPORT, reportLane } from './report-signal.ts'
 import { serverPartsNote } from './fix-parts.ts'
+import { NO_GO_LIVE_LINE, noGoLiveReason, type NoGoLive } from './live-observation.ts'
 import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
 import type { AskStatus } from './person-changes-status.ts'
 import { clipAtBoundary } from './clip-text.ts'
@@ -146,6 +147,8 @@ interface BugState {
    * server cannot know it (re-check 2026-12-01 night, R10).
    */
   live_since?: string
+  /** `merged`, and no deploy is waited for: why there is no go-live date (live-observation.ts). */
+  no_go_live?: NoGoLive
   /**
    * The agent's own reason in one short sentence, from its notes (null when
    * it left none). The bug page quotes it beside the three decision buttons
@@ -659,6 +662,9 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
   return { ...state, label, line, reopened }
 }
 
+/** "25 October 2026", in UTC. */
+const longDay = (iso: string | null | undefined): string => new Date(iso ?? '').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+
 function deriveBugStateCore(input: DeriveBugStateInput): BugState {
   const { report, truth, deployLive } = input
   const attempts = [...(input.attempts ?? [])].sort((a, b) => ts(b) - ts(a))
@@ -717,18 +723,24 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
     if (verified) {
       return asConfirmed(make('live', shipped ? `The fix shipped in PR #${via}.${confirmedTail}` : `The fix in ${prName(merged)} is merged.${confirmedTail}`, NONE, false))
     }
-    const serverNote = serverPartsNote(merged.files_changed)
+    // A deploy check that saw the old commit running says more than a missing date.
+    const noDate = deployLive?.state === 'not_live' ? null : noGoLiveReason(merged, input.now ?? Date.now())
+    const serverNote = noDate && noDate !== 'gave_up' ? null : serverPartsNote(merged.files_changed)
     const tail = serverNote
       ? ` ${serverNote}`
-      : deployLive?.state === 'not_live'
-        ? ' It is not in production yet.'
-        : ' Mushi Mushi has not seen it in production yet.'
+      : noDate
+        ? ` ${NO_GO_LIVE_LINE[noDate]}`
+        : deployLive?.state === 'not_live'
+          ? ' It is not in production yet.'
+          : ' Mushi Mushi has not seen it in production yet.'
+    const on = noDate === 'not_recorded' || noDate === 'gave_up' ? ` on ${longDay(merged.shipped_at ?? merged.merged_at)}` : ''
+    const why = noDate ? { no_go_live: noDate } : {}
     if (shipped) {
       // ADR 0119: its own PR closed and the change shipped inside another one, so the chip says
       // Shipped, not Merged (live walk 2026-12-05: "Merged" above "The fix shipped in PR #1392").
-      return { ...make('merged', `The fix shipped in PR #${via}.${tail}`, NONE, false), label: 'Shipped' }
+      return { ...make('merged', `The fix shipped in PR #${via}${on}.${tail}`, NONE, false), label: 'Shipped', ...why }
     }
-    return make('merged', `The fix in ${prName(merged)} is merged.${tail}`, NONE, false)
+    return { ...make('merged', `The fix in ${prName(merged)} ${on ? `was merged${on}` : 'is merged'}.${tail}`, NONE, false), ...why }
   }
 
   // A machine guess waits for a person (ADR 0075 §7), whatever its fix

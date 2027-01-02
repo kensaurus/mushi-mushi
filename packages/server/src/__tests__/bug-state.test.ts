@@ -369,6 +369,29 @@ describe('every state', () => {
     expect(own).toMatchObject({ state: 'merged', label: 'Merged' })
   })
 
+  it('a fix with no go-live date says why, and what to do: never "not seen yet" for ever (2027-01-02)', () => {
+    const now = Date.parse('2027-01-02T00:00:00Z')
+    const merged = (over: Record<string, unknown>, opts: Record<string, unknown> = {}) =>
+      stateOf({ ...PERSON, status: 'fixed' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, pr_state: 'merged', merged_at: '2026-10-25T09:00:00Z', shipped_at: '2026-10-25T09:00:00Z', ...over } as never)], { now, ...opts })
+    // Merged before Mushi Mushi kept go-live dates: nobody ever looked.
+    expect(merged({ live_checked_at: null })).toMatchObject({
+      state: 'merged', label: 'Merged', no_go_live: 'not_recorded',
+      line: 'The fix in PR #7 was merged on 25 October 2026. Mushi Mushi did not record go-live dates yet. If the bug still happens, reopen it.',
+    })
+    expect(merged({ live_checked_at: null, pr_state: 'closed', merged_at: null, merged_via_pr_number: 9 })).toMatchObject({ label: 'Shipped', line: expect.stringMatching(/^The fix shipped in PR #9 on 25 October 2026\. Mushi Mushi did not record/) })
+    // A server fix that old: the date is missing for the same reason.
+    expect(merged({ live_checked_at: null, files_changed: ['supabase/functions/api/index.ts'] }).no_go_live).toBe('not_recorded')
+    // Looked for 30 days, and found no deploy with it.
+    expect(merged({ live_checked_at: '2026-11-24T00:00:00Z' })).toMatchObject({ no_go_live: 'gave_up', line: expect.stringContaining('looked for 30 days and saw no deploy that contains it') })
+    // No live site: done.
+    expect(merged({ live_checked_at: null, no_live_site: true })).toMatchObject({ no_go_live: 'no_site', line: 'The fix in PR #7 is merged. This app has no live site, so the fix is done.' })
+    // Still waiting, or a check that saw the old commit running: as before.
+    const fresh = merged({ live_checked_at: '2027-01-01T23:55:00Z', merged_at: '2027-01-01T09:00:00Z', shipped_at: '2027-01-01T09:00:00Z' })
+    expect(fresh.line).toBe('The fix in PR #7 is merged. Mushi Mushi has not seen it in production yet.')
+    expect(fresh).not.toHaveProperty('no_go_live')
+    expect(merged({ live_checked_at: null }, { deployLive: { state: 'not_live' } }).line).toContain('It is not in production yet.')
+  })
+
   it('Verified reads Confirmed (E4, ADR 0139), never "not seen in production" (SBC 2957ac2e, 2026-12-05)', () => {
     for (const deployLive of [undefined, { state: 'unknown' as const }, { state: 'not_live' as const }]) {
       const own = stateOf({ ...PERSON, status: 'verified' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })], { deployLive })

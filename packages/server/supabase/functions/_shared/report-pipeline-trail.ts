@@ -27,7 +27,7 @@
  *          diagnosed can be retried here.
  */
 
-import { deploysSinceMerge, LIVE_LOOKBACK_DAYS, unconfirmedDeployIsSettled } from './live-observation.ts'
+import { deploysSinceMerge, noGoLiveReason, unconfirmedDeployIsSettled } from './live-observation.ts'
 import { isHeldByLimit, limitLine } from './diagnosis-limit.ts'
 import { plainTriageError, screenDetail, type TrailQueueRow } from './triage-queue-text.ts'
 import { humanizeFixError } from './humanize-error.ts'
@@ -518,7 +518,7 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
   // reading, the first deploy after it: never looked for is not "not confirmed".
   if (merged && shippedAt) {
     const { last, since, first, uncheckable } = deploysSinceMerge(input.deploys, shippedAt)
-    const neverLookedFor = !fix?.live_checked_at && nowMs - (ms(shippedAt) ?? nowMs) > LIVE_LOOKBACK_DAYS * 86_400_000
+    const neverLookedFor = noGoLiveReason({ shipped_at: shippedAt, live_at: fix?.live_at, live_checked_at: fix?.live_checked_at ?? null }, nowMs) === 'not_recorded'
     const seenAt = fix?.live_at ?? (neverLookedFor ? first : uncheckable)?.observed_at ?? null
     if (seenAt) {
       stages.push({ ...base('deploy'), ...empty, state: 'passed', startedAt: shippedAt, endedAt: seenAt, durationMs: span(shippedAt, seenAt, nowMs) })
