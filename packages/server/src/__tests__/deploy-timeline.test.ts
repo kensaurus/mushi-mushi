@@ -115,14 +115,14 @@ describe('buildDeployTimeline', () => {
       ],
       reports: [
         { id: 'r1', title: 'Badge overlaps the menu', status: 'fixed' },
-        { id: 'r2', title: null, summary: 'Export button does nothing', status: 'verified' },
+        { id: 'r2', title: null, summary: 'Export button does nothing', status: 'verified', resolution_kind: 'signal', resolution_at: '2026-12-15T00:00:00Z' },
       ],
     }))
     const [newest, older] = t.deploys
     expect(newest).toMatchObject({ commit: A, prNumber: 1455, prUrl: 'https://github.com/acme/app/pull/1455' })
     expect(newest!.fixes).toEqual([{ reportId: 'r1', title: 'Badge overlaps the menu', state: 'live', prNumber: 1455, prUrl: 'https://github.com/acme/app/pull/1455', at: '2026-12-09T13:56:56Z' }])
     // Matched by an abbreviated sha; Confirmed at E4 (reports.status verified, ADR 0139).
-    expect(older!.fixes).toMatchObject([{ reportId: 'r2', title: 'Export button does nothing', state: 'confirmed', prNumber: 1452 }])
+    expect(older!.fixes).toMatchObject([{ reportId: 'r2', title: 'Export button does nothing', state: 'confirmed', confirmedBy: 'signal', prNumber: 1452 }])
     // Its merge commit was not stored, so the deploy itself names no PR: the fix still does.
     expect(older!.prNumber).toBeNull()
   })

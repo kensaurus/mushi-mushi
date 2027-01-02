@@ -41,7 +41,7 @@ const CONFIRMED_BY_SHORT: Readonly<Record<LiveConfirmation['by'], string>> = {
   person: 'a person said it works',
   check: 'its check passed again',
   acceptance: 'its acceptance check passed live',
-  signal: 'Sentry quiet since it went live',
+  signal: 'the error has not come back for 3 days',
 }
 
 /** Who named the breakdown, by `experience.source`. A first read is handled apart. */

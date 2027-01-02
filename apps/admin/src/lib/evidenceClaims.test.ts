@@ -63,7 +63,7 @@ describe('evidenceClaims', () => {
       expect(fixed({ live_confirmation: { by: 'person', at: null } }).text).toBe('Confirmed: a person said it works')
       expect(fixed({ live_confirmation: { by: 'check', at: null } }).text).toBe('Confirmed: its check passed again')
       expect(fixed({ live_confirmation: { by: 'acceptance', at: null } }).text).toBe('Confirmed: its acceptance check passed live')
-      expect(fixed({ live_confirmation: { by: 'signal', at: null } }).text).toBe('Confirmed: Sentry quiet since it went live')
+      expect(fixed({ live_confirmation: { by: 'signal', at: null } }).text).toBe('Confirmed: the error has not come back for 3 days')
       expect(fixed({ status: 'verified' })).toMatchObject({ text: 'Confirmed', provisional: false })
     })
 

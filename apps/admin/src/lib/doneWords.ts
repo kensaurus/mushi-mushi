@@ -30,7 +30,18 @@ export const DONE_STATUS_WORDS: Readonly<Record<'fixed' | 'resolved' | 'complete
 /** What the status tabs say when hovered: the tab word cannot carry the whole rule. The open Live tab says it in sight, on one line of a phone. */
 export const DONE_STATUS_HINT: Readonly<Record<'fixed' | 'verified', string>> = {
   fixed: 'Closed as fixed, not confirmed. Some are not live.',
-  verified: 'Confirmed working: the reporter or a person said so, or a re-check or acceptance check passed in production.',
+  verified: 'A person or a test saw it work, or the error has not come back for 3 days.',
+}
+
+/**
+ * How these bugs were confirmed: `quiet` of `total` only because the error stayed away (server
+ * assessment.ts confirmedBy). Null from a server that does not say: then nothing is claimed.
+ */
+export function confirmedHow(total: number, quiet: number | null | undefined): string | null {
+  if (total === 0 || quiet == null) return null
+  if (quiet === 0) return 'Someone saw it work'
+  if (quiet >= total) return 'The error has not come back for 3 days'
+  return `${total - quiet} seen to work, ${quiet} with no error for 3 days`
 }
 
 /**

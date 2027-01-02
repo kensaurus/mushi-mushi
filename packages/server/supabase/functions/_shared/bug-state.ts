@@ -49,7 +49,7 @@ import { requestOf, splitAgentAnswer } from './agent-request.ts'
 import { humanizeFixError } from './humanize-error.ts'
 import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-check.ts'
 import { lookFirstReason, lookFirstSentence, type FixOutcomeStrata } from './fix-outcome-strata.ts'
-import { CONFIRMED_BY_LINE, type LiveConfirmation } from './assessment.ts'
+import { CONFIRMED_BY_LINE, confirmedBy, type ConfirmedBy, type LiveConfirmation } from './assessment.ts'
 import { activeAutoPause, autoPauseLine, type AutoPause } from './report-auto-budget.ts'
 import { isHeldByLimit, limitLine } from './diagnosis-limit.ts'
 import { notDraftedNote, notDraftedOf, type NotDrafted } from './not-drafted.ts'
@@ -308,6 +308,8 @@ export interface BugStateReport extends FixOfferInput {
   auto_paused?: AutoPause | null
   /** custom_metadata.not_drafted: Mushi drafted no fix on its own, and why (not-drafted.ts). */
   not_drafted?: NotDrafted | null
+  /** Who confirmed a `verified` report (assessment.ts confirmedBy); absent when the row was read without its proof. */
+  confirmed_by?: ConfirmedBy
 }
 
 /** Statuses a report reaches only after the pipeline (or a person) classified it. */
@@ -340,6 +342,9 @@ export const BUG_STATE_LIST_COLUMNS = [
   'stage2_category:stage2_analysis->>category',
   'stage2_confidence:stage2_analysis->>confidence',
   'lane',
+  'verified_at',
+  'resolution_kind:custom_metadata->resolution->>kind',
+  'resolution_at:custom_metadata->resolution->>at',
 ] as const
 
 function obj(v: unknown): Record<string, unknown> | null {
@@ -384,6 +389,10 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     !row.stage2_category &&
     row.stage2_confidence == null &&
     !(typeof row.stage2_model === 'string' && row.stage2_model)
+  // A row read without its proof says nobody: "a person confirmed it" is never a guess.
+  const resolution = obj(meta?.resolution)
+  const proofRead = row.resolution_kind !== undefined || row.custom_metadata !== undefined
+  const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
   const words = [row.title, row.summary, row.description].filter((v): v is string => typeof v === 'string' && v.trim() !== '').join('\n')
   return {
     status,
@@ -399,6 +408,9 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     processing_error: typeof row.processing_error === 'string' ? row.processing_error : null,
     diagnosed,
     ...(stage1Only ? { stage1_only: true } : {}),
+    ...(status?.toLowerCase() === 'verified' && proofRead
+      ? { confirmed_by: confirmedBy({ verified_at: str(row.verified_at), resolution_kind: str(row.resolution_kind ?? resolution?.kind), resolution_at: str(row.resolution_at ?? resolution?.at) }) }
+      : {}),
     folded_into_pr: num(row.folded_into_pr) ?? num(obj(meta?.folded_into)?.pr_number),
     folded_into_merged: typeof (row.folded_into_merged_at ?? obj(meta?.folded_into)?.merged_at) === 'string',
     folded_into_replaces: String(row.folded_into_replaces ?? obj(meta?.folded_into)?.replaces) === 'true',
@@ -669,9 +681,11 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
     const verified = status === 'verified'
     const confirmed = input.confirmed ?? null
     const isConfirmed = verified || confirmed != null
-    const confirmedTail = confirmed ? ` ${CONFIRMED_BY_LINE[confirmed.by]}` : ' It is confirmed working.'
+    const provedBy = confirmed?.by ?? report.confirmed_by
+    const confirmedLine = provedBy ? CONFIRMED_BY_LINE[provedBy] : 'It is confirmed.'
+    const confirmedTail = ` ${confirmedLine}`
     const asConfirmed = (s: BugState): BugState => (isConfirmed ? { ...s, label: CONFIRMED_LABEL } : s)
-    const markedAs = verified ? 'Confirmed working.' : 'Closed as done, not confirmed.'
+    const markedAs = verified ? confirmedLine : 'Closed as done, not confirmed.'
     if (!merged) {
       // Its newest PR closed unmerged: the change may have shipped in another
       // PR (a batch folded by hand), which the page can link (F1, 2026-12-04).

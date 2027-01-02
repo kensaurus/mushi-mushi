@@ -54,14 +54,14 @@ describe('what looked at a live fix again', () => {
       [ids.back]: 'came_back', [ids.saidNo]: 'came_back', [ids.failed]: 'came_back', [ids.seen]: 'came_back', [ids.again]: 'came_back',
       [ids.passed]: 'not_seen', [ids.elsewhere]: 'not_seen', [ids.clean]: 'not_seen',
     })
-    expect(confirmed(inputs).detail).toEqual({ confirmed: 1, shipped: 16, came_back: 5, not_seen: 3, no_chance: 7, asked: 1 })
+    expect(confirmed(inputs).detail).toEqual({ confirmed: 1, confirmed_quiet: 0, shipped: 16, came_back: 5, not_seen: 3, no_chance: 7, asked: 1 })
   })
 
   it('leaves the split out when any part of the second look was not read', async () => {
     for (const table of ['qa_stories', 'ux_runs', 'ux_surfaces', 'report_external_issues']) {
       const inputs = await loadPromiseHealthInputs(makeFakeDb(seed(), { failRead: (t) => (t === table ? 'boom' : null) }) as never, P, new Date())
       expect(inputs.lookedAgain, table).toBeNull()
-      expect(confirmed(inputs).detail, table).toEqual({ confirmed: 1, shipped: 16 })
+      expect(confirmed(inputs).detail, table).toEqual({ confirmed: 1, confirmed_quiet: 0, shipped: 16 })
     }
   })
 

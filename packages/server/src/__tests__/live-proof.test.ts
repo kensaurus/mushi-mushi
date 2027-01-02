@@ -82,7 +82,7 @@ describe('sweepLiveConfirmations: Live becomes Confirmed (ADR 0139)', () => {
     const r = row(db, 'r-sig')
     expect(r.status).toBe('verified')
     expect((r.custom_metadata as { resolution: unknown }).resolution).toEqual({
-      kind: 'signal', proof: 'Sentry has not seen it since the fix went live, three days or more, and people used the app.', at: new Date(Date.parse(ago(96)) + SIGNAL_QUIET_MS).toISOString(), live_at: ago(96), by: 'fix-verifier',
+      kind: 'signal', proof: 'The error has not come back for 3 days since the fix went live, and people used the app.', at: new Date(Date.parse(ago(96)) + SIGNAL_QUIET_MS).toISOString(), live_at: ago(96), by: 'fix-verifier',
     })
   })
 

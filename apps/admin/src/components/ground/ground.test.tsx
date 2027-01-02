@@ -29,7 +29,7 @@ const release = (over: Partial<HomeRelease> = {}): HomeRelease => ({
 const promises = (detail: Record<string, number>) => ({
   promises: [{ promise: 'N4', state: 'ok', measured: 1, total: 1, metrics: [{ id: 'confirmed_after_ship', windowDays: 30, detail }] }],
 }) as unknown as PromiseHealthData
-const SHIPPED = promises({ confirmed: 9, not_seen: 5, no_chance: 6, came_back: 0 })
+const SHIPPED = promises({ confirmed: 9, confirmed_quiet: 0, not_seen: 5, no_chance: 6, came_back: 0 })
 
 let root: Root
 let host: HTMLDivElement
@@ -67,9 +67,21 @@ describe('HomeGround', () => {
     expect(text('ground-confirmed')).toBe('confirmed: could not be counted')
     expect(standing()).toBe(0)
     // Only the second look failed: how many are live is not known, how many are confirmed is.
-    home(release(), promises({ confirmed: 3, shipped: 12 }))
+    home(release(), promises({ confirmed: 3, confirmed_quiet: 0, shipped: 12 }))
     expect(text('ground-live')).toBe('live in 30 days: could not be counted')
     expect(text('ground-confirmed')).toBe('3 confirmedIn the last 30 daysSomeone saw it work')
+  })
+
+  // REGRESSION (2027-01-02): "Someone saw it work" stood under bugs where the error had only stayed away.
+  it('says how the bugs were confirmed, and claims nothing an older server does not say', () => {
+    const under = (detail: Record<string, number>) => {
+      home(release(), promises({ confirmed: 3, ...detail }))
+      return text('ground-confirmed').replace('3 confirmedIn the last 30 days', '')
+    }
+    expect(under({ confirmed_quiet: 0 })).toBe('Someone saw it work')
+    expect(under({ confirmed_quiet: 3 })).toBe('The error has not come back for 3 days')
+    expect(under({ confirmed_quiet: 2 })).toBe('1 seen to work, 2 with no error for 3 days')
+    expect(under({})).toBe('')
   })
 
   // REGRESSION (live walk, 2027-01-01): Home said "11 open bugs" while All apps said "3 open bugs, 8 library updates".
