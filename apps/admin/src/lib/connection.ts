@@ -18,6 +18,9 @@ export const NO_CONNECTION = 'No connection'
 export const NOT_SENT_PARTS = { title: `${NO_CONNECTION}.`, hint: 'This is not sent later by itself: try again when you are back online.' } as const
 export const NOT_SENT = `${NOT_SENT_PARTS.title} ${NOT_SENT_PARTS.hint}`
 
+/** What a change says when there is a network but the server gave no answer. */
+export const NO_ANSWER = 'Could not reach Mushi Mushi. Check your connection and retry.'
+
 /** Why a file did not get there, for uploads that go straight to the storage and not through apiFetch. */
 export function uploadStopped(): string {
   return noNetwork() ? NOT_SENT : 'The upload stopped before it finished. Try again.'

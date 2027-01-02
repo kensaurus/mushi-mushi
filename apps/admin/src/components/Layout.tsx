@@ -38,7 +38,7 @@ import { PageNote, PageNoteBack } from './guide/PageNote'
 import { usePhone } from '../lib/phone'
 import { PhoneBar, PhoneBarProvider } from './phone/PhoneBar'
 import { useSidebarPages } from '../lib/sidebarPages'
-import { activePlace, isSidebarRowCurrent, sidebarOperatorGroups, sidebarPlaces, stepOf } from '../lib/sidebarTree'
+import { activePlace, isSidebarRowCurrent, sidebarOperatorGroups, sidebarPlaces, stepOf, withOpenPage } from '../lib/sidebarTree'
 import { Tooltip, Btn, Badge } from './ui'
 import { RouteProgress } from './RouteProgress'
 import { PAGE_FOOT_SLOT_ID } from './readout/ReadoutPanel'
@@ -389,7 +389,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   // Every place with the pages this viewer may open in it (lib/sidebarTree.ts).
   const places = useMemo((): MenuPlace[] =>
-    sidebarPlaces({ isOperator, isSuperAdmin, isSelfHosted }, sidebarPages.choices).map((place) => ({
+    withOpenPage(sidebarPlaces({ isOperator, isSuperAdmin, isSelfHosted }, sidebarPages.choices), pathname, search).map((place) => ({
       id: place.id,
       groups: place.groups
         .map((g) => ({
@@ -402,7 +402,7 @@ export function Layout({ children }: { children: ReactNode }) {
         }))
         .filter((g) => g.items.length > 0),
     })),
-  [isOperator, isSuperAdmin, has, sidebarPages.choices])
+  [isOperator, isSuperAdmin, has, sidebarPages.choices, pathname, search])
   const here = activePlace(pathname, search)
   const isCurrent = (path: string) => isSidebarRowCurrent(pathname, search, path)
   const onOperatorPage = here === 'operator' && isOperator

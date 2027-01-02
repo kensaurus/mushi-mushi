@@ -42,7 +42,7 @@ const prompts = [
 describe('groupJudgePrompts', () => {
   it('groups by step in pipeline order, in use first, and folds steps with nothing to compare', () => {
     const { steps, baselineOnly } = groupJudgePrompts(prompts)
-    expect(steps.map((s) => s.label)).toEqual(['Fast filter', 'Diagnosis'])
+    expect(steps.map((s) => s.label)).toEqual(['Quick check', 'Diagnosis'])
     expect(steps[1]!.rows.map((r) => r.version)).toEqual(['v1-baseline', 'v3-visual-layout', 'v2-experiment'])
     expect(baselineOnly.map((s) => s.label)).toEqual(['Grading', 'Fix writer'])
   })

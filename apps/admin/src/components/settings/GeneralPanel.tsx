@@ -61,6 +61,7 @@ import { fixBranchFieldState } from './fixBranchField'
 import { sentryDsnFieldNote, sentryRowStatus, useSentryConnection } from '../../lib/useSentryConnection'
 import { HelpNote } from '../ui/HelpNote'
 import type { HealthRow, PlatformResponse } from '../integrations/types'
+import { describeApiError } from '../../lib/humanizeApiError'
 
 /** Tri-state select values for `widget_brand_footer` (null = plan default). */
 type BrandFooterChoice = 'default' | 'on' | 'off'
@@ -190,13 +191,15 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
 
   const dirty = draft != null
   const [testingSlack, setTestingSlack] = useState(false)
-  const [slackTest, setSlackTest] = useState<{ ok: boolean; at: string } | null>(null)
+  const [slackTest, setSlackTest] = useState<{ ok: boolean; at: string; reason?: string } | null>(null)
 
   async function testSlack() {
     setTestingSlack(true)
     const res = await apiFetch('/v1/admin/settings/test-slack', { method: 'POST' })
     setTestingSlack(false)
-    setSlackTest({ ok: res.ok, at: new Date().toISOString() })
+    const slackSaidNo = res.error?.code === 'SLACK_API_ERROR' || res.error?.code === 'WEBHOOK_ERROR'
+    const reason = res.ok || slackSaidNo ? undefined : describeApiError(res.error, '').hint
+    setSlackTest({ ok: res.ok, at: new Date().toISOString(), reason })
   }
 
   const changeCount = dirty

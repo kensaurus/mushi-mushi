@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ConfigHelp } from '../ConfigHelp';
-import { isDevFacingHint } from '../../lib/devHintCopy';
 import {
   BADGE_DOT,
   BADGE_DOT_LABEL,
@@ -18,7 +17,6 @@ import {
   type ChipToneKey,
 } from '../../lib/chipTone';
 import { PanelErrorBoundary } from '../PanelErrorBoundary';
-import { ContainedBlock } from '../report-detail/ReportSurface';
 import { InsideCardContext, useInsideCard } from '../../lib/insideCard';
 import { flattenLayoutClasses } from '../../lib/flatLayout';
 import { InfoHint } from './fields';
@@ -533,22 +531,6 @@ export function SnapshotSectionHint({
   className?: string
 }) {
   return null
-}
-
-/** Same filter for one-line scope hints under page headers. */
-export function PageScopeHint({
-  text,
-  className = 'mb-1',
-}: {
-  text?: string | null
-  className?: string
-}) {
-  if (isDevFacingHint(text) || !text) return null
-  return (
-    <ContainedBlock tone="muted" className={className}>
-      <p className="text-xs leading-relaxed text-fg-muted">{text}</p>
-    </ContainedBlock>
-  )
 }
 
 /* ── FreshnessPill — "Updated 4 s ago" trust signal ─────────────────────── */

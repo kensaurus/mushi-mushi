@@ -75,7 +75,7 @@ describe('QueueItemCard', () => {
       root.render(createElement(MemoryRouter, null, createElement(QueueItemCard, { item, retrying: false, canRetry: false, onRetry: () => {} }))),
     )
     const text = host.textContent ?? ''
-    expect(text).toContain('Fast filter · ')
+    expect(text).toContain('Quick check · ')
     expect(text).not.toContain('stage1')
     expect(text).toContain('Waiting 24 d')
     expect(host.querySelector('[data-testid="queue-item-error"]')!.textContent).toBe(

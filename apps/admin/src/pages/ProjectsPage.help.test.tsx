@@ -126,7 +126,7 @@ describe('Manage apps with every app reported to and nothing in 24 hours', () =>
   })
 })
 
-// 2026-12-04: with /projects/stats slow, the page said "EMPTY" and "No apps in this workspace yet"
+// 2026-12-04: with /projects/stats slow, the page said "EMPTY" and "No apps in this team yet"
 // above a list of ten apps, with a row of zeros. Until the stats answer, none of that is drawn.
 describe('Manage apps while the counts are still loading', () => {
   it('claims no empty workspace and shows no zero figures over the loaded list', async () => {
@@ -136,7 +136,7 @@ describe('Manage apps while the counts are still loading', () => {
     })
     const text = host.textContent ?? ''
     expect(text).toContain('app-0')
-    expect(text).not.toContain('No apps in this workspace yet')
+    expect(text).not.toContain('No apps in this team yet')
     expect(text).not.toContain('EMPTY')
     expect(host.querySelector('[data-testid^="projects-snapshot-"]')).toBeNull()
   })

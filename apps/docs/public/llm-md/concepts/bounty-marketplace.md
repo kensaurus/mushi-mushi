@@ -15,7 +15,7 @@ Mushi Mushi Bounties is the crowd-testing marketplace built into the evolution l
 Developers publish their app or website to a public listing. Testers — real humans
 who are not on the team — sign up, use the app, and earn **mushi-points** for every
 accepted bug report, accessibility finding, or localization note. 1,000 points are
-worth $13 of Mushi Mushi Pro credit (a 1.3× premium) or a $10 gift card via Tremendous.
+worth $13 of Mushi Mushi credit (a 1.3× premium) or a $10 gift card via Tremendous.
 Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
 
 This is not a synthetic monitor, a survey, or a focus group. It is the same
@@ -75,7 +75,7 @@ An app can set a minimum reputation score. A tester below it cannot join that ap
 Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
 Testers see their balance update in real time. Where redeeming is switched on, the options are:
 
-- **Mushi Mushi Pro credit** — 1,000 mushi-points → $13 of Mushi Mushi Pro (the 1.3× premium
+- **Mushi Mushi credit** — 1,000 mushi-points → $13 off a paid Mushi Mushi plan (the 1.3× premium
   is a platform coupon, not cash compensation; no 1099 event).
 - **Gift cards** — 1,000 mushi-points → $10 face value via Tremendous (taxable
   at FMV; KYC is required from $400 a year and gift cards are capped at $599 a year; Tremendous holds the money-transmitter
@@ -94,12 +94,12 @@ Testers see their balance update in real time. Where redeeming is switched on, t
 The rewards model is deliberately conservative:
 
 - **mushi-points are closed-loop platform currency.** They are redeemable only
-  for Mushi Mushi Pro features or (optionally) for third-party gift cards via Tremendous.
+  for a paid Mushi Mushi plan or (optionally) for third-party gift cards via Tremendous.
   They have no exchange rate to USD and cannot be transferred between testers.
 - **The 1.3× Pro-upgrade premium is a coupon**, not compensation. It is funded
   by Mushi Mushi (the platform discounts its own product). The IRS classifies
   issuer-funded discounts as price adjustments, not income (Anikeev safe harbor).
-  No 1099 event is triggered when a tester applies points toward Mushi Mushi Pro.
+  No 1099 event is triggered when a tester applies points toward a Mushi Mushi plan.
 - **Gift-card cash-out is a separate tax event.** When a tester redeems points
   for a Tremendous gift card, the face value is taxable income at FMV at the time
   of redemption. Mushi Mushi requires KYC (W-9 for US, W-8BEN for international)

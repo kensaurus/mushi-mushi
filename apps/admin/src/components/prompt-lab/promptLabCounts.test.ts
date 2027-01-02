@@ -27,7 +27,7 @@ const prompts = [
 
 describe('promptTestCounts', () => {
   it('counts steps with a test, not candidate rows', () => {
-    expect(promptTestCounts(prompts)).toEqual({ inUse: 3, stepsWithTest: 2, runningUngraded: 0, notStarted: 2, noGrades: true, runningSteps: [], notStartedSteps: ['Fast filter', 'Diagnosis'] })
+    expect(promptTestCounts(prompts)).toEqual({ inUse: 3, stepsWithTest: 2, runningUngraded: 0, notStarted: 2, noGrades: true, runningSteps: [], notStartedSteps: ['Quick check', 'Diagnosis'] })
   })
 })
 
@@ -39,7 +39,7 @@ describe('reconcilePromptLabStats', () => {
     expect(s.candidatePrompts).toBe(2)
     expect(s.untestedAbCount).toBe(0)
     expect(s.topPriority).toBe('candidates_idle')
-    expect(s.topPriorityLabel).toBe('Fast filter and Diagnosis: test gets 0% of traffic, so it never runs.')
+    expect(s.topPriorityLabel).toBe('Quick check and Diagnosis: test gets 0% of traffic, so it never runs.')
   })
 
   it('keeps "running, no grades" when a test gets traffic', () => {
@@ -47,7 +47,7 @@ describe('reconcilePromptLabStats', () => {
     const s = reconcilePromptLabStats(server, running)
     expect(s.topPriority).toBe('untested_ab')
     expect(s.untestedAbCount).toBe(1)
-    expect(s.topPriorityLabel).toBe('Fast filter: test gets traffic, waiting for its first grades. Diagnosis: test not started (0% of traffic).')
+    expect(s.topPriorityLabel).toBe('Quick check: test gets traffic, waiting for its first grades. Diagnosis: test not started (0% of traffic).')
   })
 
   it('leaves the server stats alone before the list loads', () => {
@@ -71,7 +71,7 @@ describe('one reading of a step test', () => {
     expect(t.state).toBe('running_ungraded')
     const c = promptTestCounts([...diagnosis, v('stage1', 'v1', { is_active: true, traffic_percentage: 100 }), v('stage1', 'v2', { is_candidate: true })])
     expect(c.runningSteps).toEqual(['Diagnosis'])
-    expect(c.notStartedSteps).toEqual(['Fast filter'])
+    expect(c.notStartedSteps).toEqual(['Quick check'])
     expect(c.stepsWithTest).toBe(c.runningUngraded + c.notStarted)
   })
 

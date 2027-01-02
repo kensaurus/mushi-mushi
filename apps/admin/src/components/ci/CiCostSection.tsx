@@ -29,6 +29,7 @@ import { CiCostExplainer } from './CiCostExplainer'
 import { CiBillCard } from './CiBillCard'
 import { HelpNote } from '../ui/HelpNote'
 import { machineByName, machinePresenceWord, type MachineNow } from '../../lib/ciStatus'
+import { consoleDate } from '../../lib/format'
 
 /**
  * A machine's status word, from the one source every CI tab uses: its own heartbeat (the Now
@@ -305,7 +306,7 @@ export function CiCostSection({
       {bill}
       <HelpNote>
         GitHub-hosted runners against your own machines, last {data.window.days} days. Waits and run times are measured; minutes and money are estimated
-        from GitHub’s list prices (read {data.rates.fetchedAt}).
+        from GitHub’s list prices (read {consoleDate(data.rates.fetchedAt, { timeZone: 'UTC' })}).
       </HelpNote>
       {data.lowConfidence && (
         <Callout tone="warn" label="Thin data" icon={<IconAlertTriangle size={14} />}>

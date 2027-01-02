@@ -209,6 +209,19 @@ export function sidebarPlaces(viewer: SidebarViewer, choices: SidebarChoices): S
 }
 
 /**
+ * The places with the page you are on among them. A page you hid, or one the menu does not list for you, still
+ * opens by a link: for that visit it has its row under its step, so the menu always says where you are (ADR 0176 §3).
+ * Operator's own pages have no step, and "Help & support" has its row at the foot.
+ */
+export function withOpenPage(places: SidebarPlace[], pathname: string, search: string): SidebarPlace[] {
+  const open = pageEntryFor(pathname, search)
+  const at = activePlace(pathname, search)
+  if (!open || at === null || FOOTER_NAV_PATHS.includes(open.path)) return places
+  if (places.some((p) => p.groups.some((g) => g.entries.some((e) => isSidebarRowCurrent(pathname, search, e.path))))) return places
+  return places.map((p) => (p.id === at ? { ...p, groups: [...p.groups, { id: `${at}-open`, title: null, entries: [open] }] } : p))
+}
+
+/**
  * The Operator section's rows for this viewer (ADR 0148): empty for anyone who is not an operator,
  * so a builder never sees the word. All users needs a super-admin.
  */

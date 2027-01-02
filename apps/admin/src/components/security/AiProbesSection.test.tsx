@@ -258,7 +258,7 @@ describe('AiProbesSection', () => {
 
     state.mutations = []
     await render(base({ target: target({ proof: 'dns', verifiedAt: T, consentAt: T, noToolsAt: '2026-12-05T01:00:00Z' }), lastRun: { id: 'run1', trigger: 'manual', startedAt: T, finishedAt: T, summary } }))
-    expect(host.querySelector('[data-testid="ai-probes-no-tools"]')!.textContent).toContain('You said this endpoint runs no tools on the server (2026-12-05).')
+    expect(host.querySelector('[data-testid="ai-probes-no-tools"]')!.textContent).toContain('You said this endpoint runs no tools on the server (5 Dec')
     expect(host.querySelector('[data-testid="ai-probes-no-tools-ask"]')).toBeNull()
     await click('Undo')
     expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/ai-probes/no-tools', method: 'POST', body: JSON.stringify({ on: false }) }])

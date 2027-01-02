@@ -50,7 +50,7 @@ describe('promptRecommendation', () => {
   it('offers to start a test that gets no reports on a small share', () => {
     const cand = v('stage1', 'v2', { is_candidate: true, traffic_percentage: 0 })
     const rec = promptRecommendation([inUse('stage1'), cand])
-    expect(rec.sentence).toBe('Fast filter has a test version that gets no reports, so it never gets graded. Start it on 1 in 10 reports.')
+    expect(rec.sentence).toBe('Quick check has a test version that gets no reports, so it never gets graded. Start it on 1 in 10 reports.')
     expect(rec.action).toEqual({ kind: 'start', version: cand, pct: 10 })
   })
 

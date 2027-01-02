@@ -94,6 +94,13 @@ describe('PlanComparisonTable', () => {
     expect(text).toContain('2 / 1 apps')
   })
 
+  it('colours only the line that does not fit', () => {
+    render({ currentUsage: { apps: 2, diagnoses: 20 } })
+    const line = (words: string) => [...container.querySelectorAll('span')].find((s) => s.textContent === words)!.className
+    expect(line('2 / 1 apps')).toContain('text-danger')
+    expect(line('20 / 100')).toContain('text-ok')
+  })
+
   it('hands the picked plan to the page, which records plan_selected with the real interval', () => {
     const onSelectPlan = vi.fn()
     render({ onSelectPlan })

@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/fine-tuning
 
 ---
 title: Fine-tuning
-description: Fine-tuning jobs in Mushi Mushi export classified reports, train a small OpenAI or Bedrock model, validate it, and swap it in for the fast filter or diagnosis.
+description: Fine-tuning jobs in Mushi Mushi export classified reports, train a small OpenAI or Bedrock model, validate it, and swap it in for the quick check or diagnosis.
 ---
 
 # Fine-tuning
@@ -26,7 +26,7 @@ Click **New job** and choose:
 | Field | Options |
 | ----- | ------- |
 | **Vendor / base model** | **OpenAI — gpt-4o-mini (self-service)**, the default, or **Bedrock — Claude 3 Haiku (requires AWS setup)** |
-| **Promote to stage** | `stage1` (fast filter) or `stage2` (diagnosis). Type it exactly. |
+| **Promote to stage** | `stage1` (quick check) or `stage2` (diagnosis). Type it exactly. |
 
 Bedrock training is off unless the server sets `MUSHI_BEDROCK_FINETUNE_ENABLED=1` and
 `BEDROCK_OUTPUT_S3_URI`, and the project has AWS credentials as a BYOK key.

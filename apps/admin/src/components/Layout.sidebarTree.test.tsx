@@ -376,17 +376,45 @@ describe("the phone's menu", () => {
 })
 
 describe('an optional page', () => {
-  it('is listed once while shown, and nowhere once hidden', () => {
+  it('is listed once while shown, and once hidden only while you are on it', () => {
     renderAt('/ops')
     expect(rows().filter((h) => h === '/ops')).toHaveLength(1)
     expect(current()).toEqual(['/ops'])
     act(() => root!.unmount())
     root = createRoot(container!)
     state.choices = { ops: false }
-    renderAt('/ops')
+    renderAt('/releases')
     expect(rows()).not.toContain('/ops')
-    // The menu still marks the step.
+    act(() => root!.unmount())
+    root = createRoot(container!)
+    renderAt('/ops')
+    expect(rows().filter((h) => h === '/ops')).toHaveLength(1)
+    expect(current()).toEqual(['/ops'])
     expect(stepNow()).toEqual(['/releases'])
+  })
+})
+
+// 2027-01-02: Report by voice, Matching colors and sizes and five more opened by a link, and no row in the menu was marked.
+describe('a page the menu does not list for you, opened by a link', () => {
+  it('has its marked row under its step for that visit, and "More" counts the same pages', () => {
+    state.isOperator = false
+    renderAt('/screens')
+    const more = () => nav().querySelector('[data-testid="nav-more"]')!.textContent
+    const before = more()
+    expect(rows()).not.toContain('/design')
+    act(() => root!.unmount())
+    root = createRoot(container!)
+    renderAt('/design')
+    expect(current()).toEqual(['/design'])
+    expect(stepNow()).toEqual(['/screens'])
+    expect(more()).toBe(before)
+  })
+
+  it("gives no step to Operator's own pages", () => {
+    state.isOperator = false
+    renderAt('/health')
+    expect(current()).toEqual([])
+    expect(stepNow()).toEqual([])
   })
 })
 

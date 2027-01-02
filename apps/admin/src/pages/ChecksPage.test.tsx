@@ -34,6 +34,7 @@ const state = vi.hoisted(() => ({
   firstUserTest: { runs: [], trend: [] } as unknown,
   features: new Set<string>(),
   operator: false,
+  noApp: false,
 }))
 
 vi.mock('../lib/usePageData', () => ({
@@ -48,6 +49,10 @@ vi.mock('../lib/usePageData', () => ({
   },
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
+vi.mock('../components/NoAppState', () => ({
+  NoAppState: ({ purpose }: { purpose: string }) => createElement('p', { 'data-testid': 'no-app' }, purpose),
+  useAppPresence: () => (state.noApp ? 'none' : 'some'),
+}))
 vi.mock('../lib/useEntitlements', () => ({
   useEntitlements: () => ({ isSuperAdmin: false, isOperator: state.operator, has: (flag: string) => state.features.has(flag) }),
 }))
@@ -95,6 +100,7 @@ beforeEach(() => {
   state.firstUserTest = { runs: [], trend: [] }
   state.features = new Set()
   state.operator = false
+  state.noApp = false
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -116,6 +122,14 @@ function cardOrder(): string[] {
 }
 
 describe('ChecksPage', () => {
+  // A team without an app read "Status unavailable" seven times under "Add your first app".
+  it('with no app, shows the first step alone', () => {
+    state.noApp = true
+    render()
+    expect(container.querySelector('[data-testid="no-app"]')).not.toBeNull()
+    expect(container.querySelectorAll('li')).toHaveLength(0)
+  })
+
   it('renders one card per core check with the registry label and description, linking to its path', () => {
     render()
     expect(container.querySelector('h1')?.textContent).toBe('All checks in one list')

@@ -122,8 +122,8 @@ describe('one status line for tests and grades', () => {
         }),
       ),
     )
-    // Fast filter's test gets no reports; built-in, so the step opens for a clone.
-    expect(html).toContain('Fast filter has a built-in test version that gets no reports. Clone it to test it.')
+    // Quick check's test gets no reports; built-in, so the step opens for a clone.
+    expect(html).toContain('Quick check has a built-in test version that gets no reports. Clone it to test it.')
     expect(html).toContain('Open step')
     // The scoreboard under it draws the steps and grades: the line repeats none of them as tiles.
     expect(html).not.toContain('Steps testing')

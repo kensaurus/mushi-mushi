@@ -221,7 +221,7 @@ function CapsFields({ keyRow, name, saving, onSave }: CapsProps) {
   )
   return (
     <form
-      className="flex items-center gap-x-3 gap-y-2 text-sm"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"
       onSubmit={(e) => {
         e.preventDefault()
         onSave({ capFirst: capValue(capFirst), capOther: capValue(capOther) })

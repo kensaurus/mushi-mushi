@@ -32,7 +32,7 @@ export function TesterHowItWorks() {
 
 const WORTH = [
   { what: 'Gift cards', worth: '1,000 pts → $10' },
-  { what: 'Mushi Mushi Pro', worth: '1,000 pts → $13 credit', note: '1.3× bonus' },
+  { what: 'Mushi Mushi credit', worth: '1,000 pts → $13 credit', note: '1.3× bonus' },
   { what: 'Typical bug', worth: '500–2,500 pts per acceptance' },
 ] as const
 

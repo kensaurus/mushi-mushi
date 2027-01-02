@@ -578,6 +578,23 @@
       left: var(--ground-side);
     }
   }
+  /* At 150 % on a phone the five words ran into each other and the last was cut: they take a second line. */
+  @container (max-width: 18rem) {
+    .ground[data-ground='bug'] .ground-way:not(.ground-way-shut) {
+      height: auto;
+    }
+    .ground[data-ground='bug'] .ground-way ol {
+      position: relative;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      column-gap: 1rem;
+      padding-bottom: 2rem;
+    }
+    .ground[data-ground='bug'] .ground-way li[data-current] .ground-under {
+      top: auto;
+      bottom: 0.5rem;
+    }
+  }
   /* A button on the picture has its own ground, so it reads over sky and hills. */
   .ground-words :is(button, a)[data-button-strength='second'] {
     background: var(--color-surface-raised);

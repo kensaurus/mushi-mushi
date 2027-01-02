@@ -26,7 +26,7 @@ export interface SlackAlertInput {
    * payload came without it (an older server); null while it has not been read.
    */
   canPost?: boolean | null
-  tested?: { ok: boolean } | null
+  tested?: { ok: boolean; reason?: string } | null
   /**
    * The newest `slack` row of GET /v1/admin/health/history: the same probe the
    * Integrations card reads, so a test sent there counts here too.
@@ -84,7 +84,8 @@ export function slackAlertStatus(input: SlackAlertInput): RowStatusValue {
   if (input.tested) {
     return {
       state: 'attention',
-      detail: "The test message didn't arrive. Check the channel ID and that the Mushi Mushi bot is in the channel.",
+      // Not sent at all (no connection, not allowed): that reason, not a hunt for a wrong channel.
+      detail: input.tested.reason ?? "The test message didn't arrive. Check the channel ID and that the Mushi Mushi bot is in the channel.",
     }
   }
   // The team or the server may hold a bot this row doesn't list, and nobody has read that yet.

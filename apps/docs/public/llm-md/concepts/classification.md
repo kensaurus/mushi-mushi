@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/concepts/classification
 
 ---
 title: How Mushi Mushi reads a bug report
-description: How Mushi Mushi turns a raw bug report and screenshot into a plain-English diagnosis. The fast filter, the diagnosis and vision steps, and what gets stored.
+description: How Mushi Mushi turns a raw bug report and screenshot into a plain-English diagnosis. The quick check, the diagnosis and vision steps, and what gets stored.
 ---
 
 # How Mushi Mushi reads a bug report

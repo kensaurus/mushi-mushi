@@ -28,7 +28,8 @@ export function projectsSnapshotFigures(stats: ProjectsStats): Figure[] {
     {
       label: APPS_WITH_REPORTS_LABEL,
       value: stats.projectsWithReports,
-      accent: stats.projectsWithReports > 0 ? 'text-ok-foreground' : 'text-warn-foreground',
+      // With no app there is nothing to miss a report from.
+      accent: stats.projectCount === 0 ? undefined : stats.projectsWithReports > 0 ? 'text-ok-foreground' : 'text-warn-foreground',
       hint: appsWithReportsHint(stats),
     },
     {

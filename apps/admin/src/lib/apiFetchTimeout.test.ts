@@ -56,6 +56,14 @@ describe('apiFetch deadline', () => {
     expect(signalFor('/v1/admin/timeout-post')).toBeUndefined()
   })
 
+  it('says in words that a change got no answer, and keeps the cause of a read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    const { apiFetch } = await import('./supabase')
+    const change = await apiFetch('/v1/admin/no-answer', { method: 'POST', body: '{}' })
+    expect(change.error).toMatchObject({ code: 'NETWORK_ERROR', message: 'Could not reach Mushi Mushi. Check your connection and retry.' })
+    expect((await apiFetch('/v1/admin/no-answer-read')).error?.message).toContain('Failed to fetch')
+  })
+
   it("keeps the caller's own signal", async () => {
     const { apiFetch } = await import('./supabase')
     const own = new AbortController().signal

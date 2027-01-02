@@ -70,7 +70,7 @@ import { ThisCheck } from '../components/screens/ThisCheck'
 import { useHashPictures } from '../components/screens/useHashPictures'
 import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
-import { PANE_FROM_REM, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
@@ -112,7 +112,9 @@ export function ScreensPage() {
         <div className={TOP_LINE_CLASS.panes}>
           <PageHeaderBar title="Screen scores" strip={null} />
         </div>
-        <NoAppState purpose="see its screens" />
+        <div className={PANE_PAD}>
+          <NoAppState purpose="see its screens" />
+        </div>
       </div>
     )
   }
