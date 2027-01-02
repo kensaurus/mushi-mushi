@@ -136,6 +136,13 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
               </Badge>
             )}
           </div>
+          {fix.merge_override ? (
+            <p className="mt-1.5 wrap-break-word text-xs text-fg-secondary" data-testid="merge-override">
+              <span className="font-medium text-fg">{fix.merge_override.said}</span>
+              {` on ${new Date(fix.merge_override.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`}
+              {`: ${fix.merge_override.reason ?? 'no reason was stored.'}`}
+            </p>
+          ) : null}
           <div className="mt-1.5">
             <InlineProof>
               {fix.files_changed?.length

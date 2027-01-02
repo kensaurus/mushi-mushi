@@ -41,8 +41,8 @@ const WATCH = {
 describe('siteWatchBlockedLine', () => {
   // Report 7ad68429, r8 walk (b): blocked pages were dropped, so the card read "Nothing broken".
   it('names pages the bot protection stopped as not checked; nothing when none', () => {
-    expect(siteWatchBlockedLine(2)).toBe("2 pages were not checked: the site's bot protection stopped the check. ")
-    expect(siteWatchBlockedLine(1)).toBe("1 page was not checked: the site's bot protection stopped the check. ")
+    expect(siteWatchBlockedLine(2)).toBe("2 pages were not checked: the site's bot protection stopped the check.")
+    expect(siteWatchBlockedLine(1)).toBe("1 page was not checked: the site's bot protection stopped the check.")
     expect(siteWatchBlockedLine(0)).toBe('')
     expect(siteWatchBlockedLine(undefined)).toBe('')
   })
@@ -136,7 +136,7 @@ describe('SiteWatchCard', () => {
     expect(container.textContent).toContain('Watching https://kensaur.us/yen-yen')
     expect(container.textContent).toContain('up to 900 Firecrawl credits a month')
     // The count comes from the open list, not the last check's summary.
-    expect(container.textContent).toContain('24 pages. 1 broken right now.')
+    expect(container.textContent).toContain('Last check 2 hours ago: 24 pages, 1 broken right now.')
     expect(container.textContent).toContain('/yen-yen/pricing')
     expect(container.querySelector('a[href="/reports/r9"]')).toBeTruthy()
   })
@@ -152,7 +152,11 @@ describe('SiteWatchCard', () => {
     await render()
     const line = container.querySelector('[data-testid="site-watch-last-run"]')
     expect(line?.getAttribute('data-state')).toBe('did_not_run')
-    expect(line?.textContent).toBe('Last check did not run: The Firecrawl account is out of credits.')
+    expect(line?.textContent).toBe('Last check did not run: The Firecrawl account is out of credits. Open AI keys')
+    expect(line?.querySelector('a')?.getAttribute('href')).toBe('/settings?tab=byok')
+    // What an old check found is not about now.
+    expect(container.textContent).toContain('Last good check 2 hours ago: 24 pages, nothing broken then.')
+    expect(container.textContent).not.toContain('right now')
     expect(line?.className).not.toContain('warn')
     expect(container.textContent).not.toMatch(/failed/i)
     // The head said a green "On, checks once a day" over it (2027-01-02).
@@ -175,7 +179,7 @@ describe('SiteWatchCard', () => {
     await render()
     expect(container.textContent).toContain('Needs attention')
     expect(container.textContent).toContain('The Firecrawl monitor no longer exists')
-    expect(container.textContent).toContain('Nothing broken right now.')
+    expect(container.textContent).toContain('nothing broken then.')
   })
 
   it('runs a check now and turns off', async () => {

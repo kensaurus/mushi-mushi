@@ -59,6 +59,10 @@ export interface TruthAttempt {
   started_at?: string | null
   /** When a production deploy containing the merged fix was first seen (fix-live.ts); null until proven. */
   live_at?: string | null
+  /** When fix-live.ts last looked for that deploy; null: never (live-observation.ts noGoLiveReason). */
+  live_checked_at?: string | null
+  /** Its app has no live site (projects.no_live_site), so nothing ever deploys. */
+  no_live_site?: boolean
   /** The files it changed, where the read asks for them (the bug page): what its line says of a server fix. */
   files_changed?: unknown
   /** When the run ended, not when its PR was closed. */

@@ -11,6 +11,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { reportsForModel } from './report-for-model.ts'
+import { readRows } from './paged-read.ts'
 
 export type FineTuningStatus =
   | 'pending'
@@ -92,34 +93,31 @@ export async function gatherTrainingSamples(
 ): Promise<ExportSampleRow[]> {
   const cutoff = new Date(Date.now() - job.sample_window_days * 86_400_000).toISOString()
 
-  let query = db
+  const { data, error } = await readRows('reports', (count) => db
     .from('reports')
-    .select('id, description, user_category, user_intent, category, severity, summary, component, confidence')
+    .select('id, description, user_category, user_intent, category, severity, summary, component, confidence', { count })
     .eq('project_id', job.project_id)
     .is('restricted_at', null)
     .gte('created_at', cutoff)
     .gte('confidence', job.min_confidence)
     .not('category', 'is', null)
-    .neq('status', 'dismissed')
+    .neq('status', 'dismissed'))
+  if (error) throw new Error(`gather samples failed: ${error.message}`)
+  let samples = (data ?? []) as ExportSampleRow[]
 
   if (job.labelled_judge_only) {
-    // supabase-js has no subquery primitive — passing the builder to .in()
-    // type-cast as string[] crashed at runtime because PostgrestFilterBuilder
-    // is not iterable. Resolve the judge IDs first, then filter.
-    const { data: agreed, error: judgeErr } = await db
+    // Matched here, not with `.in(ids)`: thousands of ids are refused for the length of the address.
+    const { data: agreed, error: judgeErr } = await readRows('judge_results', (count) => db
       .from('judge_results')
-      .select('report_id')
-      .eq('verdict', 'agree')
+      .select('report_id', { count })
+      .eq('verdict', 'agree'))
     if (judgeErr) throw new Error(`gather samples (judge filter) failed: ${judgeErr.message}`)
-    const ids = (agreed ?? []).map((r) => r.report_id as string)
-    if (ids.length === 0) return []
-    query = query.in('id', ids)
+    const ids = new Set((agreed ?? []).map((r) => r.report_id as string))
+    samples = samples.filter((s) => ids.has(s.id))
   }
 
-  const { data, error } = await query.limit(50_000)
-  if (error) throw new Error(`gather samples failed: ${error.message}`)
   // Scrubbed like every prompt: these rows leave for the training vendor.
-  return reportsForModel((data ?? []) as ExportSampleRow[])
+  return reportsForModel(samples)
 }
 
 /**

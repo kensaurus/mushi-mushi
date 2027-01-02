@@ -7,6 +7,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { confirmedBy } from './assessment.ts'
 import { readLookedAgain, type LookedAgain } from './looked-again.ts'
 import type { HealthRepairRow, PromiseHealthInputs } from './promise-health.ts'
 import { UPKEEP_REPORT_SOURCE } from './upkeep-link.ts'
@@ -15,7 +16,11 @@ const DAY_MS = 86_400_000
 const REPAIR_DAYS = 30
 const ID_CHUNK = 100
 
-type Shipped = Pick<PromiseHealthInputs, 'repair' | 'repairWindowDays' | 'verifiedAt' | 'lookedAgain' | 'shippedFromCode'>
+/** What says who confirmed a `verified` report (assessment.ts confirmedBy). */
+const PROOF_COLUMNS = 'verified_at, resolution_kind:custom_metadata->resolution->>kind, resolution_at:custom_metadata->resolution->>at'
+type Proof = Parameters<typeof confirmedBy>[0]
+
+type Shipped = Pick<PromiseHealthInputs, 'repair' | 'repairWindowDays' | 'verifiedAt' | 'quietOnly' | 'lookedAgain' | 'shippedFromCode'>
 
 function chunk<T>(list: readonly T[], size: number): T[][] {
   const out: T[][] = []
@@ -23,7 +28,7 @@ function chunk<T>(list: readonly T[], size: number): T[][] {
   return out
 }
 
-async function readRepair(db: SupabaseClient, projectId: string, since: string): Promise<{ rows: HealthRepairRow[]; fromCode: { live: HealthRepairRow[]; confirmed: number } } | null> {
+async function readRepair(db: SupabaseClient, projectId: string, since: string): Promise<{ rows: HealthRepairRow[]; fromCode: { live: HealthRepairRow[]; confirmed: number; quiet: number } } | null> {
   const { data, error } = await db
     .from('report_repair')
     .select('report_id, initiator, path, visibility, repaired_at, shipped_at, live_at, told_fixed_at')
@@ -36,13 +41,15 @@ async function readRepair(db: SupabaseClient, projectId: string, since: string):
   // repairs nobody's experience. The same goes for upkeep. Unreadable: nothing is counted rather than counting it.
   const inferred = new Set<string>()
   const fromCode = new Map<string, string>()
+  const quiet = new Set<string>()
   const ids = [...new Set(rows.map((r) => r.report_id).filter((v): v is string => !!v))]
   for (const part of chunk(ids, ID_CHUNK)) {
-    const { data: found, error: readError } = await db.from('reports').select('id, status, known_by').in('id', part).or(`known_by.eq.inferred,custom_metadata->>source.eq.${UPKEEP_REPORT_SOURCE}`)
+    const { data: found, error: readError } = await db.from('reports').select(`id, status, known_by, ${PROOF_COLUMNS}`).in('id', part).or(`known_by.eq.inferred,custom_metadata->>source.eq.${UPKEEP_REPORT_SOURCE}`)
     if (readError) return null
-    for (const r of (found ?? []) as Array<{ id: string; status?: string; known_by?: string | null }>) {
+    for (const r of (found ?? []) as unknown as Array<{ id: string; status?: string; known_by?: string | null } & Proof>) {
       inferred.add(r.id)
       if (r.known_by === 'inferred' && r.status) fromCode.set(r.id, r.status)
+      if (confirmedBy(r) === 'signal') quiet.add(r.id)
     }
   }
   // Their shipped fixes, for Home only: a finding that was reopened or closed otherwise is in neither number.
@@ -50,7 +57,7 @@ async function readRepair(db: SupabaseClient, projectId: string, since: string):
   const withStatus = (...of: string[]) => shipped.filter((r) => of.includes(fromCode.get(r.report_id!) ?? ''))
   return {
     rows: rows.filter((r) => !r.report_id || !inferred.has(r.report_id)),
-    fromCode: { live: withStatus('fixed', 'resolved'), confirmed: withStatus('verified').length },
+    fromCode: { live: withStatus('fixed', 'resolved'), confirmed: withStatus('verified').length, quiet: withStatus('verified').filter((r) => quiet.has(r.report_id!)).length },
   }
 }
 
@@ -58,17 +65,21 @@ async function readRepair(db: SupabaseClient, projectId: string, since: string):
  * ADR 0139: the shipped reports a person or a re-check confirmed, by their status now (`verified`; a
  * reopen moves it off). Live 2026-12-16: `reports.verified_at` was never written (the team's and the
  * re-checks' routes set the status only), so a time read counted 0 of 74. Value: verified_at when the
- * reporter's own route wrote it, else ''.
+ * reporter's own route wrote it, else ''. `quiet`: confirmed only because the error stayed away.
  */
-async function readVerifiedAt(db: SupabaseClient, repair: readonly HealthRepairRow[]): Promise<Map<string, string> | null> {
+async function readVerifiedAt(db: SupabaseClient, repair: readonly HealthRepairRow[]): Promise<{ at: Map<string, string>; quiet: Set<string> } | null> {
   const ids = [...new Set(repair.filter((r) => r.report_id && r.shipped_at).map((r) => r.report_id as string))]
-  const out = new Map<string, string>()
+  const at = new Map<string, string>()
+  const quiet = new Set<string>()
   for (const part of chunk(ids, ID_CHUNK)) {
-    const { data, error } = await db.from('reports').select('id, verified_at').in('id', part).eq('status', 'verified')
+    const { data, error } = await db.from('reports').select(`id, ${PROOF_COLUMNS}`).in('id', part).eq('status', 'verified')
     if (error) return null
-    for (const r of (data ?? []) as Array<{ id: string; verified_at: string | null }>) out.set(r.id, r.verified_at ?? '')
+    for (const r of (data ?? []) as unknown as Array<{ id: string } & Proof>) {
+      at.set(r.id, r.verified_at ?? '')
+      if (confirmedBy(r) === 'signal') quiet.add(r.id)
+    }
   }
-  return out
+  return { at, quiet }
 }
 
 /** The shipped, live fixes nobody confirmed, and what looked at each again since (looked-again.ts). */
@@ -83,7 +94,8 @@ export async function readShipped(db: SupabaseClient, projectId: string, now: Da
   const safe = <T>(p: Promise<T>) => p.catch(() => null)
   const read = await safe(readRepair(db, projectId, new Date(now.getTime() - REPAIR_DAYS * DAY_MS).toISOString()))
   const repair = read?.rows ?? null
-  const verifiedAt = repair ? await safe(readVerifiedAt(db, repair)) : null
+  const verified = repair ? await safe(readVerifiedAt(db, repair)) : null
+  const verifiedAt = verified?.at ?? null
   const codeLive = read?.fromCode.live ?? []
   // One rule for "came back": a finding from code that was seen again after its fix is not live either.
   // If one of the two reads fails, both are left out: Home then says it could not count, never a part.
@@ -95,8 +107,9 @@ export async function readShipped(db: SupabaseClient, projectId: string, now: Da
     repair,
     repairWindowDays: REPAIR_DAYS,
     verifiedAt,
+    quietOnly: verified?.quiet ?? null,
     lookedAgain: codeAgain ? again : null,
-    shippedFromCode: read && codeAgain ? { live: codeLive.filter((r) => codeAgain.get(r.report_id!) !== 'came_back').length, confirmed: read.fromCode.confirmed } : null,
+    shippedFromCode: read && codeAgain ? { live: codeLive.filter((r) => codeAgain.get(r.report_id!) !== 'came_back').length, confirmed: read.fromCode.confirmed, quiet: read.fromCode.quiet } : null,
   }
 }
 
@@ -133,6 +146,8 @@ export function shippedInWindow(input: Shipped, now: number): { shipped: HealthR
     confirmed: confirmed.length,
     detail: {
       confirmed: confirmed.length,
+      // Of every confirmed bug, those from code too: confirmed because the error stayed away, not because anybody looked.
+      ...(input.quietOnly ? { confirmed_quiet: confirmed.filter((r) => input.quietOnly!.has(r.report_id!)).length + (code?.quiet ?? 0) } : {}),
       shipped: shipped.length,
       ...unconfirmedSplit(shipped.filter((r) => !confirmed.includes(r)), input.lookedAgain),
       ...(code && code.live + code.confirmed > 0 ? { from_code_live: code.live, from_code_confirmed: code.confirmed } : {}),

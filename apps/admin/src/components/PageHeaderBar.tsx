@@ -109,12 +109,13 @@ export function PageHeaderBar({
   const { pathname, search } = useLocation()
   const inPhoneBar = usePhoneTitle(toolbarSlotId !== undefined)
   const openAlone = usePhoneOpen()
-  const barSlot = usePageHeadSlot(toolbarSlotId === undefined && !away)
+  const { el: barSlot, names } = usePageHeadSlot(toolbarSlotId === undefined && !away)
   const registerPageHelp = usePageHelpRegister()
   const locationChrome = useLocationChrome()
   // A hub's view tabs (Home, Team, Mushi health) sit under the title, not above it (ADR 0066).
   const { tabs: hubTabs, topLine } = useClaimedHeaderTabs()
 
+  const Title = names && !away ? 'h1' : 'h2'
   const hasHelp = Boolean(helpTitle && helpWhatIsIt)
   const showProjectScope = projectScope && !locationChrome.suppressProjectScope
 
@@ -189,7 +190,7 @@ export function PageHeaderBar({
   if (toolbarSlot) {
     return (
       <>
-        <h2 className="sr-only">{title}</h2>
+        <Title className="sr-only">{title}</Title>
         {createPortal(
           <>
             {children}
@@ -207,14 +208,14 @@ export function PageHeaderBar({
   const line0 = topLine ?? TOP_LINE_CLASS[pageFrameForPath(pathname, search)]
   const tabs = strip === undefined || strip === 'hub' ? hubTabs : strip
   const purposeLine = strip === undefined && subtitle ? <p className="mb-1 max-w-3xl text-sm text-pretty text-fg-secondary" data-testid="page-header-description">{subtitle}</p> : null
-  // In the frame's one bar: the breadcrumb beside it says the name, so the title is heard only. Where the
-  // views and the actions do not fit on one line, the views take the next.
+  // In the frame's one bar: the breadcrumb beside it is the page's name and its first-level heading
+  // (ChromeBreadcrumb), so the head does not say it again. Where the views and the actions do not fit on one
+  // line, the views take the next.
   if (barSlot) {
     return (
       <>
         {createPortal(
           <div className="flex w-full min-w-0 items-center justify-end gap-x-3" data-page-header="">
-            <h2 className="sr-only" {...(showProjectScope ? { 'aria-label': `${title} · ${projectScope}` } : {})}>{title}</h2>
             {contextChip ? <span className="shrink-0">{contextChip}</span> : null}
             {tabs ? <div data-head-views="" className="min-w-0 flex-1 in-[[data-tight]]:[&_[role=tab]_svg]:hidden [&_[data-tabbed-sub-nav]]:border-b-0 [&_[role=tablist]]:border-b-0">{tabs}</div> : null}
             <div data-head-tools="" className="flex min-h-10 shrink-0 items-center gap-2">
@@ -234,10 +235,10 @@ export function PageHeaderBar({
   // With tabs the line is theirs and the title is heard only; a page without tabs has its title there.
   const line = (
     <div className="flex w-full min-w-0 flex-wrap items-center gap-x-3 px-4 @max-4xl:justify-end @max-4xl:gap-x-1 @max-4xl:gap-y-1 @max-4xl:pt-1 @4xl:min-h-10 @4xl:flex-nowrap" {...(strip === undefined ? {} : { 'data-page-header': '' })}>
-      <h2 className={`flex min-h-10 items-center text-lg font-semibold tracking-tight text-fg @max-4xl:mr-auto ${tabs && !keepTitle ? '@4xl:sr-only' : 'sm:pl-1 xl:pl-2 @4xl:text-base'}`} {...(showProjectScope ? { 'aria-label': `${title} · ${projectScope}` } : {})}>
+      <Title className={`flex min-h-10 items-center text-lg font-semibold tracking-tight text-fg @max-4xl:mr-auto ${tabs && !keepTitle ? '@4xl:sr-only' : 'sm:pl-1 xl:pl-2 @4xl:text-base'}`} {...(showProjectScope ? { 'aria-label': `${title} · ${projectScope}` } : {})}>
         {title}
         {showProjectScope ? <span className="ml-2 font-normal text-fg-secondary">{projectScope}</span> : null}
-      </h2>
+      </Title>
       {contextChip ? <span className="shrink-0">{contextChip}</span> : null}
       {/* The header's own line is the tabs' line. */}
       {tabs ? <div className="min-w-0 flex-1 @max-4xl:order-last @max-4xl:basis-full [&_[data-tabbed-sub-nav]]:border-b-0 [&_[role=tablist]]:border-b-0">{tabs}</div> : null}

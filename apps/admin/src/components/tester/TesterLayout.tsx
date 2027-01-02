@@ -134,7 +134,7 @@ function renderSidebarContent(compact: boolean, user: ReturnType<typeof useAuth>
           {/* Same brand as the console sidebar (Layout.tsx): the mark plus the
               wordmark, one link to the landing page; the rail keeps the mark. */}
           {compact ? (
-            <h1 className="leading-none">
+            <div className="leading-none">
               <a
                 href={MUSHI_CANONICAL_URLS.home}
                 aria-label="Mushi Mushi home"
@@ -144,9 +144,9 @@ function renderSidebarContent(compact: boolean, user: ReturnType<typeof useAuth>
               >
                 <img src={brandMark} alt="" aria-hidden="true" width={28} height={28} className="size-7" draggable={false} />
               </a>
-            </h1>
+            </div>
           ) : (
-            <h1 className="text-sm font-bold leading-none tracking-tight">
+            <div className="heading-rhythm text-sm font-bold leading-none tracking-tight">
               <a
                 href={MUSHI_CANONICAL_URLS.home}
                 aria-label="Mushi Mushi home"
@@ -161,7 +161,7 @@ function renderSidebarContent(compact: boolean, user: ReturnType<typeof useAuth>
                   <span className="text-fg-secondary">mushi</span>
                 </span>
               </a>
-            </h1>
+            </div>
           )}
         </div>
         <div className={`${compact ? 'px-2 pb-2' : 'px-4 pb-2'}`}>
@@ -251,14 +251,14 @@ export function TesterLayout() {
             <IconMenu size={18} />
           </Btn>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-fg phone:text-base">{pageTitle}</p>
+            <p role="heading" aria-level={1} className="truncate text-sm font-semibold text-fg phone:text-base">{pageTitle}</p>
           </div>
           <BalanceStrip />
         </header>
 
         <header className={`hidden chrome-top-row items-center gap-3 border-b border-edge/40 px-5 md:flex phone:hidden ${appChromeHeaderClass}`}>
           <div className="min-w-0 shrink-0">
-            <p className="text-xs font-semibold text-fg">{pageTitle}</p>
+            <p role="heading" aria-level={1} className="text-xs font-semibold text-fg">{pageTitle}</p>
           </div>
           <div className="ml-auto flex min-w-0 items-center gap-2 overflow-visible">
             <BalanceStrip />

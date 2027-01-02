@@ -39,7 +39,7 @@ import { canManageProjectSdkConfig } from '../helpers.ts'
 import { organizationHasPlanFeature } from '../../_shared/entitlements.ts'
 import { resolveOrgPlan } from '../../_shared/org-billing.ts'
 import { tallyAwards, type AwardTally, leaderboardSearchTerm, plainIssues, rewardsWriteDenial } from '../../_shared/rewards-admin.ts'
-import { readAllPages } from '../../_shared/paged-read.ts'
+import { readAllPages, readRows } from '../../_shared/paged-read.ts'
 import { mapWithConcurrency } from '../../_shared/concurrency.ts'
 import { resolveEndUser } from '../../_shared/end-user-resolver.ts'
 import { awardPointsForEndUser, basePointsFor, countsAsQuestStep, invalidateRuleCache, readRewardRules } from '../../_shared/reputation.ts'
@@ -2566,11 +2566,11 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
           .in('id', topUserIds)
       : { data: [] }
 
-    const { data: allUsers } = await db
+    const { data: allUsers, error: usersError } = await readRows('end_users', (count) => db
       .from('end_users')
-      .select('id, first_seen_at, last_seen_at')
-      .eq('organization_id', orgId)
-      .limit(2000)
+      .select('id, first_seen_at, last_seen_at', { count })
+      .eq('organization_id', orgId))
+    if (usersError) return dbError(c, usersError)
 
     const daysBetween = (a: string, b: string) =>
       Math.max(0, (new Date(b).getTime() - new Date(a).getTime()) / 86400000)

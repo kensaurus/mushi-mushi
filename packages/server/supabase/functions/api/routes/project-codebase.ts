@@ -40,7 +40,6 @@ import { reportFramePaths } from '../../_shared/report-seeds.ts';
 const HEAT_MAX_REPORTS = 500
 const HEAT_MAX_STACK_TEXT = 100
 const HEAT_MAX_FIXES = 1000
-const HEAT_MAX_FINDINGS = 2000
 const HEAT_WINDOW_DAYS = 90
 /** 100 UUIDs per `in.()` filter keeps the URL near 4 KB. */
 const HEAT_ID_CHUNK = 100
@@ -50,6 +49,7 @@ import { projectOrgRow } from '../../_shared/project-org.ts';
 import { codeMapReadiness } from '../../_shared/code-map-status.ts';
 import { loadFreezeRefusal } from '../../_shared/load-freeze-gate.ts';
 import { orFilterTerm, orQuote } from '../../_shared/postgrest-filter.ts';
+import { readRows } from '../../_shared/paged-read.ts';
 
 interface IndexedFile {
   lines: number
@@ -662,13 +662,12 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         .then((plan) => indexFileCapForPlan(plan, Deno.env.get(INDEX_FILE_CAP_ENV)))
         .catch(() => null),
       // One whole-file row per indexed file (same sample the Explore stats use).
-      db
+      readRows('project_codebase_files', (count) => db
         .from('project_codebase_files')
-        .select('language')
+        .select('language', { count })
         .eq('project_id', projectId)
         .is('tombstoned_at', null)
-        .is('symbol_name', null)
-        .limit(5000),
+        .is('symbol_name', null)),
     ]);
 
     const repo = primaryRepo as CodebaseRepoRow | null;
@@ -819,13 +818,12 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         .eq('project_id', pid)
         .is('tombstoned_at', null)
         .not('embedding_768', 'is', null),
-      db
+      readRows('project_codebase_files', (count) => db
         .from('project_codebase_files')
-        .select('file_path, language')
+        .select('file_path, language', { count })
         .eq('project_id', pid)
         .is('tombstoned_at', null)
-        .is('symbol_name', null)
-        .limit(5000),
+        .is('symbol_name', null)),
       db
         .from('project_repos')
         .select('index_files_behind, index_gone_held')
@@ -1044,16 +1042,15 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       }
     }
 
-    const { data: findingRows, error: findingErr } = await db
+    const { data: findingRows, error: findingErr } = await readRows('gate_findings', (count) => db
       .from('gate_findings')
-      .select('file_path, gate_runs!inner(gate)')
+      .select('file_path, gate_runs!inner(gate)', { count })
       .eq('project_id', projectId)
       .neq('gate_runs.gate', UPKEEP_GATE)
       .neq('gate_runs.gate', CI_UPKEEP_GATE)
       .eq('allowlisted', false)
       .not('file_path', 'is', null)
-      .gte('created_at', since)
-      .limit(HEAT_MAX_FINDINGS)
+      .gte('created_at', since))
     if (findingErr) return dbError(c, findingErr)
 
     const openReports: HeatReportInput[] = (reportRows ?? []).map((r) => ({
@@ -1214,20 +1211,16 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       }
     }
 
-    let query = db
-      .from('project_codebase_files')
-      // Include last_modified so the frontend can show file freshness.
-      .select('id, file_path, symbol_name, signature, line_start, line_end, language, content_preview, last_modified, imports')
-      .eq('project_id', projectId)
-      .is('tombstoned_at', null)
-      .order('file_path')
-      .limit(5000)
-
-    if (!includeSymbols) {
-      query = query.is('symbol_name', null)
-    }
-
-    const { data: rows, error: dbErr } = await query
+    const { data: rows, error: dbErr } = await readRows('project_codebase_files', (count) => {
+      const query = db
+        .from('project_codebase_files')
+        // Include last_modified so the frontend can show file freshness.
+        .select('id, file_path, symbol_name, signature, line_start, line_end, language, content_preview, last_modified, imports', { count })
+        .eq('project_id', projectId)
+        .is('tombstoned_at', null)
+        .order('file_path')
+      return includeSymbols ? query : query.is('symbol_name', null)
+    }, { atMost: 5000 })
     if (dbErr) return dbError(c, dbErr)
 
     // Files without a row of their own, and those past the row limit above, come from their parts.

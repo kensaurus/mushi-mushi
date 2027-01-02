@@ -12,6 +12,8 @@
  * - closed_reason 'spam' or 'false_alarm' closes silently: no message at all.
  * - A fix merge says `merged`; `fixed` waits until the fix is in the app
  *   (`notifyReporterFixReached`, ADR 0131 N4).
+ * - `merged` and `fixed` go to people only (close-notice.ts hearsOfFix): a report an agent filed tells
+ *   nobody, and a person who follows it still hears.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
@@ -27,7 +29,7 @@ import {
 import { isReporterFixedStatus, toStoredStatus } from './report-status.ts';
 import { CLOSING_STATUSES } from './report-close-runs.ts';
 import { silentClosedReason } from './report-close-reasons.ts';
-import { closeNoticeLine, closeNoticeTells, type CloseNoticeRecord } from './close-notice.ts';
+import { closeNoticeLine, closeNoticeTells, hearsOfFix, type CloseNoticeRecord } from './close-notice.ts';
 import { closedReasonText } from './reporter-copy.ts';
 import { FIX_NOTICE_DEDUPE_KEY, fixNoticeMessage, fixRollout, fromEarlierRound, roundKey, type FixNotice, type FixRollout } from './reporter-fix-notice.ts';
 import { log } from './logger.ts';
@@ -136,7 +138,8 @@ async function notifyOwnerAndFollowers(
   const round = type === 'confirmed' ? {} : await noticeRound(db, input.reportId);
   if (round.open) return;
   const { dedupeKey } = round;
-  await createNotification(db, input.projectId, input.reportId, input.reporterTokenHash, type, payload, { reviewable, verbatim, dedupeKey });
+  const aboutFix = type === 'merged' || type === 'fixed';
+  if (!aboutFix || round.hearsOfFix !== false) await createNotification(db, input.projectId, input.reportId, input.reporterTokenHash, type, payload, { reviewable, verbatim, dedupeKey });
   const followerType: NotificationType = type === 'confirmed' ? 'fix_started' : type;
   const { points: _points, ...followerPayload } = payload;
   await notifyFollowers(
@@ -145,16 +148,16 @@ async function notifyOwnerAndFollowers(
     input.reportId,
     followerType,
     { ...followerPayload, message: verbatim ? payload.message : buildNotificationMessage(followerType, {}) },
-    { reviewable, verbatim, dedupeKey },
+    { reviewable, verbatim, dedupeKey, aboutFix },
   );
 }
 
 /** The report's round, as its row says it now. `open`: reopened since the close this notice is about, which is no longer true. */
-async function noticeRound(db: SupabaseClient, reportId: string): Promise<{ dedupeKey?: string | null; open?: boolean }> {
-  const { data, error } = await db.from('reports').select('status, reopened_at').eq('id', reportId).maybeSingle();
+async function noticeRound(db: SupabaseClient, reportId: string): Promise<{ dedupeKey?: string | null; open?: boolean; hearsOfFix?: boolean }> {
+  const { data, error } = await db.from('reports').select('status, reopened_at, reporter_kind, source, custom_metadata').eq('id', reportId).maybeSingle();
   if (error) notifyLog.warn('notice_round_read_failed', { reportId, err: errorForLog(error) });
-  const row = data as { status?: string | null; reopened_at?: string | null } | null;
-  return { dedupeKey: roundKey(null, row?.reopened_at), open: Boolean(row?.status) && !CLOSING_STATUSES.has(row!.status!) };
+  const row = data as ({ status?: string | null; reopened_at?: string | null } & Parameters<typeof hearsOfFix>[0]) | null;
+  return { dedupeKey: roundKey(null, row?.reopened_at), hearsOfFix: !row || hearsOfFix(row), open: Boolean(row?.status) && !CLOSING_STATUSES.has(row!.status!) };
 }
 
 /**
@@ -360,13 +363,14 @@ export async function notifyReporterFixReached(
   if (!(await reporterNotificationsEnabled(db, notice.projectId))) return;
   const payload: NotificationPayload = { message: fixNoticeMessage(notice.reason), reportId: notice.reportId, fixReason: notice.reason };
   const dedupeKey = roundKey(FIX_NOTICE_DEDUPE_KEY, notice.reopenedAt);
-  const owner = await createNotification(db, notice.projectId, notice.reportId, notice.reporterTokenHash, 'fixed', payload, {
+  const owner = notice.followersOnly ? null : await createNotification(db, notice.projectId, notice.reportId, notice.reporterTokenHash, 'fixed', payload, {
     reviewable: true,
     dedupeKey,
   });
   await notifyFollowers(db, notice.projectId, notice.reportId, 'fixed', payload, {
     reviewable: true,
     dedupeKey,
+    aboutFix: true,
   });
-  if (owner.failed.includes('in_app')) throw new Error('fixed notice: in-app write failed');
+  if (owner?.failed.includes('in_app')) throw new Error('fixed notice: in-app write failed');
 }

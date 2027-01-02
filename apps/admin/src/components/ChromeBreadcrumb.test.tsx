@@ -107,6 +107,8 @@ describe('ChromeBreadcrumb', () => {
       root.render(createElement(MemoryRouter, { initialEntries: ['/users'] }, createElement(NamedCrumb, { title: 'All users' })))
     })
     expect((container.querySelector('nav')?.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe('All users')
+    // The page's name is what a screen reader jumps to (2027-01-02: the only first-level heading was the brand).
+    expect([...container.querySelectorAll('h1')].map((h) => h.textContent)).toEqual(['All users'])
   })
 
   // ADR 0131, live walk 2026-12-08 finding 6: a bug opened from the Fixes queue read

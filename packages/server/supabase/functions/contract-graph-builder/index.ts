@@ -31,6 +31,7 @@ import {
   pgSchemaFromBackendSnapshot,
   type SourceStatus,
 } from '../_shared/contract-snapshot.ts'
+import { readRows } from '../_shared/paged-read.ts'
 
 const clog = log.child('contract-graph-builder')
 
@@ -94,12 +95,11 @@ Deno.serve(
     }
 
     // 2. Inventory routes.
-    const { data: apiDeps, error: invErr } = await db
+    const { data: apiDeps, error: invErr } = await readRows('graph_nodes', (count) => db
       .from('graph_nodes')
-      .select('id, label, metadata')
+      .select('id, label, metadata', { count })
       .eq('project_id', projectId)
-      .eq('node_type', 'api_dep')
-      .limit(2000)
+      .eq('node_type', 'api_dep'))
     if (invErr) return fail(500, 'Could not read the inventory routes.', invErr.message)
     const inventoryNodes = inventoryNodesFromApiDeps(
       (apiDeps ?? []) as Array<{ id: string; label: string | null; metadata: Record<string, unknown> | null }>,

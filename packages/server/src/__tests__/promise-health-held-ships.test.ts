@@ -111,7 +111,7 @@ describe('promise health: repairs of findings worked out from code (ADR 0143)', 
     d.table('report_repair').push(repair('r1'), repair('c-live'), repair('c-live-2'), repair('c-confirmed'), repair('c-reopened'), repair('c-old', at(40)))
     d.table('reports').push(read('c-live', 'fixed'), read('c-live-2', 'fixed'), read('c-confirmed', 'verified'), read('c-reopened', 'reopened'), read('c-old', 'fixed'))
     const inputs = await healthDb.loadPromiseHealthInputs(d as never, P)
-    expect(inputs.shippedFromCode).toEqual({ live: 2, confirmed: 1 })
+    expect(inputs.shippedFromCode).toEqual({ live: 2, confirmed: 1, quiet: 0 })
     const m = health.buildPromiseHealth(inputs, new Date()).promises.flatMap((p) => p.metrics).find((x) => x.id === 'confirmed_after_ship')!
     expect(m.detail).toMatchObject({ shipped: 1, from_code_live: 2, from_code_confirmed: 1 })
   })
@@ -124,7 +124,7 @@ describe('promise health: repairs of findings worked out from code (ADR 0143)', 
     d.table('report_repair').push(repair('c-live'), repair('c-back'), repair('c-before'))
     d.table('reports').push(read('c-live', null), read('c-back', at(1)), read('c-before', at(9)))
     const inputs = await healthDb.loadPromiseHealthInputs(d as never, P)
-    expect(inputs.shippedFromCode).toEqual({ live: 2, confirmed: 0 })
+    expect(inputs.shippedFromCode).toEqual({ live: 2, confirmed: 0, quiet: 0 })
   })
 
   it('still reach Home when no other fix shipped: a count, not a blank', async () => {

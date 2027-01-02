@@ -139,13 +139,15 @@ describe('report stats across apps', () => {
     expect(byDaySum(all.data)).toBe(all.data.total)
   })
 
-  it('hides the sparkline flag when All apps outgrows the row scan', async () => {
+  it('counts every day when the bugs do not fit in one answer of the database', async () => {
     seed(2)
     const all = await get('/v1/admin/reports/severity-stats?days=14')
     // 5 bugs; the code-audit signal is not one of them.
     expect(all.data.total).toBe(5)
     expect(severitySum(all.data)).toBe(5)
-    expect(byDaySum(all.data)).toBeLessThan(all.data.total)
-    expect(all.data.byDayCapped).toBe(true)
+    expect(byDaySum(all.data)).toBe(5)
+    expect(all.data.byDayCapped).toBe(false)
+    // One app too: its tiles came from the capped read alone.
+    expect((await get('/v1/admin/reports/severity-stats?days=14', PB)).data.total).toBe(3)
   })
 })

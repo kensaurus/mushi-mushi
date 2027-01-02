@@ -11,6 +11,7 @@ import { ingestReport, triggerClassification } from '../helpers.ts';
 import { recoverStranded, resetQueueJob } from '../queue-actions.ts';
 import { loadFreezeRefusal } from '../../_shared/load-freeze-gate.ts';
 import { FIXED_REPORT_STATUSES } from '../../_shared/open-bugs.ts';
+import { readRows } from '../../_shared/paged-read.ts';
 
 /**
  * Bulk flush/recover re-run triage (LLM spend) across the caller's projects.
@@ -88,11 +89,10 @@ export function registerQueueRoutes(app: Hono<{ Variables: Variables }>): void {
     // the "Queue healthy" banner read 0 whatever the queue held.
     const strandedCutoff = new Date(Date.now() - 5 * 60_000).toISOString()
     const [queueRes, reportsQueuedRes, strandedRes] = await Promise.all([
-      db.from('processing_queue')
-        .select('id, status, stage, created_at, started_at, attempts, max_attempts, reports(status)')
+      readRows('processing_queue', (count) => db.from('processing_queue')
+        .select('id, status, stage, created_at, started_at, attempts, max_attempts, reports(status)', { count })
         .in('project_id', projectIds)
-        .order('created_at', { ascending: false })
-        .limit(5000),
+        .order('created_at', { ascending: false })),
       db.from('reports')
         .select('id', { count: 'exact', head: true })
         .in('project_id', projectIds)
@@ -252,11 +252,11 @@ export function registerQueueRoutes(app: Hono<{ Variables: Variables }>): void {
     if (projectIds.length === 0) {
       return c.json({ ok: true, data: { byStatus: {}, byStage: {}, stages: [] } });
     }
-    const { data } = await db
+    const { data, error } = await readRows('processing_queue', (count) => db
       .from('processing_queue')
-      .select('stage, status')
-      .in('project_id', projectIds)
-      .limit(5000);
+      .select('stage, status', { count })
+      .in('project_id', projectIds));
+    if (error) return dbError(c, error);
     const byStatus: Record<string, number> = {};
     const byStage: Record<string, Record<string, number>> = {};
     for (const r of data ?? []) {
@@ -280,13 +280,13 @@ export function registerQueueRoutes(app: Hono<{ Variables: Variables }>): void {
     const since = new Date();
     since.setUTCDate(since.getUTCDate() - 13);
     since.setUTCHours(0, 0, 0, 0);
-    const { data } = await db
+    const { data, error } = await readRows('processing_queue', (count) => db
       .from('processing_queue')
-      .select('status, created_at, completed_at')
+      .select('status, created_at, completed_at', { count })
       .in('project_id', projectIds)
       .gte('created_at', since.toISOString())
-      .order('created_at', { ascending: true })
-      .limit(5000);
+      .order('created_at', { ascending: true }));
+    if (error) return dbError(c, error);
     const days: { day: string; created: number; completed: number; failed: number }[] = [];
     for (let i = 0; i < 14; i++) {
       const d = new Date(since);

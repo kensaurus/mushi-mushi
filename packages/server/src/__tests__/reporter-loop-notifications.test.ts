@@ -444,6 +444,51 @@ describe('merged, then fixed once it is live', () => {
     expect(fake.table('reporter_notifications').map((r) => r.notification_type)).toEqual(['merged'])
   })
 
+  // 2027-01-02: of 394 questions "does it work for you?" 335 went to reports an agent had filed.
+  describe('only people hear of a fix', () => {
+    const KINDS: Array<[string, Row, boolean]> = [
+      ['a person', { reporter_kind: 'end_user', source: 'widget' }, true],
+      ['a signed-in person', { reporter_kind: 'end_user', source: 'widget', reporter_user_id: 'u1' }, true],
+      ['a paid tester', { reporter_kind: 'tester', source: 'widget' }, true],
+      ['a member of the team', { reporter_kind: 'operator', source: 'widget' }, true],
+      ['a report from before the kind was stored', { reporter_kind: null, source: 'widget' }, true],
+      ['nobody knows who', { reporter_kind: null, source: null }, true],
+      ['an agent', { reporter_kind: 'agent', source: 'widget' }, false],
+      ['an import of a backlog', { reporter_kind: null, source: 'widget', custom_metadata: { source: 'audit-loop' } }, false],
+      ['an automatic check', { reporter_kind: 'machine', source: 'sentry' }, false],
+    ]
+    it.each(KINDS)('%s', async (_who, who, told) => {
+      for (const via of ['fix_merge', undefined] as const) {
+        const fake = keyed({ reports: [{ id: REPORT, status: 'fixed', reopened_at: null, custom_metadata: null, ...who }] })
+        await statusNotify.notifyReportStatusTransition(fake as never, {
+          projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, previousStatus: 'fixing', newStatus: 'fixed', via,
+        })
+        expect(fake.table('reporter_notifications').map((r) => r.notification_type)).toEqual(told ? [via ? 'merged' : 'fixed'] : [])
+      }
+    })
+
+    it('a person who follows a report an agent filed is told, an agent that follows is not', async () => {
+      const agent = { reporter_kind: 'agent', source: 'widget', custom_metadata: null }
+      const fake = keyed({
+        reports: [{ id: REPORT, status: 'fixed', reopened_at: null, ...agent }, { id: 'r2', reporter_kind: 'end_user', source: 'widget', custom_metadata: null }, { id: 'r3', ...agent }],
+        reporter_report_follows: [follow, { ...follow, reporter_token_hash: 'rk1_agent_2', source_report_id: 'r3' }],
+      })
+      await statusNotify.notifyReportStatusTransition(fake as never, {
+        projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, previousStatus: 'fixing', newStatus: 'fixed', via: 'fix_merge',
+      })
+      await statusNotify.notifyReporterFixReached(fake as never, { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, reason: 'live', followersOnly: true })
+      expect(fake.table('reporter_notifications').map((r) => [r.reporter_token_hash, r.notification_type])).toEqual([[FOLLOWER, 'merged'], [FOLLOWER, 'fixed']])
+    })
+
+    it('a close without a fix still answers as before', async () => {
+      const fake = keyed({ reports: [{ id: REPORT, status: 'dismissed', reopened_at: null, reporter_kind: 'agent', source: 'widget', custom_metadata: null }] })
+      await statusNotify.notifyReportStatusTransition(fake as never, {
+        projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, previousStatus: 'new', newStatus: 'dismissed', closedReason: 'wont_fix',
+      })
+      expect(fake.table('reporter_notifications').map((r) => r.notification_type)).toEqual(['dismissed'])
+    })
+  })
+
   it('a person closing it as fixed once its fix is live sends `fixed`', async () => {
     const at = new Date(Date.now() - 3_600_000).toISOString()
     const fake = keyed({ fix_attempts: [{ id: 'a1', report_id: REPORT, shipped_at: at, live_at: at }] })

@@ -27,6 +27,7 @@ import {
   type SecurityProof,
   type SecurityTool,
 } from './security-proof.ts'
+import { readRows } from './paged-read.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = { from: (table: string) => any }
@@ -82,12 +83,11 @@ function startOfUtcDay(now: Date): string {
 }
 
 async function openVulns(db: Db, projectId: string): Promise<OpenVulnRow[]> {
-  const { data, error } = await db
+  const { data, error } = await readRows('dependency_vulns', (count) => db
     .from('dependency_vulns')
-    .select('advisory_id, cve_ids, package_name, report_id')
+    .select('advisory_id, cve_ids, package_name, report_id', { count })
     .eq('project_id', projectId)
-    .eq('status', 'open')
-    .limit(2000)
+    .eq('status', 'open'))
   // vuln-watch not applied or unreadable: no dedupe source, never a failure.
   if (error) return []
   return (data ?? []) as OpenVulnRow[]

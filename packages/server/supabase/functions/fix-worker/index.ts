@@ -251,6 +251,7 @@ import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 import { codeMapGapReason } from '../_shared/code-map-status.ts';
 import { resolveRequestedAgent } from '../_shared/fix-agent-choice.ts';
 import { textOnly } from '../_shared/outbound-text.ts';
+import { readRows } from '../_shared/paged-read.ts';
 
 /** The report columns the fix reads (one report, or each report of a combined fix). */
 const REPORT_FIX_COLUMNS =
@@ -2801,13 +2802,12 @@ async function fixBranchesOfOtherReports(
   projectId: string,
   reportId: string,
 ): Promise<Set<string>> {
-  const { data, error } = await db
+  const { data, error } = await readRows('fix_attempts', (count) => db
     .from('fix_attempts')
-    .select('branch')
+    .select('branch', { count })
     .eq('project_id', projectId)
     .neq('report_id', reportId)
-    .like('branch', 'mushi/fix-%')
-    .limit(2000);
+    .like('branch', 'mushi/fix-%'));
   if (error) return new Set([6, 8, 12].map((n) => shortFixBranchName(reportId, n)));
   return new Set(((data ?? []) as Array<{ branch: string | null }>).map((r) => r.branch ?? '').filter(Boolean));
 }

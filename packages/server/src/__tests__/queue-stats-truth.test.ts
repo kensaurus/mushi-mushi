@@ -41,7 +41,7 @@ function fakeDb() {
       tablesRead.push(table)
       let head = false
       const chain: Record<string, unknown> = {}
-      for (const m of ['eq', 'in', 'lt', 'gte', 'order', 'limit', 'is', 'update']) chain[m] = () => chain
+      for (const m of ['eq', 'in', 'lt', 'gte', 'order', 'limit', 'range', 'is', 'update']) chain[m] = () => chain
       chain.select = (_cols?: string, opts?: { head?: boolean }) => {
         if (opts?.head) head = true
         return chain

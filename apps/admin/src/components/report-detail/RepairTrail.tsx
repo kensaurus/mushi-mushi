@@ -50,11 +50,22 @@ const DECIDED_BY: Readonly<Record<string, string>> = {
   external: 'merged by another tool, or in the console without verifying',
 }
 
-/** Steps the reporter heard, out of two (a fix merged; it is fixed in the app). */
+/** Steps the reporter heard, out of two (a fix merged; it is in the app, does it work for you?). */
 const TOLD: Readonly<Record<string, { steps: number; label: string; tone: string }>> = {
   narrated: { steps: 2, label: 'Told each step', tone: 'text-ok' },
   acknowledged: { steps: 1, label: 'Told once', tone: 'text-fg' },
   silent: { steps: 0, label: 'Not told', tone: 'text-warn' },
+}
+
+/**
+ * Whether anybody was asked if the fix works. Only people are (server close-notice.ts hearsOfFix); the
+ * page says so, or a missing answer reads like a person who did not care.
+ */
+function askedWords(repair: ReportRepairView): string | null {
+  if (repair.initiator === 'agent') return 'Filed by an agent, so nobody was asked'
+  if (repair.initiator === 'system') return 'Found by an automatic check, so nobody was asked'
+  if (!repair.told_fixed_at) return null
+  return repair.initiator === 'owner' ? 'Asked your teammate who reported it' : 'Asked the person who reported it'
 }
 
 function day(iso: string | null | undefined, timeZone?: string): string | null {
@@ -79,6 +90,7 @@ export function RepairTrail({ repair, timeZone }: { repair: ReportRepairView | n
   const fixed = repair.path !== 'none'
   const decided = repair.path === 'agent_fix' ? decidedWords(repair.decided_by, repair.decided_evidence) : null
   const told = repair.visibility ? TOLD[repair.visibility] : null
+  const asked = fixed ? askedWords(repair) : null
   const noticed = repair.initiator ? NOTICED_BY[repair.initiator] : null
 
   return (
@@ -118,14 +130,17 @@ export function RepairTrail({ repair, timeZone }: { repair: ReportRepairView | n
             )}
           </dd>
         </div>
-        {told && (
-          <div className="flex items-baseline gap-1.5" data-testid="repair-told" data-visibility={repair.visibility}>
+        {(told || asked) && (
+          <div className="flex items-baseline gap-1.5" data-testid="repair-told" data-visibility={repair.visibility ?? undefined}>
             <dt className="text-2xs font-semibold text-fg-secondary">Reporter</dt>
-            <dd className={told.tone}>
-              {/* A fix has two things to tell (merged, then in the app); a close has one. */}
-              <span aria-hidden="true">{fixed ? '●'.repeat(told.steps) + '○'.repeat(2 - told.steps) : told.steps ? '●' : '○'}</span>{' '}
-              {!fixed && told.steps ? 'Told' : told.label}
-            </dd>
+            {told && (
+              <dd className={told.tone}>
+                {/* A fix has two things to tell (merged, then in the app); a close has one. */}
+                <span aria-hidden="true">{fixed ? '●'.repeat(told.steps) + '○'.repeat(2 - told.steps) : told.steps ? '●' : '○'}</span>{' '}
+                {!fixed && told.steps ? 'Told' : told.label}
+              </dd>
+            )}
+            {asked && <dd className="text-fg-secondary" data-testid="repair-asked">{asked}</dd>}
           </div>
         )}
       </dl>

@@ -6,6 +6,7 @@
  */
 
 import type { JourneyStepId } from './navRegistry'
+import { DONE_STATUS_HINT } from './doneWords'
 import { openBugsOf, type HomeRelease } from './projectHome'
 
 /** What promise health knows about the fixes shipped in its window (server `_shared/shipped-bugs.ts`). */
@@ -20,6 +21,8 @@ export interface BugCounts {
   fixing: number | null
   live: number | null
   confirmed: number | null
+  /** Of the confirmed, those where the error only stayed away: nobody and no test looked. */
+  quiet?: number | null
   /** The days that live and confirmed cover. */
   days: number | null
 }
@@ -30,7 +33,7 @@ export const WAY: ReadonlyArray<{ id: WayId; step: JourneyStepId; href: string; 
   { id: 'open', step: 'catch', href: '/reports?status=open', words: (n) => (n === 1 ? 'open bug' : 'open bugs') },
   { id: 'fixing', step: 'fix', href: '/reports?status=fixing', words: () => 'being fixed' },
   { id: 'live', step: 'ship', href: '/reports?status=fixed', words: () => 'live, not tried', title: (days) => `Went live in the last ${days} days. Opens every live bug, older ones too.` },
-  { id: 'confirmed', step: 'improve', href: '/reports?status=verified', words: () => 'confirmed', title: () => 'Someone saw it work. Opens every confirmed bug, older ones too.' },
+  { id: 'confirmed', step: 'improve', href: '/reports?status=verified', words: () => 'confirmed', title: () => `${DONE_STATUS_HINT.verified} Opens every confirmed bug, older ones too.` },
 ]
 
 export function bugCounts(waiting: HomeRelease['waiting'] | undefined, fixing: number | null | undefined, shipped: ShippedBugs | null | undefined): BugCounts {
@@ -47,6 +50,7 @@ export function bugCounts(waiting: HomeRelease['waiting'] | undefined, fixing: n
     fixing: fixing ?? null,
     live: notSeen === null || noChance === null ? null : notSeen + noChance + (got('from_code_live') ?? 0),
     confirmed: confirmed === null ? null : confirmed + (got('from_code_confirmed') ?? 0),
+    ...(got('confirmed_quiet') === null ? {} : { quiet: got('confirmed_quiet') }),
     days: shipped?.windowDays ?? null,
   }
 }

@@ -42,8 +42,8 @@ export function initViews(kit: RenderKit): void {
 
 /**
  * The toast for unread updates, or null when there are none. One report:
- * what happened to it ("Fixed in v1.4", "The developer replied…"). Several:
- * "3 updates on your reports".
+ * what happened to it ("Fix in progress", "The developer replied…"). Several:
+ * "3 updates on your reports". A fix to try comes first and asks if it works.
  */
 export function pickUpdateToast(
   reports: MushiReporterReport[],
@@ -53,14 +53,15 @@ export function pickUpdateToast(
   const unread = reports.filter((r) => (r.unread_count ?? 0) > 0 && !reporterStatus(r, lang).hidden);
   const total = unread.reduce((n, r) => n + (r.unread_count ?? 0), 0);
   if (!total) return null;
-  if (unread.length > 1) return { text: fillReporterTemplate(reporterCopy(lang).ui.updates, { n: total }), reportId: null };
-  const report = unread[0]!;
+  const toTry = unread.find((r) => reporterStatus(r, lang).canVerify);
+  if (!toTry && unread.length > 1) return { text: fillReporterTemplate(reporterCopy(lang).ui.updates, { n: total }), reportId: null };
+  const report = toTry ?? unread[0]!;
   const status = reporterStatus(report, lang);
-  // A fix (or work on one) is the news; a question or any other update is the
+  // Work on a fix is the news; a question or any other update is the
   // developer talking. The report's own title says which report it is.
-  const statusNews = status.key === 'fixing' || status.canVerify || (!report.last_admin_reply_at && status.key !== 'waiting');
+  const statusNews = status.key === 'fixing' || (!report.last_admin_reply_at && status.key !== 'waiting');
   const detail = report.title ?? report.summary ?? undefined;
-  return { text: statusNews ? status.label : repliedText, reportId: report.id, ...(detail ? { detail } : {}) };
+  return { text: toTry ? reporterCopy(lang).ui.toastFixed : statusNews ? status.label : repliedText, reportId: report.id, ...(detail ? { detail } : {}) };
 }
 
 /** Email + push opt-ins (§4.1). Never pre-ticked; shown only for configured channels. */

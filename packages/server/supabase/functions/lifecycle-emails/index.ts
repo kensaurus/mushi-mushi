@@ -55,6 +55,7 @@ import {
   type LifecycleEmailKey,
   type LifecycleReportRow,
 } from '../_shared/lifecycle-emails.ts'
+import { readRows } from '../_shared/paged-read.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -200,11 +201,10 @@ async function loadSignals(db: Db, users: CandidateUser[]): Promise<Signals> {
     // activation.ts), so a localhost test bug or the CLI wizard's test report
     // is not an activation. Volume is bounded: only projects of ≤14-day-old
     // accounts are in scope.
-    const { data: reports, error } = await db
+    const { data: reports, error } = await readRows('reports', (count) => db
       .from('reports')
-      .select('id, project_id, source, custom_metadata, url:environment->>url')
-      .in('project_id', projectIds)
-      .limit(5000)
+      .select('id, project_id, source, custom_metadata, url:environment->>url', { count })
+      .in('project_id', projectIds))
     if (error) {
       // Fail closed: without report counts every user would look stalled and
       // day-2 / day-7 nudges would go to people who already activated.

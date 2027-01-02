@@ -5,6 +5,7 @@ import { startCronRun } from '../_shared/telemetry.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { SOC2_CONTROL, SOC2_CONTROL_NAME } from '../_shared/soc2-controls.ts'
+import { readRows } from '../_shared/paged-read.ts'
 
 declare const Deno: { serve(handler: (req: Request) => Response | Promise<Response>): void }
 
@@ -256,13 +257,12 @@ export async function collectControlsForProject(
   // performance rather than week-old regressions hidden behind newer
   // recoveries.
   const SAMPLE_CAP = 5000
-  const { data: probeSample } = await db
+  const { data: probeSample } = await readRows('integration_health_history', (count) => db
     .from('integration_health_history')
-    .select('latency_ms, kind')
+    .select('latency_ms, kind', { count })
     .eq('project_id', projectId)
     .gte('checked_at', probeSince)
-    .order('checked_at', { ascending: false })
-    .limit(SAMPLE_CAP)
+    .order('checked_at', { ascending: false }), { atMost: SAMPLE_CAP })
   const latencies = (probeSample ?? [])
     .map((r: { latency_ms: number | null }) => r.latency_ms)
     .filter((v: number | null): v is number => typeof v === 'number' && Number.isFinite(v))

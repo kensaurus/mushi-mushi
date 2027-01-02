@@ -87,7 +87,16 @@ function pathOf(url: string): string {
 export function siteWatchBlockedLine(blocked: number | null | undefined): string {
   const n = Math.max(0, Number(blocked ?? 0) || 0)
   if (n === 0) return ''
-  return `${n} ${n === 1 ? 'page was' : 'pages were'} not checked: the site's bot protection stopped the check. `
+  return `${n} ${n === 1 ? 'page was' : 'pages were'} not checked: the site's bot protection stopped the check.`
+}
+
+/**
+ * What the newest check that did run found. While the check after it failed or did not run, nothing here
+ * is about now, so it says "then" (2027-01-02: 21 days old, and "Nothing broken right now").
+ */
+function lastGoodCheckLine(ago: string, pages: number, broken: number, blocked: string, stale: boolean): string {
+  const found = `${broken > 0 ? broken : 'nothing'} broken ${stale ? 'then' : 'right now'}.`
+  return `${stale ? 'Last good check' : 'Last check'} ${ago}: ${pages} pages, ${found}${blocked ? ` ${blocked}` : ''}`
 }
 
 /** A check reads at most 100 pages. */
@@ -156,6 +165,10 @@ export function SiteWatchCard({ projectId, locked = null }: { projectId: string;
   // since then would otherwise still show as broken.
   const openCount = data?.openPages.length ?? 0
 
+  const stale = watch?.last_run ? watch.last_run.state !== 'passed' : Boolean(watch?.last_error)
+  /** The line under it says what is wrong; a key or credits are put right in Settings. */
+  const keyTrouble = Boolean(watch?.last_run && stale && (data?.firecrawlReady === false || /\b(key|credits)\b/i.test(watch.last_run.reason ?? '')))
+
   const now = watchState(watch, waiting, unread)
 
   return (
@@ -178,7 +191,7 @@ export function SiteWatchCard({ projectId, locked = null }: { projectId: string;
             bug report before a user finds it.
           </HelpNote>
           {state.error ? <p role="alert" className="text-danger">The watch could not be read: {state.errorMessage ?? state.error}</p> : null}
-          {data && !data.firecrawlReady ? (
+          {data && !data.firecrawlReady && !keyTrouble ? (
             <p className="max-w-reading text-fg">
               Needs a Firecrawl key{locked ? null : <>: <Link to="/settings?tab=byok" className={LINK_ACCENT}>add one in Settings, AI keys</Link></>}. One shared with all your apps works too.
             </p>
@@ -194,9 +207,7 @@ export function SiteWatchCard({ projectId, locked = null }: { projectId: string;
               </p>
               <p>
                 {lastChecked
-                  ? `Last check ${lastChecked}: ${summary?.totalPages ?? 0} pages. ${siteWatchBlockedLine(summary?.blocked)}${
-                      openCount > 0 ? `${openCount} broken right now.` : 'Nothing broken right now.'
-                    }`
+                  ? lastGoodCheckLine(lastChecked, summary?.totalPages ?? 0, openCount, siteWatchBlockedLine(summary?.blocked), stale)
                   : 'No check read yet. The next daily check runs at 01:30 UTC' + (locked ? '.' : ', or press Check now.')}
               </p>
               {/* Did not run is not failed (G5, review 2026-12-14 M3): out of credits reads grey, with its reason. */}
@@ -204,6 +215,7 @@ export function SiteWatchCard({ projectId, locked = null }: { projectId: string;
                 watch.last_run.state === 'passed' ? null : (
                   <p className={watch.last_run.state === 'failed' ? 'text-warn-foreground' : 'text-fg-secondary'} data-testid="site-watch-last-run" data-state={watch.last_run.state}>
                     {checkOutcomeLine(watch.last_run)}
+                    {keyTrouble && !locked ? <> <Link to="/settings?tab=byok" className={LINK_ACCENT}>Open AI keys</Link></> : null}
                   </p>
                 )
               ) : (

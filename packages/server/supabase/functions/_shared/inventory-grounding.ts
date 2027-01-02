@@ -18,6 +18,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
 import { createEdge } from './knowledge-graph.ts'
+import { readRows } from './paged-read.ts'
 
 export interface InventoryCandidate {
   actionNodeId: string
@@ -69,15 +70,13 @@ export async function findInventoryCandidates(
   const testid = hints.nearestTestid ?? null
   if (!route && !testid) return []
 
-  // Pull every relevant node in one shot. Bound at 5000 — safe for any
-  // realistic inventory (the largest design-partner inventory is ~3000).
-  const { data: nodes } = await db
+  // Every relevant node.
+  const { data: nodes } = await readRows('graph_nodes', (count) => db
     .from('graph_nodes')
-    .select('id, node_type, label, metadata')
+    .select('id, node_type, label, metadata', { count })
     .eq('project_id', projectId)
     .in('node_type', ['page_v2', 'element', 'action'])
-    .limit(5000)
-    .returns<NodeRow[]>()
+    .returns<NodeRow[]>())
   if (!nodes || nodes.length === 0) return []
 
   const pages = nodes.filter((n) => n.node_type === 'page_v2')
@@ -85,12 +84,12 @@ export async function findInventoryCandidates(
   const actions = nodes.filter((n) => n.node_type === 'action')
   if (actions.length === 0) return []
 
-  const { data: edges } = await db
+  const { data: edges } = await readRows('graph_edges', (count) => db
     .from('graph_edges')
-    .select('source_node_id, target_node_id, edge_type')
+    .select('source_node_id, target_node_id, edge_type', { count })
     .eq('project_id', projectId)
     .in('edge_type', ['contains', 'triggers'])
-    .returns<EdgeRow[]>()
+    .returns<EdgeRow[]>())
 
   // Build adjacency.
   const elementByAction = new Map<string, string>() // action → element

@@ -559,7 +559,7 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="on-pine shrink-0 overflow-visible">
       <div className={`chrome-top-row ${compact ? 'px-2 justify-center' : 'px-4'}`}>
         {compact ? (
-          <h1 className="leading-none">
+          <div className="leading-none">
             <a
               href={MUSHI_CANONICAL_URLS.home}
               aria-label="Mushi Mushi home"
@@ -569,10 +569,10 @@ export function Layout({ children }: { children: ReactNode }) {
             >
               <img src={brandMark} alt="" aria-hidden="true" width={28} height={28} className="size-7" draggable={false} />
             </a>
-          </h1>
+          </div>
         ) : (
           <div className="flex w-full items-center gap-2">
-            <h1 className="text-sm font-bold tracking-tight leading-none">
+            <div className="heading-rhythm text-sm font-bold tracking-tight leading-none">
               <a
                 href={MUSHI_CANONICAL_URLS.home}
                 aria-label="Mushi Mushi home"
@@ -588,7 +588,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   <span className="text-fg-secondary">mushi</span>
                 </span>
               </a>
-            </h1>
+            </div>
             {/* Mushi Mushi is in beta (owner, 2026-11-07). A plain tag: Help & support at the foot is the way to say
                 what broke (ADR 0174). */}
             <Badge tone="brand" title="Mushi Mushi is in beta. Tell us what broke or what is missing under Help & support.">Beta</Badge>
@@ -992,8 +992,8 @@ export function Layout({ children }: { children: ReactNode }) {
           >
             <IconMenu size={18} />
           </Btn>
-          {/* The page's main heading, as the sidebar's wordmark is on a wide screen: with the sidebar shut a phone had none. */}
-          <h1 className="shrink-0 leading-none">
+          {/* The home link, no heading: the page's own title is the heading (PageHeaderBar). */}
+          <div className="shrink-0 leading-none">
             <a
               href={MUSHI_CANONICAL_URLS.home}
               aria-label="Mushi Mushi home"
@@ -1002,7 +1002,7 @@ export function Layout({ children }: { children: ReactNode }) {
             >
               <img src={brandMark} alt="" aria-hidden="true" width={24} height={24} className="size-6" draggable={false} />
             </a>
-          </h1>
+          </div>
           <div className="flex min-w-0 flex-1 items-center gap-1.5 [&>*]:min-w-0">
             {!isDesktopHeader && (
               <>

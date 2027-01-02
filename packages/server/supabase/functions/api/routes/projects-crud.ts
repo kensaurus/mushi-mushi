@@ -26,6 +26,7 @@ import { updateProjectNaming, type NamingChange } from '../../_shared/project-na
 import { PROJECT_NAME_MAX, readStoreNames, storeNameSuggestions, storeTitles } from '../../_shared/store-name.ts';
 import { freshestHeartbeat, isSdkKey, loadProjectCounts } from '../../_shared/setup-signals.ts';
 import { PARKED_ATTEMPTS } from '../../_shared/restricted-reports.ts';
+import { readRows } from '../../_shared/paged-read.ts';
 
 /**
  * Exact report count per project, one `head: true` count query each. Never
@@ -218,19 +219,19 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         // one call (project_latest_reports) instead of two queries per project.
         timed('latest', fetchLatestReportsBatch(db, projectIds)),
         timed('sdk', fetchProjectSdkObservations(db, projectIds)),
-        switcher ? none : db
+        switcher ? none : readRows('reports', (count) => db
           .from('reports')
-          .select('project_id')
+          .select('project_id', { count })
           .in('project_id', projectIds)
           .eq('status', 'new')
           .lt('created_at', oneHourAgo)
           // A report held while its person's erasure waits is not stuck.
-          .lt('processing_attempts', PARKED_ATTEMPTS),
-        switcher ? none : db
+          .lt('processing_attempts', PARKED_ATTEMPTS)),
+        switcher ? none : readRows('classification_evaluations', (count) => db
           .from('classification_evaluations')
-          .select('report_id, project_id, classification_agreed, created_at')
+          .select('report_id, project_id, classification_agreed, created_at', { count })
           .in('project_id', projectIds)
-          .gte('created_at', fourteenDaysAgo),
+          .gte('created_at', fourteenDaysAgo)),
         // Repo connections for the "About this project" surface on
         // ProjectsPage. We pull every connected repo (a project can
         // legitimately wire up multiple) but the FE picks the primary
@@ -254,12 +255,12 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         // report in 30d carries a Sentry trace id). All bucketed in
         // JS — Postgres-side `group by` would need a fresh RPC and
         // these series are tiny (≤ project_count × 30d × few KB).
-        switcher ? none : db
+        switcher ? none : readRows('reports', (count) => db
           .from('reports')
-          .select('project_id, severity, created_at, sentry_trace_id')
+          .select('project_id, severity, created_at, sentry_trace_id', { count })
           .in('project_id', projectIds)
           .or(SAMPLE_REPORT_OR_FILTER)
-          .gte('created_at', thirtyDaysAgo),
+          .gte('created_at', thirtyDaysAgo)),
         db
           .from('project_settings')
           .select('project_id, github_repo_url, crawler_base_url')

@@ -167,7 +167,7 @@ interface EvidenceView {
 }
 
 /** Who proved the fix works in production (server assessment.ts ConfirmedBy, ADR 0139). */
-type ConfirmedBy = 'person' | 'check' | 'acceptance' | 'signal'
+export type ConfirmedBy = 'person' | 'check' | 'acceptance' | 'signal'
 
 /** E4 on the bug page: GET /v1/admin/reports/:id `live_confirmation` (server liveConfirmation). */
 export interface LiveConfirmation {
@@ -180,7 +180,7 @@ export const CONFIRMED_BY_LINE: Readonly<Record<ConfirmedBy, string>> = {
   person: 'A person confirmed it works.',
   check: 'The check that found it ran again and passed.',
   acceptance: 'Its acceptance check passed in production after the fix went live.',
-  signal: 'Sentry has not seen it since the fix went live, three days or more, and people used the app.',
+  signal: 'The error has not come back for 3 days since the fix went live, and people used the app.',
 }
 
 /**

@@ -45,6 +45,7 @@ import {
   mergeStoredFixTimeline,
   pendingDispatchEvents,
   synthesizeFixTimeline,
+  withMergeOverride,
   type FixTimelineEvent,
 } from '../../_shared/fix-timeline.ts';
 import { isFixCountedFailed } from '../../_shared/fix-loop-status.ts';
@@ -80,10 +81,12 @@ import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-sc
 import { resolveBranchForConnect } from '../../_shared/github-branch.ts';
 import { canMergeReportGroups, mergeReportGroups } from '../../_shared/report-groups.ts';
 import { groupsView, type GroupReportRow, type GroupRow } from '../../_shared/report-group-view.ts';
-import { readAllPages, type PagedRead } from '../../_shared/paged-read.ts';
+import { readAllPages, type PagedRead, readRows } from '../../_shared/paged-read.ts';
 import { noPrCategoryFromError, noPrErrorText, parseDeclaredVerdict } from '../../_shared/cloud-agent-no-pr.ts';
 import type { NoPrCategory } from '../../_shared/agent-verdict.ts';
 import { viewerOnly } from '../viewer-gate.ts';
+import { auditReaderOf } from './audit-trail.ts';
+import { loadMergeOverride } from '../../_shared/merge-override.ts';
 import { dbError, ownedProjectIds, callerProjectIds, callerReachableProjectIds, resolveOwnedProject, scopedOwnedProjectIds, callerCanAccessProject, callerCanAccessProjects } from '../shared.ts';
 import {
   canManageProjectSdkConfig,
@@ -1423,7 +1426,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     // outcome and any regression after a Mushi merge.
     // ADR 0132: whether this change needs a person to read its diff before it merges, and whether one did.
     const readOnly = await viewerOnly(db, userId, [fix.project_id as string]);
-    const [review, verification, diff_read] = await Promise.all([
+    const [review, verification, diff_read, merge_override] = await Promise.all([
       loadFixReview(db, prAttemptId, (fix.commit_sha as string | null) ?? null),
       loadFixVerification(db, prAttemptId, (fix.commit_sha as string | null) ?? null),
       loadDiffReadView(db, {
@@ -1443,6 +1446,10 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
           return token ? { token, repo: `${pr.owner}/${pr.repo}`, prNumber: pr.number } : null;
         } : undefined,
       }).catch(() => null),
+      // "Merged over a hold by …": the reason is only in the audit log, so only its readers see it.
+      fix.merged_at
+        ? loadMergeOverride(db, { projectId: fix.project_id as string, attemptIds: [fix.id as string, prAttemptId], mergedAt: fix.merged_at as string }, await auditReaderOf(c, db, userId, fix.project_id as string)).catch(() => null)
+        : null,
     ]);
 
     if (storedEvents && storedEvents.length > 0) {
@@ -1457,11 +1464,11 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
           status: (e.status ?? undefined) as FixTimelineEvent['status'],
         })),
       );
-      return c.json({ ok: true, data: { fix, dispatch, events, review, verification, diff_read, base_branch: baseBranch, source: 'fix_events' } });
+      return c.json({ ok: true, data: { fix, dispatch, events: withMergeOverride(events, merge_override), review, verification, diff_read, merge_override, base_branch: baseBranch, source: 'fix_events' } });
     }
 
     const events = synthesizeFixTimeline(dispatch ?? null, fix);
-    return c.json({ ok: true, data: { fix, dispatch, events, review, verification, diff_read, base_branch: baseBranch, source: 'synthesized' } });
+    return c.json({ ok: true, data: { fix, dispatch, events: withMergeOverride(events, merge_override), review, verification, diff_read, merge_override, base_branch: baseBranch, source: 'synthesized' } });
   });
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -1824,13 +1831,12 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const storedByFix = new Map<string, StoredEvent[]>();
     const fixIds = (fixes ?? []).map((f) => f.id as string);
     if (fixIds.length > 0) {
-      const storedResult = await db
+      const storedResult = await readRows('fix_events', (count) => db
         .from('fix_events')
-        .select('fix_attempt_id, kind, status, label, detail, at')
+        .select('fix_attempt_id, kind, status, label, detail, at', { count })
         .eq('project_id', projectId)
         .in('fix_attempt_id', fixIds)
-        .order('at', { ascending: false })
-        .limit(2000);
+        .order('at', { ascending: false }));
       // A gateway 525 with an empty body is `{ message: '' }` plus the HTTP status on the result:
       // pass the result so dbError answers 503, not a reported 500 DbError.
       if (storedResult.error) return dbError(c, storedResult.error, storedResult);

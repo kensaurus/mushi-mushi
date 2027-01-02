@@ -18,6 +18,7 @@
 
 import type { getServiceClient } from './db.ts'
 import type { BillVendor } from './spend-bill-csv.ts'
+import { readRows } from './paged-read.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -136,12 +137,11 @@ export async function removeBillImport(
 ): Promise<RemoveImportResult> {
   const { organizationId, importId, vendor, now } = input
 
-  const { data: ownedData, error: ownedError } = await db
+  const { data: ownedData, error: ownedError } = await readRows('spend_ledger_entries', (count) => db
     .from('spend_ledger_entries')
-    .select('project_id, vendor, day, service, unit')
+    .select('project_id, vendor, day, service, unit', { count })
     .eq('organization_id', organizationId)
-    .eq('import_id', importId)
-    .limit(MAX_LEDGER_ROWS_PER_IMPORT + 1)
+    .eq('import_id', importId), { atMost: MAX_LEDGER_ROWS_PER_IMPORT + 1 })
   if (ownedError) return { ok: false, error: `the import's ledger rows could not be read: ${ownedError.message}` }
   const owned = (ownedData ?? []) as OwnedRow[]
   if (owned.length > MAX_LEDGER_ROWS_PER_IMPORT) return { ok: false, error: 'the import owns more ledger rows than one removal handles' }
@@ -150,16 +150,15 @@ export async function removeBillImport(
   if (owned.length > 0) {
     const projects = [...new Set(owned.map((r) => r.project_id))]
     const days = owned.map((r) => r.day).sort()
-    const { data: keptData, error: keptError } = await db
+    const { data: keptData, error: keptError } = await readRows('spend_bill_import_rows', (count) => db
       .from('spend_bill_import_rows')
-      .select('import_id, project_id, vendor, day, service, unit, amount_usd, quantity')
+      .select('import_id, project_id, vendor, day, service, unit, amount_usd, quantity', { count })
       .eq('organization_id', organizationId)
       .eq('vendor', vendor)
       .neq('import_id', importId)
       .in('project_id', projects)
       .gte('day', days[0])
-      .lte('day', days[days.length - 1])
-      .limit(MAX_FALLBACK_ROWS + 1)
+      .lte('day', days[days.length - 1]), { atMost: MAX_FALLBACK_ROWS + 1 })
     if (keptError) return { ok: false, error: `the earlier imports could not be read: ${keptError.message}` }
     const kept = (keptData ?? []) as KeptRow[]
     if (kept.length > MAX_FALLBACK_ROWS) return { ok: false, error: 'too many earlier imports overlap these days to hand them back in one removal' }

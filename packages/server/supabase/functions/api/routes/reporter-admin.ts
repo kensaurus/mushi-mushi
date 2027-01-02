@@ -48,6 +48,7 @@ import { groupPeople } from '../../_shared/report-groups.ts';
 import { canManageProjectSdkConfig } from '../helpers.ts';
 import { fixRollout, markedFixed, phoneRollout, reporterFacingStatus } from '../../_shared/reporter-fix-notice.ts';
 import { callerProjectIds, callerReachableProjectIds, canAccessReportProject, dbError, jsonError, parseUuidParam } from '../shared.ts';
+import { readRows } from '../../_shared/paged-read.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -109,13 +110,12 @@ async function reporterSettingsView(db: Db, projectId: string): Promise<{ ok: tr
       .select('reporter_updates_mode, reporter_email_enabled, reporter_push_enabled, reporter_templates')
       .eq('project_id', projectId)
       .maybeSingle(),
-    db
+    readRows('notification_deliveries', (count) => db
       .from('notification_deliveries')
-      .select('channel, status, error_message')
+      .select('channel, status, error_message', { count })
       .eq('project_id', projectId)
       .in('channel', ['email', 'push'])
-      .gte('created_at', since)
-      .limit(5000),
+      .gte('created_at', since)),
     db
       .from('reporter_notification_prefs')
       .select('reporter_token_hash', { count: 'exact', head: true })

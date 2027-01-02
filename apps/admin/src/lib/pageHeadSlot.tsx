@@ -29,8 +29,12 @@ export function PageHeadSlotProvider({ el, children }: { el: HTMLElement | null;
   return <PageHeadSlotContext.Provider value={slot}>{children}</PageHeadSlotContext.Provider>
 }
 
-/** The place in the top bar when this head is the one that stands there, else null. `wants` false gives it back. */
-export function usePageHeadSlot(wants: boolean): HTMLElement | null {
+/**
+ * `el`: the place in the top bar when this head is the one that stands there, else null. `wants` false gives it back.
+ * `names`: the frame has no bar, so this head is what names the page (the bar's breadcrumb does it elsewhere). One
+ * that never takes the place, an open bug's, names the page while no other head does.
+ */
+export function usePageHeadSlot(wants: boolean): { el: HTMLElement | null; names: boolean } {
   const slot = useContext(PageHeadSlotContext)
   const id = useId()
   const claim = slot?.claim
@@ -41,7 +45,9 @@ export function usePageHeadSlot(wants: boolean): HTMLElement | null {
     claim(id)
     return () => release(id)
   }, [wants, claim, release, id])
-  return wants && slot?.claimant === id ? slot.el : null
+  if (!slot) return { el: null, names: false }
+  const first = wants && slot.claimant === id
+  return { el: first ? slot.el : null, names: slot.el === null && (first || (!wants && slot.claimant === null)) }
 }
 
 /** The px between the name, the views, the page's tools and the frame's own. */

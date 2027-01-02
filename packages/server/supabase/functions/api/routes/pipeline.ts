@@ -121,6 +121,7 @@ import { buildStations } from '../../_shared/project-home.ts';
 import { textOnly } from '../../_shared/outbound-text.ts';
 import { isBugFix, UPKEEP_CONFLICT } from '../../_shared/upkeep-link.ts';
 import { isUpkeepFix } from '../../_shared/upkeep-link-db.ts';
+import { readRows } from '../../_shared/paged-read.ts';
 
 const plog = log.child('pipeline-routes');
 
@@ -282,9 +283,9 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   const localInfraP = started(readLocalInfra(db, projectIds, now));
   const [projectsRes, reportsRes, attemptsRes, failedRes, queueRes, trainsRes, { deploys, deploysUnread }, verdictsRes, noLiveSite] = await Promise.all([
     projectsQ,
-    db
+    readRows('reports', (count) => db
       .from('reports')
-      .select('id, project_id, status, title, summary, description, created_at, reopened_at, processing_error, user_category, user_intent, reporter_kind, source')
+      .select('id, project_id, status, title, summary, description, created_at, reopened_at, processing_error, user_category, user_intent, reporter_kind, source', { count })
       .in('project_id', projectIds)
       // Every open bug (the Bugs page's Open chip): `classified` alone left
       // glot.it's 73 `triaged` bugs out, so Pipeline said 35 waiting while
@@ -293,15 +294,13 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
       .eq('lane', 'bug')
       // THE open bugs (open-bugs.ts), Home's rule: not the sample bug, a test report or a seed.
       .or(REAL_REPORT_OR_FILTER)
-      .order('created_at', { ascending: true })
-      .limit(2000),
-    db
+      .order('created_at', { ascending: true })),
+    readRows('fix_attempts', (count) => db
       .from('fix_attempts')
-      .select(ATTEMPT_COLUMNS)
+      .select(ATTEMPT_COLUMNS, { count })
       .in('project_id', projectIds)
       .or(`pr_state.in.(open,draft),status.in.(running,pending),merged_at.gte.${since7},shipped_at.gte.${since7}`)
-      .order('created_at', { ascending: true })
-      .limit(2000),
+      .order('created_at', { ascending: true })),
     // Agents that failed without a PR this week.
     db
       .from('fix_attempts')
@@ -310,12 +309,11 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
       .eq('status', 'failed')
       .gte('created_at', since7)
       .limit(500),
-    db
+    readRows('fix_merge_queue', (count) => db
       .from('fix_merge_queue')
-      .select('id, fix_attempt_id, project_id, repo, pr_number, state, detail, queued_at, agent_started_at, conflict_agents')
+      .select('id, fix_attempt_id, project_id, repo, pr_number, state, detail, queued_at, agent_started_at, conflict_agents', { count })
       .in('project_id', projectIds)
-      .in('state', ['queued', 'waiting', 'resolving', 'blocked'])
-      .limit(2000),
+      .in('state', ['queued', 'waiting', 'resolving', 'blocked'])),
     db
       .from('release_trains')
       .select('id, project_id, repo, pr_number, state, members, attempt, detail, created_at, merged_at')
@@ -693,12 +691,12 @@ async function readHeldReverts(db: Db, projectIds: string[], now: Date): Promise
 async function readIntake(db: Db, projectIds: string[], now: Date) {
   const since = new Date(now.getTime() - 6 * DAY).toISOString().slice(0, 10);
   const [rowsRes, firstRes] = await Promise.all([
-    db
+    // `count` is a column here: how many were refused that day.
+    readRows('report_ingest_rejections', (exact) => db
       .from('report_ingest_rejections')
-      .select('project_id, day, stage, reason, sdk_package, count, last_at')
+      .select('project_id, day, stage, reason, sdk_package, count, last_at', { count: exact })
       .in('project_id', projectIds)
-      .gte('day', since)
-      .limit(2000),
+      .gte('day', since), { by: ['project_id', 'day', 'stage', 'reason', 'sdk_package'] }),
     // When counting began: one row, the earliest day of any app (a date, nothing else).
     db.from('report_ingest_rejections').select('day').order('day', { ascending: true }).limit(1),
   ]);
@@ -728,8 +726,8 @@ export async function readDispatchers(db: Db, projectIds: string[], projects: Di
       orgIds.length
         ? db.from('organization_members').select('organization_id, user_id').in('organization_id', orgIds).eq('role', 'owner')
         : Promise.resolve({ data: [], error: null }),
-      db.from('fix_dispatch_jobs').select('project_id, created_at').in('project_id', projectIds).gte('created_at', since48).limit(5000),
-      db.from('fix_attempts').select('project_id, agent, status, created_at').in('project_id', projectIds).gte('created_at', since7).limit(5000),
+      readRows('fix_dispatch_jobs', (count) => db.from('fix_dispatch_jobs').select('project_id, created_at', { count }).in('project_id', projectIds).gte('created_at', since48)),
+      readRows('fix_attempts', (count) => db.from('fix_attempts').select('project_id, agent, status, created_at', { count }).in('project_id', projectIds).gte('created_at', since7)),
     ]);
     for (const r of [settingsRes, keysRes, ownersRes, jobsRes, attemptsRes]) if (r.error) throw new Error(r.error.message);
     const lanes = lanesIn ?? await readRegisteredLanes(db, projectIds, now);

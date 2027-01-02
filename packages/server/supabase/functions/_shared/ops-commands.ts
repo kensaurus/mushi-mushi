@@ -29,6 +29,7 @@ import {
 } from './ops-format.ts'
 import { repeatedFailureIds } from './ci-repeats.ts'
 import { muteProject } from './ops-events.ts'
+import { readRows } from './paged-read.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = { from: (table: string) => any; rpc: (fn: string, args: Record<string, unknown>) => any }
@@ -366,12 +367,11 @@ async function loadCiToday(db: Db, projectIds: string[], now: Date): Promise<CiD
   if (projectIds.length === 0) return []
   const from = rangeStart('today', now).toISOString()
   const repeats = repeatedFailureIds(db, projectIds, from)
-  const { data, error } = await db
+  const { data, error } = await readRows('ci_jobs', (count) => db
     .from('ci_jobs')
-    .select('id, project_id, ci_kind')
+    .select('id, project_id, ci_kind', { count })
     .in('project_id', projectIds)
-    .gte('gh_created_at', from)
-    .limit(5000)
+    .gte('gh_created_at', from))
   throwIf(error, 'ci_jobs')
   // A gate that only sums up the failed jobs is not one more failure (BL-430).
   const again = await repeats
@@ -445,14 +445,13 @@ export async function runOpsCommand(db: Db, cmd: OpsCommand, ctx: CommandContext
     case 'sales': {
       const [apps, { data, error }] = await Promise.all([
         loadApps(db, ctx.orgId),
-        db
+        readRows('ops_events', (count) => db
           .from('ops_events')
-          .select('project_id, kind, amount_minor, currency')
+          .select('project_id, kind, amount_minor, currency', { count })
           .eq('organization_id', ctx.orgId)
           .eq('category', 'payments')
           .not('amount_minor', 'is', null)
-          .gte('occurred_at', rangeStart(cmd.range, now).toISOString())
-          .limit(10_000),
+          .gte('occurred_at', rangeStart(cmd.range, now).toISOString())),
       ])
       throwIf(error, 'ops_events')
       return answerSales((data as PaymentRow[] | null) ?? [], apps, cmd.range)

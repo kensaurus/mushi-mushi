@@ -53,6 +53,7 @@ import { runSafetySweep } from '../_shared/safety-sweep.ts'
 import { sendBotMessage } from '../_shared/slack.ts'
 import { consolePageUrl } from '../_shared/console-page-url.ts'
 import { buildBudgetAlertEmail, buildQuotaAlertEmail, type AlertEmail } from '../_shared/usage-alert-email.ts'
+import { readRows } from '../_shared/paged-read.ts'
 
 const aLog = log.child('usage-alerts')
 
@@ -166,11 +167,13 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
   // back to find the teams to check; the count itself is exact, per team and window, below.
   const lookBack = new Date(now.getTime() - 32 * 24 * 60 * 60 * 1000)
 
-  const { data: diagUsage } = await db
+  const { data: diagUsage, error: usageError } = await readRows('usage_events', (count) => db
     .from('usage_events')
-    .select('project_id')
+    .select('project_id', { count })
     .eq('event_name', 'diagnoses')
-    .gte('occurred_at', lookBack.toISOString())
+    .gte('occurred_at', lookBack.toISOString()))
+  // Not "nobody used it": without these rows no team gets its alert.
+  if (usageError) throw new Error(`usage_events: ${usageError.message}`)
 
   const activeProjectIds = Array.from(new Set((diagUsage ?? []).map((r) => (r as { project_id: string }).project_id)))
   if (activeProjectIds.length === 0) {

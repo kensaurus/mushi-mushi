@@ -111,6 +111,12 @@ describe('billing stats say when the allowance resets and when the plan renews',
     expect(await stats()).toMatchObject({ billingInterval: 'monthly', renewsAt: end, quotaResetsAt: end })
   })
 
+  it('counts all the team\'s apps for the plan limit, though the request names one app', async () => {
+    db.tables.projects!.push({ id: 'b0000000-0000-4000-8000-0000000000d4', name: 'acme-blog', owner_id: OWNER, organization_id: ORG, created_at: '2026-03-01' })
+    db.tables.projects!.push({ id: 'b0000000-0000-4000-8000-0000000000d5', name: 'other-team', owner_id: null, organization_id: 'a0000000-0000-4000-8000-0000000000d9', created_at: '2026-03-01' })
+    expect(await stats()).toMatchObject({ projectCount: 1, teamApps: 2 })
+  })
+
   it('Free: nothing renews', async () => {
     expect(await stats()).toMatchObject({ billingInterval: null, renewsAt: null, quotaResetsAt: monthEnd() })
   })

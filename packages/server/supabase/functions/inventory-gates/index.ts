@@ -34,6 +34,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { collectDescendantActionIds } from '../_shared/inventory-story-scope.ts'
 import { withFindingsNotStored } from '../_shared/finding-explain.ts'
 import { answerAfterBody } from '../_shared/read-body-capped.ts'
+import { readRows } from '../_shared/paged-read.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -56,12 +57,12 @@ export async function readDeclaredApiDeps(
   projectId: string,
 ): Promise<Array<{ id: string; label: string }>> {
   const [{ data: nodes }, { data: current }] = await Promise.all([
-    db
+    readRows('graph_nodes', (count) => db
       .from('graph_nodes')
-      .select('id, label')
+      .select('id, label', { count })
       .eq('project_id', projectId)
       .eq('node_type', 'api_dep')
-      .returns<Array<{ id: string; label: string }>>(),
+      .returns<Array<{ id: string; label: string }>>()),
     db
       .from('inventories')
       .select('parsed')
@@ -232,12 +233,12 @@ async function runStatusClaimGate(
 ): Promise<GateOutcome> {
   const runId = await startGateRun(db, body, 'status_claim')
 
-  const { data: actions } = await db
+  const { data: actions } = await readRows('graph_nodes', (count) => db
     .from('graph_nodes')
-    .select('id, label, metadata')
+    .select('id, label, metadata', { count })
     .eq('project_id', body.project_id!)
     .eq('node_type', 'action')
-    .returns<Array<{ id: string; label: string; metadata: Record<string, unknown> | null }>>()
+    .returns<Array<{ id: string; label: string; metadata: Record<string, unknown> | null }>>())
 
   let scopedActions = actions ?? []
   if (body.story_node_id) {

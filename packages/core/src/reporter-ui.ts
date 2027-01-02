@@ -302,7 +302,7 @@ const EN: ReporterCopy = {
     emailInvalid: 'That does not look like an email address.',
     emailFailed: "Couldn't set up email updates. Try again later.",
     toastReplied: 'The developer replied to your report',
-    toastFixed: 'A fix for your bug is ready',
+    toastFixed: 'A fix for your bug is ready. Does it work for you?',
     view: 'View',
     seeFix: 'See the fix',
   },
@@ -406,7 +406,7 @@ const JA: ReporterCopy = {
     emailInvalid: 'メールアドレスの形式が正しくありません。',
     emailFailed: 'メール通知を設定できませんでした。後でもう一度お試しください。',
     toastReplied: '開発者があなたの報告に返信しました',
-    toastFixed: '報告した不具合の修正が届きました',
+    toastFixed: '報告した不具合の修正が届きました。直っているか確かめてもらえますか？',
     view: '見る',
     seeFix: '修正内容を見る',
   },
@@ -510,7 +510,7 @@ const ES: ReporterCopy = {
     emailInvalid: 'Eso no parece un correo electrónico.',
     emailFailed: 'No pudimos activar las novedades por correo. Inténtalo más tarde.',
     toastReplied: 'El desarrollador respondió a tu reporte',
-    toastFixed: 'Hay una corrección para tu error',
+    toastFixed: 'Hay una corrección para tu error. ¿Te funciona?',
     view: 'Ver',
     seeFix: 'Ver la corrección',
   },
@@ -614,7 +614,7 @@ const TH: ReporterCopy = {
     emailInvalid: 'ดูเหมือนจะไม่ใช่อีเมลที่ถูกต้อง',
     emailFailed: 'ตั้งค่าการแจ้งทางอีเมลไม่สำเร็จ ลองใหม่ภายหลัง',
     toastReplied: 'นักพัฒนาตอบกลับรายงานของคุณแล้ว',
-    toastFixed: 'มีการแก้ไขบั๊กที่คุณรายงานมาให้แล้ว',
+    toastFixed: 'มีการแก้ไขบั๊กที่คุณรายงานมาให้แล้ว ตอนนี้ใช้ได้หรือยัง?',
     view: 'ดู',
     seeFix: 'ดูการแก้ไข',
   },
@@ -718,7 +718,7 @@ const ZH: ReporterCopy = {
     emailInvalid: '邮箱地址格式不正确。',
     emailFailed: '无法设置邮件通知，请稍后再试。',
     toastReplied: '开发者回复了你的反馈',
-    toastFixed: '你反馈的问题有修复了',
+    toastFixed: '你反馈的问题有修复了，现在正常了吗？',
     view: '查看',
     seeFix: '查看修复',
   },
@@ -985,6 +985,8 @@ export function reporterShouldShowToast(input: {
  * reply or a question) always gets its own, once: `answerSeenAt` is the `at`
  * of the newest answer already shown. Everything else waits for `allowed`
  * (`reporterShouldShowToast`), and an answer already shown is not news again.
+ * Among the rest, "does the fix work for you?" comes first and alone: counted
+ * in with "3 updates" it was hardly ever read, and only the reporter can answer it.
  */
 export function reporterToastNews<U extends { kind: string | null; at: string }>(
   updates: { unread_total: number; latest: U[] },
@@ -996,18 +998,26 @@ export function reporterToastNews<U extends { kind: string | null; at: string }>
   const fresh = answers.filter((u) => u.at > answerSeenAt);
   if (fresh.length) return { unread_total: fresh.length, latest: fresh, answerAt: fresh[0]!.at };
   const unread_total = updates.unread_total - answers.length;
-  return allowed && unread_total > 0 ? { unread_total, latest: updates.latest.filter((u) => !isAnswer(u)) } : null;
+  if (!allowed || unread_total <= 0) return null;
+  const question = updates.latest.find(asksAboutFix);
+  return question ? { unread_total: 1, latest: [question] } : { unread_total, latest: updates.latest.filter((u) => !isAnswer(u)) };
 }
 
-/** "The developer replied…", "A fix for your bug is ready", or "3 updates on your reports". */
+/** An update that asks the reporter whether the fix works for them. */
+function asksAboutFix(u: { kind: string | null } | undefined): boolean {
+  return u?.kind === 'fixed' || u?.kind === 'released';
+}
+
+/** "The developer replied…", "A fix for your bug is ready. Does it work for you?", or "3 updates on your reports". */
 export function reporterToastMessage(
   updates: { unread_total: number; latest: Array<{ kind: string | null }> },
   locale: string = 'en',
 ): string {
   const ui = reporterCopy(locale).ui;
-  const kind = updates.unread_total === 1 ? updates.latest[0]?.kind : null;
+  const only = updates.unread_total === 1 ? updates.latest[0] : undefined;
+  const kind = only?.kind;
   if (kind === 'comment' || kind === 'info_requested') return ui.toastReplied;
-  if (kind === 'fixed' || kind === 'released') return ui.toastFixed;
+  if (asksAboutFix(only)) return ui.toastFixed;
   return updates.unread_total === 1 ? ui.update : ui.updates.replace('{n}', String(updates.unread_total));
 }
 

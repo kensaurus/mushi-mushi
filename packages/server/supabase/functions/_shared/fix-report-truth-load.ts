@@ -19,7 +19,7 @@ import {
 } from './fix-report-truth.ts'
 import { isBugFix } from './upkeep-link.ts'
 import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
-import { readAllPages, type PageCount, type PageResult } from './paged-read.ts'
+import { readAllPages, type PageCount, type PageResult, readRows } from './paged-read.ts'
 import { reportTitle } from './report-display-title.ts'
 import type { AskStatus } from './person-changes-status.ts'
 import { loadAskStatuses } from './person-changes-db.ts'
@@ -27,7 +27,7 @@ import { isHookRefusal, repoCheckBlocks, REPO_CHECK_WINDOW_DAYS, type HookFailur
 
 /** Columns every truth derivation needs from fix_attempts. */
 export const TRUTH_ATTEMPT_COLUMNS =
-  'id, report_id, project_id, status, pr_url, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, check_run_conclusion, ci_infra, failure_category, error, created_at, started_at, completed_at, live_at, updated_at, auto_decide_checked_at, combined_into, regressed_at'
+  'id, report_id, project_id, status, pr_url, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, check_run_conclusion, ci_infra, failure_category, error, created_at, started_at, completed_at, live_at, live_checked_at, updated_at, auto_decide_checked_at, combined_into, regressed_at'
 
 const ID_CHUNK = 100
 
@@ -216,6 +216,8 @@ interface KeyHealth {
   healthyByProject: Map<string, Set<string>>
   /** Providers with any key on file per project. */
   checkedByProject: Map<string, Set<string>>
+  /** Projects whose owner said there is no live site. */
+  noLiveSite: Set<string>
 }
 
 /** Key health a caller started reading early, and the projects it covers. */
@@ -225,7 +227,7 @@ interface PrefetchedKeyHealth {
 }
 
 function emptyKeyHealth(): KeyHealth {
-  return { healthyByProject: new Map(), checkedByProject: new Map() }
+  return { healthyByProject: new Map(), checkedByProject: new Map(), noLiveSite: new Set() }
 }
 
 /** Which AI providers each project has a key for, and which of those work. */
@@ -233,7 +235,8 @@ async function loadKeyHealth(db: TruthDb, projectIds: string[]): Promise<KeyHeal
   const health = emptyKeyHealth()
   const { healthyByProject, checkedByProject } = health
   // A project's own keys and its organization's shared keys (ADR 0023).
-  const { data: projRows } = await db.from('projects').select('id, organization_id').in('id', projectIds)
+  const { data: projRows } = await db.from('projects').select('id, organization_id, no_live_site').in('id', projectIds)
+  for (const p of (projRows ?? []) as Array<{ id: string; no_live_site?: boolean | null }>) if (p.no_live_site === true) health.noLiveSite.add(p.id)
   const orgOf = new Map(((projRows ?? []) as Array<{ id: string; organization_id: string | null }>).map((p) => [p.id, p.organization_id]))
   const orgIds = [...new Set([...orgOf.values()].filter((v): v is string => Boolean(v)))]
   // Own, organization (ADR 0023) and owners' universal keys (ADR 0031): the
@@ -283,7 +286,7 @@ export async function loadReportFixTruths(
     chunk(ids, ID_CHUNK).map(async (part) => {
       const [repRes, attRes] = await Promise.all([
         db.from('reports').select('id, project_id, status, reopened_at, title, summary, sentry_issue_url, component').in('id', part),
-        db.from('fix_attempts').select(TRUTH_ATTEMPT_COLUMNS).in('report_id', part).limit(2000),
+        readRows('fix_attempts', (count) => db.from('fix_attempts').select(TRUTH_ATTEMPT_COLUMNS, { count }).in('report_id', part)),
       ])
       for (const r of (repRes.data ?? []) as ReportTitleRow[]) reports.set(r.id, r)
       for (const a of (attRes.data ?? []) as Array<TruthAttempt & { project_id?: string }>) attempts.push(a)
@@ -318,7 +321,7 @@ export async function loadReportFixTruths(
 
   const projectIds = [...new Set([...reports.values()].map((r) => r.project_id).filter(Boolean) as string[])]
   const prefetched = opts.keyHealth
-  const { healthyByProject, checkedByProject } =
+  const { healthyByProject, checkedByProject, noLiveSite } =
     projectIds.length === 0
       ? emptyKeyHealth()
       : prefetched && projectIds.every((pid) => prefetched.projectIds.includes(pid))
@@ -336,6 +339,7 @@ export async function loadReportFixTruths(
   const byProject = new Map<string, Array<TruthAttempt & { project_id?: string }>>()
   for (const a of attempts) {
     const pid = reports.get(a.report_id)?.project_id ?? a.project_id ?? ''
+    if (noLiveSite.has(pid)) a.no_live_site = true
     const list = byProject.get(pid)
     if (list) list.push(a)
     else byProject.set(pid, [a])

@@ -369,21 +369,62 @@ describe('every state', () => {
     expect(own).toMatchObject({ state: 'merged', label: 'Merged' })
   })
 
+  it('a fix with no go-live date says why, and what to do: never "not seen yet" for ever (2027-01-02)', () => {
+    const now = Date.parse('2027-01-02T00:00:00Z')
+    const merged = (over: Record<string, unknown>, opts: Record<string, unknown> = {}) =>
+      stateOf({ ...PERSON, status: 'fixed' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, pr_state: 'merged', merged_at: '2026-10-25T09:00:00Z', shipped_at: '2026-10-25T09:00:00Z', ...over } as never)], { now, ...opts })
+    // Merged before Mushi Mushi kept go-live dates: nobody ever looked.
+    expect(merged({ live_checked_at: null })).toMatchObject({
+      state: 'merged', label: 'Merged', no_go_live: 'not_recorded',
+      line: 'The fix in PR #7 was merged on 25 October 2026. Mushi Mushi did not record go-live dates yet. If the bug still happens, reopen it.',
+    })
+    expect(merged({ live_checked_at: null, pr_state: 'closed', merged_at: null, merged_via_pr_number: 9 })).toMatchObject({ label: 'Shipped', line: expect.stringMatching(/^The fix shipped in PR #9 on 25 October 2026\. Mushi Mushi did not record/) })
+    // A server fix that old: the date is missing for the same reason.
+    expect(merged({ live_checked_at: null, files_changed: ['supabase/functions/api/index.ts'] }).no_go_live).toBe('not_recorded')
+    // Looked for 30 days, and found no deploy with it.
+    expect(merged({ live_checked_at: '2026-11-24T00:00:00Z' })).toMatchObject({ no_go_live: 'gave_up', line: expect.stringContaining('looked for 30 days and saw no deploy that contains it') })
+    // No live site: done.
+    expect(merged({ live_checked_at: null, no_live_site: true })).toMatchObject({ no_go_live: 'no_site', line: 'The fix in PR #7 is merged. This app has no live site, so the fix is done.' })
+    // Still waiting, or a check that saw the old commit running: as before.
+    const fresh = merged({ live_checked_at: '2027-01-01T23:55:00Z', merged_at: '2027-01-01T09:00:00Z', shipped_at: '2027-01-01T09:00:00Z' })
+    expect(fresh.line).toBe('The fix in PR #7 is merged. Mushi Mushi has not seen it in production yet.')
+    expect(fresh).not.toHaveProperty('no_go_live')
+    expect(merged({ live_checked_at: null }, { deployLive: { state: 'not_live' } }).line).toContain('It is not in production yet.')
+  })
+
   it('Verified reads Confirmed (E4, ADR 0139), never "not seen in production" (SBC 2957ac2e, 2026-12-05)', () => {
     for (const deployLive of [undefined, { state: 'unknown' as const }, { state: 'not_live' as const }]) {
       const own = stateOf({ ...PERSON, status: 'verified' }, [attempt({ status: 'completed', pr_url: 'u', pr_number: 7, merged_at: '2026-11-30T03:00:00Z' })], { deployLive })
       expect(own).toMatchObject({ state: 'live', label: 'Confirmed' })
-      expect(own.line).toBe('The fix in PR #7 is merged. It is confirmed working.')
+      expect(own.line).toBe('The fix in PR #7 is merged. It is confirmed.')
       const batch = stateOf({ ...PERSON, status: 'verified' }, [
         attempt({ status: 'completed', pr_url: 'u', pr_number: 1403, pr_state: 'closed', merged_at: null, shipped_at: '2026-12-05T07:04:00Z', merged_via_pr_number: 1423 }),
       ], { deployLive })
       expect(batch.state).toBe('live')
-      expect(batch.line).toBe('The fix shipped in PR #1423. It is confirmed working.')
+      expect(batch.line).toBe('The fix shipped in PR #1423. It is confirmed.')
       expect(batch.line).not.toMatch(/not seen it in production/)
     }
-    expect(stateOf({ ...PERSON, status: 'verified' })).toMatchObject({ state: 'closed', label: 'Confirmed', line: 'Confirmed working. No fix PR was merged from Mushi Mushi.' })
+    expect(stateOf({ ...PERSON, status: 'verified' })).toMatchObject({ state: 'closed', label: 'Confirmed', line: 'It is confirmed. No fix PR was merged from Mushi Mushi.' })
     // Below E4 a hand-closed bug never reads Confirmed.
     expect(stateOf({ ...PERSON, status: 'fixed' })).toMatchObject({ state: 'closed', label: 'Closed', line: 'Closed as done, not confirmed. No fix PR was merged from Mushi Mushi.' })
+  })
+
+  // REGRESSION (2027-01-02): a bug confirmed because its error stayed away read as if somebody had seen it work.
+  it.each([
+    ['a person', null, 'A person confirmed it works.'],
+    ['a person, after an older proof', { kind: 'signal', at: '2026-12-01T00:00:00Z', stamped: '2026-12-09T00:00:00Z' }, 'A person confirmed it works.'],
+    ['a security re-check', { kind: 'security_recheck', at: '2026-12-09T00:00:00Z' }, 'The check that found it ran again and passed.'],
+    ['an AI re-scan', { kind: 'ai_rescan' }, 'The check that found it ran again and passed.'],
+    ['an acceptance check', { kind: 'acceptance', at: '2026-12-09T00:00:00Z' }, 'Its acceptance check passed in production after the fix went live.'],
+    ['an error that stayed away', { kind: 'signal', at: '2026-12-09T00:00:00Z' }, 'The error has not come back for 3 days since the fix went live, and people used the app.'],
+  ])('a bug confirmed by %s says so, from a list row and from the whole row', (_who, r, line) => {
+    const proof = r as { kind: string; at?: string; stamped?: string } | null
+    const base = { source: 'sdk', status: 'verified', verified_at: proof?.stamped ?? null }
+    const list = bugStateReportInput({ ...base, resolution_kind: proof?.kind ?? null, resolution_at: proof?.at ?? null })
+    const whole = bugStateReportInput({ ...base, custom_metadata: proof ? { resolution: proof } : {} })
+    for (const report of [list, whole]) {
+      expect(stateOf(report)).toMatchObject({ label: 'Confirmed', line: `${line} No fix PR was merged from Mushi Mushi.` })
+    }
   })
 
   // ADR 0139: below E4 no done bug says "fixed" on screen, in its chip or its line.

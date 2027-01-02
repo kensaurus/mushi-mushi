@@ -44,6 +44,7 @@ import {
   type RepoBatch,
 } from '../../_shared/release-batch.ts'
 import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const rlog = log.child('release-batch')
 
@@ -113,12 +114,11 @@ export async function readReleaseBatch(db: Db, projectIds: string[], deps: Relea
     db.from('projects').select('id, name').in('id', projectIds),
     db.from('project_settings').select('project_id, release_mode, train_interval_minutes, train_max_members').in('project_id', projectIds),
     db.from('project_repos').select('project_id, repo_url, github_app_installation_id, is_primary').in('project_id', projectIds),
-    db
+    readRows('fix_merge_queue', (count) => db
       .from('fix_merge_queue')
-      .select('id, fix_attempt_id, project_id, repo, pr_number, state, detail, queued_at, train_id')
+      .select('id, fix_attempt_id, project_id, repo, pr_number, state, detail, queued_at, train_id', { count })
       .in('project_id', projectIds)
-      .in('state', ['queued', 'waiting', 'resolving', 'blocked'])
-      .limit(2000),
+      .in('state', ['queued', 'waiting', 'resolving', 'blocked'])),
     db
       .from('release_trains')
       .select('id, project_id, repo, pr_number, state, members, attempt, detail, head_sha, merge_sha, created_at, merged_at')
@@ -127,7 +127,7 @@ export async function readReleaseBatch(db: Db, projectIds: string[], deps: Relea
       .order('created_at', { ascending: false })
       .limit(1000),
     db.from('app_recipe_snapshots').select('project_id, manifest').in('project_id', projectIds).eq('is_current', true),
-    db.from('deploy_observations').select('project_id, observed_at, observed_commit, observed_version, ok').in('project_id', projectIds).gte('observed_at', since14).limit(2000),
+    readRows('deploy_observations', (count) => db.from('deploy_observations').select('project_id, observed_at, observed_commit, observed_version, ok', { count }).in('project_id', projectIds).gte('observed_at', since14)),
   ])
   for (const r of [projectsRes, settingsRes, reposRes, queueRes, trainsRes]) if (r.error) throw new Error(r.error.message)
   const partial: string[] = []

@@ -46,7 +46,9 @@ describe('creditsBlocker', () => {
       lanes: [
         { id: 'l1', hostId: 'h1' },
         { id: 'l2', hostId: 'h1' },
-        { id: 'l3', hostId: 'h2' },
+        { id: 'l3', hostId: 'h2', config: {} },
+        // Runs no coding model: the list under the card does not show it, so the card does not count it.
+        { id: 'l4', hostId: 'h1', minSeverity: 'captures_only' },
       ],
       flags,
     }) as unknown as WorkLanesData

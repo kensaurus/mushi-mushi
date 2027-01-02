@@ -20,7 +20,8 @@ import { usePageData } from '../../lib/usePageData'
 import { consoleDate, pluralizeWithCount } from '../../lib/format'
 import { DEPLOY_FIRST_ROWS, olderDeploysLabel } from '../../lib/deployTimeline'
 import { LINK_ACCENT } from '../../lib/chipTone'
-import { CONFIRMED_WORD, LIVE_WORD } from '../../lib/doneWords'
+import { CONFIRMED_BY_LINE, type ConfirmedBy } from '../../lib/assessment'
+import { CONFIRMED_WORD, DONE_STATUS_HINT, LIVE_WORD } from '../../lib/doneWords'
 import { appVersionLabel, liveDeployLabel, type LiveDeploy, type SeenInApp } from '../../lib/projectHome'
 import { Badge, Btn, Card, ErrorAlert, ListRow, ListRows, RelativeTime, Skeleton } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
@@ -37,6 +38,8 @@ interface TimelineFix {
   reportId: string
   title: string
   state: 'live' | 'confirmed' | 'merged'
+  /** For a confirmed fix: who proved it; absent from an older server. */
+  confirmedBy?: ConfirmedBy
   prNumber: number | null
   prUrl: string | null
   at: string | null
@@ -76,7 +79,7 @@ export interface DeployTimelineData {
 const FIX_WORD: Record<TimelineFix['state'], string> = { live: LIVE_WORD, confirmed: CONFIRMED_WORD, merged: 'Merged' }
 const FIX_TONE: Record<TimelineFix['state'], 'ok' | 'info' | 'warn'> = { confirmed: 'ok', live: 'info', merged: 'warn' }
 const FIX_HINT: Record<TimelineFix['state'], string> = {
-  confirmed: 'In production, and proved to work: a person said so, or a re-check or acceptance check passed.',
+  confirmed: `In production. ${DONE_STATUS_HINT.verified}`,
   live: 'In production. Nobody has confirmed it works for people yet.',
   merged: 'Merged. No deploy that contains it has been seen yet.',
 }
@@ -104,7 +107,7 @@ function Ext({ href, children, className = '' }: { href: string | null; children
 function FixLine({ fix, repoUrl, done = false }: { fix: TimelineFix; repoUrl: string | null; done?: boolean }) {
   return (
     <li className="flex min-w-0 items-center gap-2 text-xs" data-testid="release-deploy-fix">
-      <Badge tone={done ? 'ok' : FIX_TONE[fix.state]} title={done ? MERGED_DONE_HINT : FIX_HINT[fix.state]} className="shrink-0">
+      <Badge tone={done ? 'ok' : FIX_TONE[fix.state]} title={done ? MERGED_DONE_HINT : fix.confirmedBy ? `In production. ${CONFIRMED_BY_LINE[fix.confirmedBy]}` : FIX_HINT[fix.state]} className="shrink-0">
         {FIX_WORD[fix.state]}
       </Badge>
       <Link to={`/reports/${fix.reportId}`} className="min-w-0 truncate text-fg hover:underline" title={fix.title}>

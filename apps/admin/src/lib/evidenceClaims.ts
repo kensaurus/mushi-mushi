@@ -14,7 +14,7 @@
  */
 
 import { EVIDENCE_LEVELS, evidenceSentence, happenedEvidence, isConfirmedLive, type AssessableReport, type LiveConfirmation } from './assessment'
-import type { BugState } from './bugState'
+import { mergedWords, type BugState } from './bugState'
 import { CONFIRMED_WORD, LIVE_WORD } from './doneWords'
 import { FIRST_READ_LINE } from './experienceView'
 
@@ -24,7 +24,7 @@ export interface ClaimsReport extends AssessableReport {
   stage2_model?: string | null
   live_confirmation?: LiveConfirmation | null
   /** `action.kind` 'review_pr' on needs_you: a fix PR is open and waits for a person. */
-  bug_state?: (Pick<BugState, 'state'> & { action?: Pick<BugState['action'], 'kind'> | null }) | null
+  bug_state?: (Pick<BugState, 'state'> & Partial<Pick<BugState, 'label' | 'no_go_live'>> & { action?: Pick<BugState['action'], 'kind'> | null }) | null
 }
 
 export interface ClaimLine {
@@ -41,7 +41,7 @@ const CONFIRMED_BY_SHORT: Readonly<Record<LiveConfirmation['by'], string>> = {
   person: 'a person said it works',
   check: 'its check passed again',
   acceptance: 'its acceptance check passed live',
-  signal: 'Sentry quiet since it went live',
+  signal: 'the error has not come back for 3 days',
 }
 
 /** Who named the breakdown, by `experience.source`. A first read is handled apart. */
@@ -98,7 +98,7 @@ function fixed(report: ClaimsReport): ClaimLine {
   const status = (report.status ?? '').toLowerCase()
   switch (report.bug_state?.state) {
     case 'live': return line(`${LIVE_WORD}, not confirmed yet`, true, notConfirmed)
-    case 'merged': return line('Merged, not live yet', true, notConfirmed)
+    case 'merged': return line(mergedWords(report.bug_state), true, notConfirmed)
     case 'drafting': return line('A fix is on the way', false)
     case 'ready_to_review': return line('A fix waits for review', false)
     case 'fix_failed': return line('The last fix failed', false)

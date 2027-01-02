@@ -94,6 +94,9 @@ import { breakdownsShown } from '../../_shared/breakdowns-shown.ts';
 import { loadSecurityFindings, parseAuditFiledFilter, parseFixStateFilter, UNSORTED_FILING_FILTER, unsortedFilers, parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER, securityFixStates } from '../../_shared/security-findings.ts';
 import { withSentryQuiet, type SentryLinkState } from '../../_shared/fix-queue.ts';
 import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readFirstVisit, readSentryLinks, SENTRY_LINKS_MAX } from '../../_shared/live-proof.ts';
+import { readRows } from '../../_shared/paged-read.ts';
+import { loadMergeOverride } from '../../_shared/merge-override.ts';
+import { auditReaderOf } from './audit-trail.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
@@ -510,14 +513,15 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       });
     }
 
-    const { data: rows } = await db
+    const { data: rows, error: rowsError } = await readRows('reports', (count) => db
       .from('reports')
-      .select('severity, status, created_at')
+      .select('severity, status, created_at', { count })
       .in('project_id', projectIds)
       .eq('lane', 'bug')
       .or(SAMPLE_REPORT_OR_FILTER)
       .gte('created_at', sinceIso)
-      .neq('status', 'dismissed');
+      .neq('status', 'dismissed'));
+    if (rowsError) return dbError(c, rowsError);
 
     const bySeverity = { critical: 0, high: 0, medium: 0, low: 0 } as Record<string, number>;
     // Still open (not fixed, resolved or verified): "10 critical" read as 10
@@ -547,40 +551,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           bucket[r.severity as 'critical' | 'high' | 'medium' | 'low'] += 1;
       }
     }
-    // PostgREST caps the row read at 1000. One app stays on that scan. All
-    // apps (more than one id, because a pin narrows this list to one) replaces
-    // the headline counts with exact counts so a busy team is not undercounted.
-    // The sparkline is that same scan. When it is shorter than the exact total,
-    // byDayCapped tells the console to hide it — another per-day count fan-out
-    // on top of these queries would not be worth the round trips.
-    let total = (rows ?? []).length;
-    const scanned = total;
-    if (projectIds.length > 1) {
-      const severities = ['critical', 'high', 'medium', 'low'] as const;
-      const windowQuery = () =>
-        db
-          .from('reports')
-          .select('id', { count: 'exact', head: true })
-          .in('project_id', projectIds)
-          .eq('lane', 'bug')
-          .or(SAMPLE_REPORT_OR_FILTER)
-          .gte('created_at', sinceIso)
-          .neq('status', 'dismissed');
-      const [exactTotal, ...parts] = await Promise.all([
-        mustCount(windowQuery()),
-        ...severities.flatMap((sev) => [
-          mustCount(windowQuery().eq('severity', sev)),
-          mustCount(windowQuery().eq('severity', sev).not('status', 'in', '(fixed,resolved,verified,dismissed)')),
-        ]),
-      ]);
-      total = exactTotal;
-      severities.forEach((sev, i) => {
-        bySeverity[sev] = parts[i * 2] ?? 0;
-        openBySeverity[sev] = parts[i * 2 + 1] ?? 0;
-      });
-    }
+    // Every row was read, page by page, so the tiles, the days and the total are one count.
+    const total = (rows ?? []).length;
     const byDay = Array.from(dayBuckets.entries()).map(([day, counts]) => ({ day, ...counts }));
-    const byDayCapped = projectIds.length > 1 && total > scanned;
     return c.json({
       ok: true,
       data: {
@@ -588,7 +561,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         bySeverity,
         openBySeverity,
         byDay,
-        byDayCapped,
+        // Read by consoles from before 2027-01-02, which hid the days of a capped read.
+        byDayCapped: false,
         total,
       },
     });
@@ -865,7 +839,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // (2026-08-16 audit P2-3). ~0.5 KB per affected row.
         // Every BUG_STATE_LIST_COLUMNS entry is in here (bug-state.test.ts
         // checks); stage2_confidence feeds bug_state's confidence fallback.
-        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, stage1_model, stage2_model, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, reporter_name:custom_metadata->user->>name, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, folded_into_replaces:custom_metadata->folded_into->>replaces, folded_from_pr:custom_metadata->folded_into->>from_pr_number, folded_at:custom_metadata->folded_into->>at, reopened_at, auto_paused:custom_metadata->auto_paused, not_drafted:custom_metadata->not_drafted, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
+        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, stage1_model, stage2_model, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, reporter_name:custom_metadata->user->>name, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, folded_into_replaces:custom_metadata->folded_into->>replaces, folded_from_pr:custom_metadata->folded_into->>from_pr_number, folded_at:custom_metadata->folded_into->>at, reopened_at, auto_paused:custom_metadata->auto_paused, not_drafted:custom_metadata->not_drafted, verified_at, resolution_kind:custom_metadata->resolution->>kind, resolution_at:custom_metadata->resolution->>at, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
         { count: 'exact' },
       )
       .in('project_id', projectIds)
@@ -1457,6 +1431,13 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       // Silence proves the fix only if somebody used the app since (ADR 0139, amendment 2027-01-02).
       firstVisitAt: liveAt && (sentryLinksRes.data ?? []).length > 0 ? await readFirstVisit(db as never, data.project_id as string, liveAt) : null,
     }));
+    // The newest fix merged past a gate: what and why, for who may read the app's audit log.
+    const mergedFix = fixRows[0]?.merged_at ? fixRows[0] : null;
+    if (mergedFix) {
+      mergedFix.merge_override = await auditReaderOf(c, db, userId, data.project_id as string)
+        .then((reader) => loadMergeOverride(db, { projectId: data.project_id as string, attemptIds: [mergedFix.id as string], mergedAt: mergedFix.merged_at as string }, reader))
+        .catch(() => null);
+    }
     // One status for the bug page header (ADR 0075 §4); the Fix offer reads the kinds (ADR 0134).
     const strata = await loadFixOutcomeStrata(db as never);
     const bug_state = deriveBugState({

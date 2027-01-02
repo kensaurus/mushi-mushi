@@ -48,6 +48,8 @@ export interface BillingStats {
   /** Price of a diagnosis past the allowance; null when the plan has no overage (Free, annual). */
   overageRateDiagnoses?: number | null
   projectCount: number
+  /** All the team's apps, the number a plan's app limit counts. Missing while it is not known. */
+  teamApps?: number | null
   freeLimitReports: number
   pastDueProjects: number
   unpaidProjects: number

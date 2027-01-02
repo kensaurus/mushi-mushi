@@ -127,7 +127,7 @@ import { CAPTURE_WEB_TAKE } from '../../_shared/screens-capture-queue.ts'
 import { testAccountMode } from '../../_shared/fresh-eyes-queue.ts'
 import { isOwnSiteUrl, knownSiteHosts, loadSiteAddresses, movedSiteOrigin, suggestSiteUrl } from '../../_shared/site-address.ts'
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
-import { codeRoutesFromFiles, CODE_ROUTE_FILES_MAX } from '../../_shared/code-routes.ts'
+import { codeRoutesFromFiles } from '../../_shared/code-routes.ts'
 import { canDo, providerCannotMessage } from '../../_shared/web-fetch-provider.ts'
 import { readScreenshot } from '../../_shared/screenshot-read.ts'
 import { canonicalRoute } from '../../_shared/app-sessions.ts'
@@ -136,6 +136,7 @@ import { countUploadReview, readUploadReview, uploadReviewLine } from '../../_sh
 import { retryAfter } from '../../_shared/retry-after.ts'
 import { edgeWaitUntil, own, ownAsActor, type OwnCall } from './ux-actor-calls.ts'
 import { tickUploadReviews } from './ux-upload-review.ts'
+import { readRows } from '../../_shared/paged-read.ts'
 
 const slog = log.child('ux-site-check')
 const CHECKS_PER_HOUR = 6
@@ -832,18 +833,18 @@ async function pageVisits(db: Db, projectId: string, now: Date): Promise<PageVis
  * or the read fails, and the check then knows the app's pages from visits only.
  */
 async function appCodeRoutes(db: Db, projectId: string): Promise<string[]> {
-  const { data, error } = await db
+  const { data, error } = await readRows('project_codebase_files', (count) => db
     .from('project_codebase_files')
-    .select('file_path')
+    .select('file_path', { count })
     .eq('project_id', projectId)
     // Both routers' files say "page": app/**/page.tsx and pages/** (pages/_app marks a pages-router app).
-    .like('file_path', '%page%')
-    .limit(CODE_ROUTE_FILES_MAX)
+    .like('file_path', '%page%'))
   if (error) {
     slog.warn('code routes unreadable; app pages from visits only', { projectId, err: errorForLog(error) })
     return []
   }
-  return codeRoutesFromFiles(((data ?? []) as Array<{ file_path: string }>).map((r) => r.file_path))
+  // A file has a row per part: each path once, before the reader's own limit.
+  return codeRoutesFromFiles([...new Set(((data ?? []) as Array<{ file_path: string }>).map((r) => r.file_path))])
 }
 
 /**

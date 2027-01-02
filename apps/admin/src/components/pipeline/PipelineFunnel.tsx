@@ -97,9 +97,10 @@ export function PipelineFunnel({ stages, selected, onSelect, now }: Props) {
                         {words.part ? ` · ${words.part}` : null}
                       </span>
                     ) : null}
-                    {/* Everything else here waits; this one is done work, so it says over which days. */}
+                    {/* Everything else here waits; this one is done work, so it says over which days and never how
+                        long something waits ("last 7 days, oldest 32 days" contradicted itself). */}
                     {s.id === 'deployed' ? <span>last 7 days</span> : null}
-                    {s.oldestAt ? (
+                    {s.oldestAt && s.id !== 'deployed' ? (
                       <span className="tabular-nums" title={`Oldest since ${consoleDate(s.oldestAt, { time: true })}`}>
                         oldest {ageLabel(s.oldestAt, now)}
                       </span>
