@@ -36,16 +36,16 @@ function hoursLeft(until: string | null | undefined, now: Date): number | null {
 export function timeLeft(until: string | null | undefined, now: Date): TimeLeft | null {
   const hours = hoursLeft(until, now)
   if (hours == null) return null
-  return hours < 48 ? { n: hours, unit: 'h' } : { n: Math.floor(hours / 24), unit: 'days' }
+  return hours < 48 ? { n: hours, unit: hours <= 1 ? 'hour' : 'hours' } : { n: Math.floor(hours / 24), unit: 'days' }
 }
 
 export interface TimeLeft {
   n: number
-  unit: 'h' | 'days'
+  unit: 'hour' | 'hours' | 'days'
 }
 
-/** "47 h", "5 days", "under 1 h". */
-export const timeLeftWords = (t: TimeLeft): string => (t.n === 0 ? 'under 1 h' : `${t.n} ${t.unit}`)
+/** "47 hours", "5 days", "under 1 hour". */
+export const timeLeftWords = (t: TimeLeft): string => (t.n === 0 ? 'under 1 hour' : `${t.n} ${t.unit}`)
 
 /**
  * "crsr_7cb4a9e...e96d" → "crsr_…e96d": the long hint wrapped mid-key in the card title
