@@ -43,6 +43,8 @@ describe('slackAlertStatus', () => {
   it('reports the test that just ran', () => {
     expect(slackAlertStatus({ webhookSet: true, tested: { ok: true } }).state).toBe('working')
     expect(slackAlertStatus({ webhookSet: true, tested: { ok: false } }).state).toBe('attention')
+    expect(slackAlertStatus({ webhookSet: true, tested: { ok: false } }).detail).toContain('Check the channel ID')
+    expect(slackAlertStatus({ webhookSet: true, tested: { ok: false, reason: 'No connection. Nothing was sent.' } }).detail).toBe('No connection. Nothing was sent.')
   })
 })
 
