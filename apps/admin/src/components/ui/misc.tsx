@@ -10,7 +10,7 @@ import { TOOLTIP_POPOVER_SHELL } from '../../lib/pageHelpSurfaces';
 import { CHIP_TONE, GLYPH_TONE } from '../../lib/chipTone'
 import { InsideCardContext, useInsideCard } from '../../lib/insideCard'
 import { asUserRetry } from '../../lib/userRetry'
-import { parsePageDataError } from '../../lib/humanizeApiError'
+import { humanizeApiError, parsePageDataError } from '../../lib/humanizeApiError'
 import { Sign } from '../signal/Sign'
 import { StatusGlyph } from '../signal/StatusGlyph'
 
@@ -720,6 +720,8 @@ export function ErrorAlert({
   // A page read hands over "sentence (CODE)": the sentence is for the person, the code belongs in the small line.
   const parsed = parsePageDataError(message)
   const shownCode = code ?? parsed?.code
+  // The browser's own words name a server nobody knows. Ours say what to do.
+  const lost = /^(failed to fetch|load failed|networkerror)/i.test(message) ? humanizeApiError(message, shownCode ?? 'NETWORK_ERROR') : null
   const captionParts = [
     shownCode ? `code: ${shownCode}` : null,
     endpoint ? `endpoint: ${endpoint}` : null,
@@ -734,7 +736,7 @@ export function ErrorAlert({
         <StatusGlyph tone="danger" className="mt-1" />
         <div className="min-w-0 flex-1 space-y-1">
           {title && <h4 className="text-sm font-semibold text-fg">{title}</h4>}
-          <p className={`text-sm leading-relaxed ${title ? 'text-fg-secondary' : 'text-fg'}`}>{parsed?.message ?? message}</p>
+          <p className={`text-sm leading-relaxed ${title ? 'text-fg-secondary' : 'text-fg'}`}>{lost ? `${title ? '' : `${lost.title} `}${lost.hint}` : parsed?.message ?? message}</p>
           {captionParts.length > 0 && (
             <p className="font-mono text-2xs text-fg-secondary break-all">
               {captionParts.join(' · ')}

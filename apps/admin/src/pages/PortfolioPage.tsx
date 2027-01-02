@@ -34,6 +34,7 @@ import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useOrgCanManage } from '../lib/useOrgCanManage'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { NoTeam } from '../components/NoTeam'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { PanelErrorBoundary } from '../components/PanelErrorBoundary'
@@ -119,9 +120,11 @@ export function PortfolioPage() {
     return (
       <div className="flex flex-1 flex-col">
         <PageHeaderBar title="All apps" />
-        <div className="flex flex-1 items-center justify-center">
-          <EmptyState title="No team selected" description="Pick a team in the switcher at the top to see all of its apps." />
-        </div>
+        <NoTeam>
+          <div className="flex flex-1 items-center justify-center">
+            <EmptyState title="No team selected" description="Pick a team in the switcher at the top to see all of its apps." />
+          </div>
+        </NoTeam>
       </div>
     )
   }
