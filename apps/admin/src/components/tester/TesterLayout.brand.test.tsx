@@ -63,5 +63,8 @@ describe('the tester portal brand', () => {
     // Two words to axe, one wordmark on screen; the name starts with them (walk r9).
     expect(link?.textContent).toBe('mushi mushi')
     expect(labelInNameProblems(link!)).toEqual([])
+    // The page is the first-level heading, not the brand.
+    expect(link!.closest('h1, [role=heading]')).toBeNull()
+    expect(container!.querySelector('header [role=heading][aria-level="1"]')?.textContent).toBeTruthy()
   })
 })
