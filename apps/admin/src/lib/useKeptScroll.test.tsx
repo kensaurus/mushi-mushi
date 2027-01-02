@@ -46,6 +46,15 @@ it('opens a page at its top, and Back returns to where it was read', async () =>
   room = 2000
   grew()
   expect(top).toBe(900)
+  // A part above the place loads later, and the browser moves along with the words: still the place that was read.
+  scroll(1315)
+  grew()
+  expect(top).toBe(900)
+  // The person moves: from here on the page is theirs.
+  window.dispatchEvent(new Event('keydown'))
+  scroll(1200)
+  grew()
+  expect(top).toBe(1200)
   await act(async () => go(1))
   expect([main.textContent, top]).toEqual(['/fixes', 300])
   await act(async () => go('/home'))

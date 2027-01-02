@@ -23,20 +23,18 @@ export function useKeptScroll(ref: RefObject<HTMLElement | null>, id: string, ha
     if (!el) return
     const goal = now.current.back && !now.current.hash ? (readTo.get(id) ?? 0) : 0
     el.scrollTop = goal
-    // The words load after the page: follow until the place exists, the person scrolls, or FOLLOW_MS are over.
+    // The words load after the page, some of them above the place: hold it until the person moves or FOLLOW_MS are over.
     let waiting = goal > 0
     const stop = () => { waiting = false }
     const grow = goal > 0 && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
-      if (!waiting) return
-      el.scrollTop = goal
-      if (Math.abs(el.scrollTop - goal) < 2) stop()
+      if (waiting) el.scrollTop = goal
     }) : null
     for (const child of el.children) grow?.observe(child)
     const onScroll = () => { if (!waiting) readTo.set(id, el.scrollTop) }
     el.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('wheel', stop, { passive: true })
     el.addEventListener('pointerdown', stop, { passive: true })
-    el.addEventListener('keydown', stop)
+    window.addEventListener('keydown', stop)
     const timer = setTimeout(stop, FOLLOW_MS)
     return () => {
       clearTimeout(timer)
@@ -44,7 +42,7 @@ export function useKeptScroll(ref: RefObject<HTMLElement | null>, id: string, ha
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('wheel', stop)
       el.removeEventListener('pointerdown', stop)
-      el.removeEventListener('keydown', stop)
+      window.removeEventListener('keydown', stop)
     }
   }, [ref, id])
 }
