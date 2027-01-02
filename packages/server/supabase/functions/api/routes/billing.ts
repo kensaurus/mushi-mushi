@@ -274,6 +274,8 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
         renewsAt: subPlanActive ? sub?.current_period_end ?? null : null,
         billingInterval,
         projectCount: projectRows.length,
+        // What the plan's app limit counts: the whole team's apps, though this answer is about one of them.
+        teamApps: isOneAppKey(c) ? null : billing.projectIds.length,
         freeLimitReports,
         freeLimitDiagnoses,
         pastDueProjects,

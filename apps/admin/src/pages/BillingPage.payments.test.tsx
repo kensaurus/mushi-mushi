@@ -63,6 +63,8 @@ const APPS = [app('a1', 'team-a', 'first-app', 'indie', true), app('a2', 'team-a
 
 /** The open team's diagnoses; $120 at $0.03 is 4,000 past its 1,000. */
 let used = 20
+/** All the team's apps as the server counts them; this page's own list is the open app's. */
+let teamApps: number | undefined
 /** Mushi Mushi covers the open team: no subscription of its own, and no cap field. */
 let covered = false
 let roles: [string, string] = ['owner', 'owner']
@@ -75,7 +77,7 @@ const seen = () => APPS.map((a) => (covered && a.organization_id === 'team-a' ? 
 
 function answer(path: string): unknown {
   if (path === '/v1/admin/billing') return { projects: seen(), plans: PLANS, free_limit_reports_per_month: 1000 }
-  if (path === '/v1/admin/billing/stats') return { ...EMPTY_BILLING_STATS, billingInterval: 'monthly', overageRateDiagnoses: 0.03, monthlySpendCapUsd: 120, projectId: 'a2', projectName: 'open-app', projectCount: 3, planId: 'indie', planDisplayName: 'Builder', diagnosesUsed: used, diagnosesLimit: 1000, hasStripeCustomer: true, paymentOk: true, reportsUsed: 4, ...(covered ? { isComplimentary: true, billingInterval: null, hasStripeCustomer: false } : {}) }
+  if (path === '/v1/admin/billing/stats') return { ...EMPTY_BILLING_STATS, billingInterval: 'monthly', overageRateDiagnoses: 0.03, monthlySpendCapUsd: 120, projectId: 'a2', projectName: 'open-app', projectCount: 3, teamApps, planId: 'indie', planDisplayName: 'Builder', diagnosesUsed: used, diagnosesLimit: 1000, hasStripeCustomer: true, paymentOk: true, reportsUsed: 4, ...(covered ? { isComplimentary: true, billingInterval: null, hasStripeCustomer: false } : {}) }
   if (path.startsWith('/v1/admin/billing/invoices')) return { invoices: [] }
   if (path === '/v1/org') return { organizations: [{ id: 'team-a', name: 'Team A', role: roles[0] }, { id: 'team-b', name: 'Team B', role: roles[1] }] }
   return { seatsUsed: 1, seatLimit: 1 }
@@ -89,6 +91,7 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40
 beforeEach(async () => {
   sent = []
   used = 20
+  teamApps = undefined
   covered = false
   seatsRead = true
   api.apiFetch.mockImplementation(async (path: string, init?: { method?: string; body?: string }) => {
@@ -142,6 +145,20 @@ async function type(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
+
+describe('whether the team fits a plan', () => {
+  const fit = () => host.querySelector('[title^="On Studio:"]')?.getAttribute('title') ?? null
+
+  it('goes by all the team\'s apps, and says nothing while their number is not known', async () => {
+    const plans = () => open(['owner', 'owner'], 'ok', '/team?view=billing&tab=plans')
+    await plans()
+    expect(host.textContent).toContain('Studio')
+    expect(fit()).toBeNull()
+    teamApps = 7
+    await plans()
+    expect(fit()).toBe('On Studio: 7 of 3 apps, 20 of 3,000 diagnoses.')
+  })
+})
 
 describe('what the Billing summary sends', () => {
   it('a free team starts a checkout for its app', async () => {
