@@ -141,7 +141,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit, view = 'video
       const res = await apiFetchMutate<{ source: string; copied: number; skipped: number }>(`${base}/refresh`, { method: 'POST', body: '{}' })
       if (!res.ok || !res.data) setNotice({ tone: 'danger', text: actionErrorText(res.error, 'The screenshots could not be copied.') })
       else if (res.data.copied === 0 && res.data.skipped > 0) setNotice({ tone: 'danger', text: `${res.data.skipped} screenshot${res.data.skipped === 1 ? '' : 's'} could not be copied. Try again, or run the scorecard on the Screen scores page for new ones.` })
-      else if (res.data.copied === 0) setNotice({ tone: 'info', text: 'Mushi has no screenshots of this app yet. Run the scorecard on the Screen scores page, then press this again. Or upload a screen recording.' })
+      else if (res.data.copied === 0) setNotice({ tone: 'info', text: 'Mushi Mushi has no screenshots of this app yet. Run the scorecard on the Screen scores page, then press this again. Or upload a screen recording.' })
       else setNotice({ tone: 'ok', text: `Copied ${res.data.copied} screenshot${res.data.copied === 1 ? '' : 's'} from ${res.data.source === 'ux_baseline' ? 'the pinned baselines' : 'the latest Screen repairs'}${res.data.skipped ? ` (${res.data.skipped} could not be read)` : ''}.` })
     } finally {
       setBusy(null)
