@@ -110,6 +110,11 @@ describe('projectsSnapshotFigures', () => {
     expect(labels).toEqual(['Apps', 'With reports', 'SDK connected', 'Active keys', 'Reports · 24h'])
   })
 
+  it('with no app, no zero is coloured as a fault', () => {
+    const accents = projectsSnapshotFigures(EMPTY_PROJECTS_STATS).map((f) => f.accent ?? '')
+    expect(accents.filter((a) => /warn|danger/.test(a))).toEqual([])
+  })
+
   it('does not call 10 apps ingesting when the only count is that none never received a report', () => {
     const figures = projectsSnapshotFigures({
       ...EMPTY_PROJECTS_STATS,
