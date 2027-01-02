@@ -18,7 +18,8 @@
 
 import { Fragment, useState, type ReactNode } from 'react';
 import { apiFetch } from '../../lib/supabase';
-import { Btn, Card, ErrorAlert, InfoHint, Input, ResultChip, SecretInput, SegmentedControl, SelectField } from '../ui';
+import { Btn, Card, InfoHint, Input, ResultChip, SecretInput, SegmentedControl, SelectField } from '../ui';
+import { PageLoadError } from '../PageLoadError';
 import { ConfigHelp } from '../ConfigHelp';
 import { PanelSkeleton } from '../skeletons/PanelSkeleton';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -633,7 +634,7 @@ export function ByokPanel() {
 
   if (entitlements.loading || pool.loading) return <PanelSkeleton rows={7} label="Loading your keys" />;
   if (pool.error)
-    return <ErrorAlert message={`Couldn't load your keys: ${pool.error}`} onRetry={reload} />;
+    return <PageLoadError resource="your keys" error={pool.error} onRetry={reload} />;
 
   const now = Date.now();
   const allKeys = pool.data?.keys ?? [];

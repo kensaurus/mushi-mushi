@@ -22,7 +22,8 @@
 import { useState } from 'react';
 import { apiFetch } from '../../lib/supabase';
 import { usePageData } from '../../lib/usePageData';
-import { Btn, ErrorAlert, InfoHint, ResultChip, Toggle } from '../ui';
+import { Btn, InfoHint, ResultChip, Toggle } from '../ui';
+import { PageLoadError } from '../PageLoadError';
 import { PanelSkeleton } from '../skeletons/PanelSkeleton';
 import { ConfigHelp } from '../ConfigHelp';
 import { SettingsChangeHint } from './SettingsChangeHint';
@@ -154,10 +155,7 @@ export function FirecrawlPanel() {
   }
   if (error || pool.error) {
     return (
-      <ErrorAlert
-        message={`Couldn't load the Firecrawl settings: ${error ?? pool.error}`}
-        onRetry={reload}
-      />
+      <PageLoadError resource="the Firecrawl settings" error={error ?? pool.error} onRetry={reload} />
     );
   }
 

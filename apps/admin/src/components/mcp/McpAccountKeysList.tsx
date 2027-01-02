@@ -12,7 +12,8 @@ import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
-import { Btn, ErrorAlert } from '../ui'
+import { Btn } from '../ui'
+import { PageLoadError } from '../PageLoadError'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
@@ -126,7 +127,7 @@ export function McpAccountKeysList() {
   }
 
   if (loading) return <p className="text-xs text-fg-secondary">Loading account keys…</p>
-  if (error) return <ErrorAlert message={`Could not load account keys: ${error}`} onRetry={reload} />
+  if (error) return <PageLoadError resource="your account keys" error={error} onRetry={reload} />
 
   const keys = data?.keys ?? []
   const notice = reauthNotice(data?.reauth_by)

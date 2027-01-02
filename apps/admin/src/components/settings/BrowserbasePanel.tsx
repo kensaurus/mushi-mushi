@@ -12,7 +12,8 @@
  */
 
 import { usePageData } from '../../lib/usePageData';
-import { Btn, ErrorAlert } from '../ui';
+import { Btn } from '../ui';
+import { PageLoadError } from '../PageLoadError';
 import { PanelSkeleton } from '../skeletons/PanelSkeleton';
 import { isByokLocked, useEntitlements } from '../../lib/useEntitlements';
 import { UpgradePrompt } from '../billing/UpgradePrompt';
@@ -71,10 +72,7 @@ export function BrowserbasePanel() {
   }
   if (error || pool.error) {
     return (
-      <ErrorAlert
-        message={`Couldn't load the Browserbase settings: ${error ?? pool.error}`}
-        onRetry={reload}
-      />
+      <PageLoadError resource="the Browserbase settings" error={error ?? pool.error} onRetry={reload} />
     );
   }
 
