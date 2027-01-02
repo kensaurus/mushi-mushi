@@ -64,6 +64,13 @@ describe('llmCostSince', () => {
     const { llmCostSince } = await import('../../supabase/functions/_shared/billing-usage-counts.ts')
     expect(await llmCostSince(fakeDb({ shadow: 0 }) as never, 'p1', '2026-10-01T00:00:00Z')).toBeCloseTo(2.5371)
   })
+
+  it('an unreadable cost is an error, never $0', async () => {
+    const { llmCostSince } = await import('../../supabase/functions/_shared/billing-usage-counts.ts')
+    const { makeFakeDb } = await import('./__stubs__/fake-supabase.ts')
+    const db = makeFakeDb({ llm_invocations: [] }, { failRead: () => 'down', rpcError: () => ({ code: 'PGRST202', message: 'missing' }) })
+    await expect(llmCostSince(db as never, 'p1', '2026-10-01T00:00:00Z')).rejects.toThrow('down')
+  })
 })
 
 describe('llmCostByProjectSince', () => {

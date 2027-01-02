@@ -21,7 +21,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { errorForLog } from '../../_shared/log-error.ts'
-import { resolveOwnedProject } from '../shared.ts'
+import { dbError, resolveOwnedProject } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { readRows } from '../../_shared/paged-read.ts'
 
@@ -140,11 +140,13 @@ export function registerCodeHealthRoutes(app: Hono<{ Variables: Variables }>): v
     let godFileCount = 0
 
     if (latestRun?.id) {
-      const { data: findingRows } = await readRows('gate_findings', (count) => db
+      const { data: findingRows, error: findingErr } = await readRows('gate_findings', (count) => db
         .from('gate_findings')
         .select('severity', { count })
         .eq('gate_run_id', latestRun.id)
         .eq('allowlisted', false)) // dismissed findings are not open
+      // Not read is not "no findings".
+      if (findingErr) return dbError(c, findingErr)
 
       for (const row of findingRows ?? []) {
         godFileCount += 1
