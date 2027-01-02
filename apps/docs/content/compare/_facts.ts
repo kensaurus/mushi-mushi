@@ -41,7 +41,7 @@ interface Fact {
   value: string
   /** The page the fact was read from on `reviewedAt`. */
   sourceUrl: string
-  reviewedAt: typeof FACTS_REVIEWED_AT | typeof MUSHI_FACTS_REVIEWED_AT | typeof SENTRY_FACTS_REVIEWED_AT | typeof AGENCY_FACTS_REVIEWED_AT
+  reviewedAt: typeof FACTS_REVIEWED_AT | typeof MUSHI_FACTS_REVIEWED_AT | typeof SENTRY_FACTS_REVIEWED_AT | typeof AGENCY_FACTS_REVIEWED_AT | typeof REREAD_FACTS_REVIEWED_AT
   /** True when the source page did not confirm the value on `reviewedAt`. */
   unverified?: boolean
 }
