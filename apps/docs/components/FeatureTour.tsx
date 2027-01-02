@@ -238,7 +238,7 @@ function Go({ href, children, className }: { href: string; children: ReactNode; 
 
 export function FeatureTour() {
   return (
-    <div className="not-prose grid gap-4 sm:grid-cols-2">
+    <div className="not-prose my-6 grid gap-4 sm:grid-cols-2">
       {FEATURES.map((f) => (
         <section key={f.id} id={f.id} className="landing-diagnosis-card" aria-labelledby={`${f.id}-name`}>
           <span className="landing-diagnosis-glyph">{f.icon}</span>

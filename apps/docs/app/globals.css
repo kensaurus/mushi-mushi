@@ -266,6 +266,16 @@ main table {
   display: table !important;
 }
 
+/* A table wider than the text scrolls in its own frame: on /pricing it ran 250 px over "On this page". */
+.docs-table {
+  margin: 1.75rem 0;
+  overflow-x: auto;
+}
+
+.docs-table > table {
+  margin: 0 !important;
+}
+
 /* Below 768px a wide table scrolls inside its own box instead of widening
  * the page. `display: table` above overrides Nextra's own overflow-x
  * styling, which let /pricing (966px) and /security (600px) scroll the
