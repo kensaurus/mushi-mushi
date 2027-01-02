@@ -46,4 +46,20 @@ describe('publishReleaseRequest', () => {
     expect(outcome.kind).toBe('failed')
     if (outcome.kind === 'failed') expect(outcome.message).not.toContain('[object')
   })
+
+  // The server refuses a second publish, so the words only have to send the person to look first.
+  it('does not say "not published" when the answer was lost (2027-01-02)', async () => {
+    api.apiFetchRaw.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    expect((await publishReleaseRequest('r1')).kind).toBe('unknown')
+    api.apiFetchRaw.mockResolvedValueOnce(new Response('<html>Gateway timeout</html>', { status: 504 }))
+    const lost = await publishReleaseRequest('r1')
+    expect(lost).toEqual({ kind: 'unknown', message: 'It may be published. Look at its status in the list before you press it again.' })
+  })
+
+  it('says it was not sent when there is no network', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    api.apiFetchRaw.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    expect(await publishReleaseRequest('r1')).toMatchObject({ kind: 'failed', message: expect.stringContaining('No connection') })
+    online.mockRestore()
+  })
 })

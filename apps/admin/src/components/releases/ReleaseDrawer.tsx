@@ -195,7 +195,9 @@ export function ReleaseDrawer({ release, onClose, onPublished, canEdit, deploys,
         return
       }
       setConfirmPublish(false)
-      if (outcome.kind === 'published-with-errors') {
+      if (outcome.kind === 'unknown') {
+        toast.push({ tone: 'warning', title: 'No answer came back', description: outcome.message })
+      } else if (outcome.kind === 'published-with-errors') {
         // It is live: close and refresh so the list stops showing a draft.
         toast.push({ tone: 'warning', title: 'Published, with problems', description: outcome.message })
       } else {

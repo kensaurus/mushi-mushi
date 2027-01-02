@@ -12,6 +12,7 @@
 
 import { coerceApiResult } from './apiEnvelope'
 import { apiErrorText } from './apiErrorText'
+import { NOT_SENT, noNetwork } from './connection'
 import { apiFetchRaw } from './supabase'
 
 interface ReleaseDelivery {
@@ -32,6 +33,8 @@ export type PublishOutcome =
   /** Live, but linking tickets or messaging reporters partly failed. */
   | { kind: 'published-with-errors'; message: string }
   | { kind: 'failed'; message: string }
+  /** Sent, and no readable answer came back: it may be live and people may be told. */
+  | { kind: 'unknown'; message: string }
 
 const count = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0)
 
@@ -52,16 +55,19 @@ function readPublishResponse(body: unknown): PublishOutcome {
   }
 }
 
+/** The server refuses a second publish of the same release, so nobody is told twice. */
+const NO_ANSWER_TO_PUBLISH = 'It may be published. Look at its status in the list before you press it again.'
+
 export async function publishReleaseRequest(releaseId: string): Promise<PublishOutcome> {
   let res: Response
   try {
     res = await apiFetchRaw(`/v1/admin/releases/${releaseId}/publish`, { method: 'POST' })
   } catch {
-    return { kind: 'failed', message: 'Could not reach the server. Check your connection and try again.' }
+    return noNetwork() ? { kind: 'failed', message: NOT_SENT } : { kind: 'unknown', message: NO_ANSWER_TO_PUBLISH }
   }
   const body = await res.json().catch(() => null)
   if (!body) {
-    return { kind: 'failed', message: 'The server returned an unexpected answer. Refresh to check whether the release went out.' }
+    return { kind: 'unknown', message: NO_ANSWER_TO_PUBLISH }
   }
   return readPublishResponse(body)
 }
